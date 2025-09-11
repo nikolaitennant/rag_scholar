@@ -69,7 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [localSessions, setLocalSessions] = useState<any[]>([]);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingSessionName, setEditingSessionName] = useState<string>('');
   const [editingDomain, setEditingDomain] = useState<UserDomain | null>(null);
@@ -85,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { user } = useUser();
   
   // Use prop sessions if available, fallback to local sessions
-  const currentSessions = propSessions.length > 0 ? propSessions : sessions;
+  const currentSessions = propSessions.length > 0 ? propSessions : localSessions;
 
   // Get real user data
   const totalPoints = user?.stats?.total_points || 0;
@@ -141,10 +141,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Load sessions when user is authenticated
   useEffect(() => {
     const loadSessions = async () => {
-      if (user) {
+      if (user && propSessions.length === 0) {
         try {
           const userSessions = await apiService.getSessions();
-          setSessions(userSessions);
+          setLocalSessions(userSessions);
         } catch (error) {
           console.error('Failed to load sessions:', error);
         }
@@ -152,10 +152,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
 
     loadSessions();
-  }, [user]);
+  }, [user, propSessions.length]);
 
   const handleDeleteSession = async (sessionId: string) => {
-    const session = sessions.find(s => s.id === sessionId);
+    const session = currentSessions.find(s => s.id === sessionId);
     const sessionName = session?.name || sessionId;
     
     if (!window.confirm(`Are you sure you want to delete the chat "${sessionName}"? This action cannot be undone.`)) {
@@ -164,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     
     try {
       await apiService.deleteSession(sessionId);
-      setSessions(prev => prev.filter(s => s.id !== sessionId));
+      setLocalSessions(prev => prev.filter(s => s.id !== sessionId));
     } catch (error) {
       console.error('Failed to delete session:', error);
     }
@@ -173,7 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const handleRenameSession = async (sessionId: string, newName: string) => {
     try {
       await apiService.updateSession(sessionId, newName);
-      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, name: newName } : s));
+      setLocalSessions(prev => prev.map(s => s.id === sessionId ? { ...s, name: newName } : s));
     } catch (error) {
       console.error('Failed to rename session:', error);
     } finally {
@@ -400,28 +400,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}>{messageCount}</div>
               </div>
 
-              <div className="space-y-2">
-                <button
-                  onClick={onClearChat}
-                  className={`w-full text-xs py-2 rounded-lg transition-colors ${
-                    theme === 'dark'
-                      ? 'bg-white/10 hover:bg-white/20 text-white'
-                      : 'bg-black/10 hover:bg-black/20 text-black'
-                  }`}
-                >
-                  Clear Chat
-                </button>
-                <button
-                  onClick={onNewSession}
-                  className={`w-full text-xs py-2 rounded-lg transition-colors ${
-                    theme === 'dark'
-                      ? 'bg-white/10 hover:bg-white/20 text-white'
-                      : 'bg-black/10 hover:bg-black/20 text-black'
-                  }`}
-                >
-                  New Session
-                </button>
-              </div>
 
               <div className={`pt-4 border-t ${
                 theme === 'dark' ? 'border-white/10' : 'border-black/10'
@@ -434,13 +412,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}>
                   <div><span className={`font-mono px-1 rounded ${
                     theme === 'dark' ? 'bg-white/10' : 'bg-black/10'
-                  }`}>/search</span> - Search documents</div>
+                  }`}>background:</span> - Get background info</div>
                   <div><span className={`font-mono px-1 rounded ${
                     theme === 'dark' ? 'bg-white/10' : 'bg-black/10'
-                  }`}>/summarize</span> - Summarize content</div>
-                  <div><span className={`font-mono px-1 rounded ${
-                    theme === 'dark' ? 'bg-white/10' : 'bg-black/10'
-                  }`}>/background</span> - Get background uncited info</div>
+                  }`}>memo:</span> - Add fact to memory</div>
                 </div>
               </div>
 
@@ -494,7 +469,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     try {
                       const newSession = await apiService.createSession();
                       onSelectSession?.(newSession.id);
-                      setSessions(prev => [newSession, ...prev]);
+                      setLocalSessions(prev => [newSession, ...prev]);
                     } catch (error) {
                       console.error('Failed to create session:', error);
                     }
@@ -510,7 +485,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             <div className="space-y-2 overflow-y-auto" style={{maxHeight: 'calc(100vh - 400px)'}}>
-              {sessions.length === 0 ? (
+              {currentSessions.length === 0 ? (
                 <div className="text-center py-8">
                   <MessageSquare className={`w-12 h-12 mx-auto mb-3 ${
                     theme === 'dark' ? 'text-white/30' : 'text-black/30'
@@ -523,7 +498,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       try {
                         const newSession = await apiService.createSession();
                         onSelectSession?.(newSession.id);
-                        setSessions([newSession]);
+                        setLocalSessions([newSession]);
                       } catch (error) {
                         console.error('Failed to create session:', error);
                       }
@@ -538,7 +513,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
                 </div>
               ) : (
-                sessions.map(session => (
+                currentSessions.map(session => (
                   <div
                     key={session.id}
                     className={`group rounded-lg p-3 transition-all duration-200 cursor-pointer ${
@@ -662,7 +637,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 overflow-y-auto" style={{maxHeight: 'calc(100vh - 300px)'}}>
+            <div className="grid grid-cols-1 gap-3 overflow-y-auto" style={{maxHeight: 'calc(100vh - 200px)'}}>
               {achievements.map(achievement => {
                 const Icon = getAchievementIcon(achievement.type);
                 const isUnlocked = achievement.unlocked_at !== null;
@@ -1200,7 +1175,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             {/* Chats Section */}
-            <div>
+            <div className="mt-8">
               <div className="flex items-center justify-between mb-3">
                 <h3 className={`text-sm font-semibold ${
                   theme === 'dark' ? 'text-white' : 'text-black'
@@ -1240,8 +1215,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="space-y-2">
                   {currentSessions.map(session => {
                     const isActive = currentBackendSessionId === session.id;
-                    // Find which domain this session belongs to
-                    const sessionDomain = domains.find(d => d.id === session.domain);
+                    // Find which domain this session belongs to - try exact match first, then case-insensitive
+                    const sessionDomain = domains.find(d => d.type === session.domain) || 
+                                         domains.find(d => d.type?.toLowerCase() === session.domain?.toLowerCase());
+                    
+                    console.log('Session:', session.id, 'Domain:', session.domain, 'Found domain:', sessionDomain?.name);
+                    console.log('Available domains:', domains.map(d => ({type: d.type, name: d.name})));
                     
                     return (
                       <div key={session.id}>
@@ -1265,7 +1244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                   ? 'bg-white/10 text-white/60' 
                                   : 'bg-black/10 text-black/60'
                               }`}>
-                                {sessionDomain ? sessionDomain.name : 'General'}
+                                {sessionDomain?.name || (session.domain ? session.domain.charAt(0).toUpperCase() + session.domain.slice(1) : 'General')}
                               </div>
                               
                               {/* Chat Content */}
@@ -1431,12 +1410,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
       
       {/* Footer with Settings */}
-      <div className={`p-4 border-t ${
+      <div className={`px-4 pt-5 border-t ${
         theme === 'dark' ? 'border-white/10' : 'border-black/10'
-      }`}>
+      }`} style={{paddingBottom: '2.125rem'}}>
         <button
           onClick={onOpenSettings}
-          className={`w-full flex items-center space-x-3 p-3 rounded-xl transition-all duration-200 group ${
+          className={`w-full flex items-center space-x-3 p-2 rounded-xl transition-all duration-200 group ${
             theme === 'dark' 
               ? 'text-white/70' 
               : 'text-black/70'

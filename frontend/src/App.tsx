@@ -16,7 +16,14 @@ const AppContent: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [userDomains, setUserDomains] = useState<UserDomain[]>([]);
   const [activeDomain, setActiveDomain] = useState<UserDomain | null>(null);
-  const [domainChatHistory, setDomainChatHistory] = useState<Record<string, Message[]>>({});
+  const [domainChatHistory, setDomainChatHistory] = useState<Record<string, Message[]>>(() => {
+    try {
+      const saved = localStorage.getItem('domainChatHistory');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [documents, setDocuments] = useState<Document[]>([]);
   const [sessionId, setSessionId] = useState<string>(() => 
     Math.random().toString(36).substring(2) + Date.now().toString(36)
@@ -29,6 +36,7 @@ const AppContent: React.FC = () => {
   const [backgroundCommandCount, setBackgroundCommandCount] = useState(1);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [themeToggleVisible, setThemeToggleVisible] = useState(true);
+  const [sessions, setSessions] = useState<any[]>([]);
 
   // Load initial data
   const loadDocuments = useCallback(async () => {
@@ -54,6 +62,28 @@ const AppContent: React.FC = () => {
     }
   }, [activeDomain]);
 
+  // Save chat history to localStorage whenever it changes
+  useEffect(() => {
+    try {
+      localStorage.setItem('domainChatHistory', JSON.stringify(domainChatHistory));
+    } catch (error) {
+      console.error('Failed to save chat history:', error);
+    }
+  }, [domainChatHistory]);
+
+  const loadSessions = useCallback(async () => {
+    console.log('LOADING SESSIONS...');
+    try {
+      const userSessions = await apiService.getSessions();
+      console.log('LOADED SESSIONS:', userSessions);
+      setSessions(userSessions);
+      console.log('SESSIONS SET TO:', userSessions);
+    } catch (error) {
+      console.error('FAILED TO LOAD SESSIONS:', error);
+      setSessions([]);
+    }
+  }, []);
+
   const checkApiHealth = useCallback(async () => {
     try {
       await apiService.health();
@@ -67,7 +97,8 @@ const AppContent: React.FC = () => {
     checkApiHealth();
     loadDocuments();
     loadUserDomains();
-  }, [checkApiHealth, loadDocuments, loadUserDomains]);
+    loadSessions();
+  }, [checkApiHealth, loadDocuments, loadUserDomains, loadSessions]);
 
   // Auto-hide theme toggle after 2 seconds
   useEffect(() => {
@@ -100,11 +131,20 @@ const AppContent: React.FC = () => {
     let effectiveSessionId = sessionId;
     if (!currentBackendSessionId && messages.length === 0) {
       try {
-        const newSession = await apiService.createSession();
+        // Create session with domain context and proper name
+        const sessionName = activeDomain 
+          ? `${activeDomain.name} Chat`
+          : undefined;
+        const sessionDomain = activeDomain?.type?.toLowerCase() || DomainType.GENERAL;
+        
+        const newSession = await apiService.createSession(sessionName, sessionDomain);
         const newBackendSessionId = newSession.id;
         setCurrentBackendSessionId(newBackendSessionId);
         setSessionId(newBackendSessionId);
         effectiveSessionId = newBackendSessionId;
+        
+        // Add the new session to the sessions list so it appears in sidebar
+        setSessions(prev => [newSession, ...prev]);
       } catch (error) {
         console.error('Failed to create new session:', error);
         // Continue with the current sessionId as fallback
@@ -161,9 +201,10 @@ const AppContent: React.FC = () => {
         refreshUser().catch(error => console.error('Failed to refresh user:', error));
       }
     } catch (error) {
+      console.error('Chat error:', error);
       const errorMessage: Message = {
         role: 'assistant',
-        content: 'Sorry, I encountered an error processing your request. Please try again.',
+        content: `Sorry, I encountered an error processing your request. ${error instanceof Error ? error.message : 'Please try again.'}`,
       };
       setMessages(prev => {
         const newMessages = [...prev, errorMessage];
@@ -270,20 +311,8 @@ const AppContent: React.FC = () => {
   };
 
   const handleSelectDomain = (domain: UserDomain) => {
-    // Save current domain's messages
-    if (activeDomain) {
-      setDomainChatHistory(prev => ({
-        ...prev,
-        [activeDomain.id]: messages
-      }));
-    }
-    
-    // Switch to new domain
+    // Switch to new domain - don't change current session messages
     setActiveDomain(domain);
-    
-    // Load new domain's messages
-    const domainMessages = domainChatHistory[domain.id] || [];
-    setMessages(domainMessages);
   };
 
   const handleDeleteDomain = (domainId: string) => {
@@ -329,41 +358,68 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleNewSession = () => {
-    setSessionId(Math.random().toString(36).substring(2) + Date.now().toString(36));
-    setCurrentBackendSessionId(null);  // Clear current session - new one will be created on first message
-    setMessages([]);
-    // Clear all domain histories for new session
-    setDomainChatHistory({});
+  const handleNewSession = async () => {
+    try {
+      // Create a new session on the backend
+      const newSession = await apiService.createSession();
+      setSessionId(newSession.id);
+      setCurrentBackendSessionId(newSession.id);
+      setMessages([]);
+      // Clear all domain histories for new session
+      setDomainChatHistory({});
+      // Add new session to sessions list
+      setSessions(prev => [newSession, ...prev]);
+    } catch (error) {
+      console.error('Failed to create new session:', error);
+      // Fallback to local session generation
+      const fallbackSessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+      setSessionId(fallbackSessionId);
+      setCurrentBackendSessionId(null);
+      setMessages([]);
+      setDomainChatHistory({});
+      // Add fallback session to list
+      setSessions(prev => [{
+        id: fallbackSessionId,
+        name: 'New Chat',
+        created_at: new Date().toISOString(),
+        messages: []
+      }, ...prev]);
+    }
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    setSessions(prev => prev.filter(s => s.id !== sessionId));
   };
 
   const handleSelectSession = async (newSessionId: string) => {
+    console.log('SELECTING SESSION:', newSessionId);
     try {
       // Load session data from backend
       const sessionData = await apiService.getSession(newSessionId);
+      console.log('SESSION DATA LOADED:', sessionData);
+      console.log('SESSION MESSAGES:', sessionData.messages);
       
       // Set the new session ID
       setSessionId(newSessionId);
       setCurrentBackendSessionId(newSessionId);
       
       // Convert session messages to our Message format
-      const sessionMessages = sessionData.messages.map((msg: any) => ({
+      const sessionMessages = sessionData.messages?.map((msg: any) => ({
         role: msg.role,
         content: msg.content,
         citations: msg.citations || []
-      }));
+      })) || [];
       
+      console.log('CONVERTED MESSAGES:', sessionMessages);
+      console.log('SETTING MESSAGES TO:', sessionMessages);
       setMessages(sessionMessages);
-      
-      // Clear domain histories as we're switching to a different session
-      setDomainChatHistory({});
+      console.log('MESSAGES SET, CURRENT MESSAGES:', messages);
       
     } catch (error) {
-      console.error('Failed to load session:', error);
+      console.error('FAILED TO LOAD SESSION:', error);
       // Fallback to creating a new session
       setSessionId(newSessionId);
       setMessages([]);
-      setDomainChatHistory({});
     }
   };
 
@@ -427,7 +483,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-      <div className={`min-h-screen flex relative overflow-hidden ${getBackgroundClass()}`}>
+      <div className={`h-screen flex relative overflow-hidden ${getBackgroundClass()}`}>
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl animate-pulse"></div>
@@ -470,6 +526,9 @@ const AppContent: React.FC = () => {
           onCloseSidebar={() => setSidebarOpen(false)}
           backgroundCommandCount={backgroundCommandCount}
           onOpenSettings={() => setSettingsOpen(true)}
+          sessions={sessions}
+          currentBackendSessionId={currentBackendSessionId}
+          onDeleteSession={handleDeleteSession}
         />
       </div>
       
@@ -485,10 +544,11 @@ const AppContent: React.FC = () => {
       
       {/* Theme Toggle - Upper Right with auto-hide and hover visibility */}
       <div 
-        className={`fixed top-4 right-4 z-[60] transition-opacity duration-300 ${
+        className={`fixed top-4 right-4 z-[60] transition-opacity duration-500 ${
           themeToggleVisible ? 'opacity-70 hover:opacity-100' : 'opacity-0 hover:opacity-100'
         }`}
         onMouseEnter={() => setThemeToggleVisible(true)}
+        onMouseLeave={() => setThemeToggleVisible(false)}
       >
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>

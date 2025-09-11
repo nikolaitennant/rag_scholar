@@ -13,7 +13,6 @@ from rag_scholar.core.domains import DomainFactory
 from rag_scholar.services.memory_service import MemoryService
 from rag_scholar.services.retrieval_service import RetrievalService
 from rag_scholar.services.session_manager import SessionManager
-from rag_scholar.services.user_service import user_service
 
 
 class SpecialCommand(BaseModel):
@@ -159,6 +158,7 @@ class ChatService:
             session_id=session_id,
             selected_documents=selected_documents,
             active_class=active_class,
+            user_id=user_id,
         )
     
     async def _handle_background(
@@ -203,6 +203,7 @@ class ChatService:
         session_id: str,
         selected_documents: Optional[List[str]],
         active_class: Optional[str],
+        user_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle standard RAG queries with citations."""
         
@@ -336,11 +337,18 @@ class ChatService:
         
         # Update user statistics if user_id is provided
         if user_id:
-            await user_service.update_user_stats(user_id, "chat", 1)
-            
-            # Add domain to user's explored domains if it's a new domain
-            if domain:
-                await user_service.add_domain_explored(user_id, domain.value)
+            try:
+                # Local import to avoid circular dependency
+                from rag_scholar.services.user_service import user_service
+                await user_service.update_user_stats(user_id, "chat", 1)
+                
+                # Add domain to user's explored domains if it's a new domain
+                if domain:
+                    domain_str = domain.value if hasattr(domain, 'value') else str(domain)
+                    await user_service.add_domain_explored(user_id, domain_str)
+            except Exception as e:
+                # Don't fail the chat if user stats fail
+                pass
         
         return {
             "answer": answer,

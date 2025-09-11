@@ -22,6 +22,7 @@ class SessionSummary(BaseModel):
     updated_at: datetime
     message_count: int
     preview: Optional[str] = None  # First message or summary
+    domain: Optional[str] = None
 
 
 class SessionDetail(BaseModel):
@@ -37,7 +38,7 @@ class SessionDetail(BaseModel):
 class SessionCreate(BaseModel):
     """Create session request."""
     name: Optional[str] = None
-    domain: Optional[str] = "general"
+    domain: Optional[str] = None
 
 
 class SessionUpdate(BaseModel):
@@ -53,7 +54,7 @@ session_manager = SessionManager(settings)
 def generate_session_name(messages: List[Dict]) -> str:
     """Generate a name for a session based on its messages using AI."""
     if not messages:
-        return f"New Chat - {datetime.now().strftime('%m/%d %H:%M')}"
+        return "New Chat"
     
     # Get first user message for context
     first_message = None
@@ -63,7 +64,7 @@ def generate_session_name(messages: List[Dict]) -> str:
             break
     
     if not first_message:
-        return f"Chat - {datetime.now().strftime('%m/%d %H:%M')}"
+        return "New Chat"
     
     try:
         # Use OpenAI to generate a short, descriptive title
@@ -99,7 +100,7 @@ Title:"""
     except Exception as e:
         # Fallback to first few words of the message
         words = first_message.split()[:3]
-        return " ".join(words).title() if words else f"Chat - {datetime.now().strftime('%m/%d %H:%M')}"
+        return " ".join(words).title() if words else "New Chat"
 
 
 @router.get("/", response_model=List[SessionSummary])
@@ -147,7 +148,8 @@ async def list_user_sessions(
                         created_at=session.get("created_at", datetime.now()),
                         updated_at=session.get("updated_at", datetime.now()),
                         message_count=len(messages),
-                        preview=preview
+                        preview=preview,
+                        domain=session.get("domain")
                     ))
         
         # Sort by updated_at descending
@@ -174,10 +176,10 @@ async def create_session(
         session = {
             "id": session_id,
             "user_id": current_user.id,
-            "name": session_data.name or f"New Chat - {now.strftime('%m/%d %H:%M')}",
-            "domain": session_data.domain,
-            "created_at": now,
-            "updated_at": now,
+            "name": session_data.name or "New Chat",
+            "domain": session_data.domain or "general",
+            "created_at": now.isoformat(),
+            "updated_at": now.isoformat(),
             "history": [],
             "memory_facts": [],
             "session_facts": []

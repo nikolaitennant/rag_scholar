@@ -117,7 +117,7 @@ async def websocket_chat(
             # Process query
             result = await chat_service.process_query(
                 query=data["query"],
-                domain=DomainType(data.get("domain", "general")),
+                domain=DomainType(data.get("domain", DomainType.GENERAL)),
                 session_id=session_id,
                 selected_documents=data.get("selected_documents"),
                 user_context=data.get("user_context"),

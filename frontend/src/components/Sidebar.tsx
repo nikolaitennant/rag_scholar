@@ -378,30 +378,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
 
             <div className="space-y-3">
-              <div className={`rounded-lg p-3 ${
-                theme === 'dark' ? 'bg-white/5' : 'bg-black/5'
-              }`}>
-                <div className={`text-xs mb-1 ${
-                  theme === 'dark' ? 'text-white/60' : 'text-black/60'
-                }`}>Session ID</div>
-                <div className={`text-xs font-mono truncate ${
-                  theme === 'dark' ? 'text-white' : 'text-black'
-                }`}>{sessionId}</div>
-              </div>
-
-              <div className={`rounded-lg p-3 ${
-                theme === 'dark' ? 'bg-white/5' : 'bg-black/5'
-              }`}>
-                <div className={`text-xs mb-1 ${
-                  theme === 'dark' ? 'text-white/60' : 'text-black/60'
-                }`}>User Messages</div>
-                <div className={`text-sm font-semibold ${
-                  theme === 'dark' ? 'text-white' : 'text-black'
-                }`}>{messageCount}</div>
-              </div>
-
-
-              <div className={`pt-4 border-t ${
+              <div className={`pt-0 ${
                 theme === 'dark' ? 'border-white/10' : 'border-black/10'
               }`}>
                 <div className={`text-xs mb-2 ${

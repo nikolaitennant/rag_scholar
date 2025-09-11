@@ -318,22 +318,42 @@ class UserService:
             raise ValueError("User not found")
         
         # Verify current password
-        pwd_hash = hashlib.sha256((current_password + user.password_salt).encode()).hexdigest()
-        if pwd_hash != user.password_hash:
+        if not self._verify_password(current_password, user.password_hash):
             raise ValueError("Current password is incorrect")
         
-        # Generate new salt and hash
-        new_salt = secrets.token_hex(16)
-        new_hash = hashlib.sha256((new_password + new_salt).encode()).hexdigest()
-        
-        # Update password
-        user.password_hash = new_hash
-        user.password_salt = new_salt
+        # Update password with new hash
+        user.password_hash = self._hash_password(new_password)
         user.updated_at = datetime.utcnow()
         
         self._save_users()
         logger.info("Password changed successfully", user_id=user_id)
         return True
+
+    async def update_user_stats(self, user_id: str, stat_type: str, increment: int = 1) -> Optional[UserResponse]:
+        """Update user statistics and check for achievements."""
+        user = self.users.get(user_id)
+        if not user:
+            return None
+        
+        # Update stats
+        if stat_type == "chat":
+            user.stats.total_chats += increment
+            user.stats.last_activity = datetime.utcnow()
+        
+        self._save_users()
+        return UserResponse(**user.model_dump())
+
+    async def add_domain_explored(self, user_id: str, domain: str) -> Optional[UserResponse]:
+        """Add a domain to user's explored domains."""
+        user = self.users.get(user_id)
+        if not user:
+            return None
+        
+        if domain not in user.stats.domains_explored:
+            user.stats.domains_explored.append(domain)
+        
+        self._save_users()
+        return UserResponse(**user.model_dump())
 
 
 # Global service instance

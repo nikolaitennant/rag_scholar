@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { ChatResponse, Document } from '../types';
 
-const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:8001/api/v1';
 
 const api = axios.create({
   baseURL: API_BASE,

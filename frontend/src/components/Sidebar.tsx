@@ -1105,7 +1105,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               <div className={`text-xs ${
                                 theme === 'dark' ? 'text-white/60' : 'text-black/60'
                               }`}>
-                                {typeInfo.label}
+                                {typeInfo.label} • {domain.documents?.length || 0} docs
                               </div>
                             </div>
                           </div>
@@ -1387,9 +1387,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
       
       {/* Footer with Settings */}
-      <div className={`px-4 pt-5 border-t ${
+      <div className={`px-4 pt-2 border-t ${
         theme === 'dark' ? 'border-white/10' : 'border-black/10'
-      }`} style={{paddingBottom: '2.125rem'}}>
+      }`} style={{paddingBottom: '1rem'}}>
         <button
           onClick={onOpenSettings}
           className={`w-full flex items-center space-x-3 p-2 rounded-xl transition-all duration-200 group ${

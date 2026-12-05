@@ -2,7 +2,7 @@
 
 RAG Scholar is a document question-answering app I built for students. Ask about a collection of papers, open a citation beneath the answer and read the passage it draws on. That last step matters when a plausible answer misrepresents its source.
 
-[Project and screenshots](https://nikolaitennant.com/projects/#rag-scholar) · [Web app](https://ragscholarai.web.app/)
+[Explore the iPhone example and open its cited passage](https://nikolaitennant.com/projects/#rag-scholar)
 
 <a href="https://nikolaitennant.com/projects/#rag-scholar"><img src="https://nikolaitennant.com/projects/rag-scholar/ios-citation.webp" width="235" alt="The iOS app showing the source passage behind an answer"></a>
 

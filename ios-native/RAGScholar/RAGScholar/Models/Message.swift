@@ -39,7 +39,7 @@ struct Citation: Codable, Identifiable, Hashable {
     let source: String
     let page: Int?
     let preview: String
-    let relevanceScore: Double
+    let relevanceScore: Double?
 
     enum CodingKeys: String, CodingKey {
         case id

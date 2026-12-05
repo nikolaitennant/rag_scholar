@@ -1,13 +1,25 @@
 """Enhanced citation extraction with document grouping and metadata."""
 
 import re
-from typing import List, Dict, Any
 from collections import defaultdict
+from typing import Any, Dict, List
+
 from .citation_validator import CitationValidator
+
+_SOURCE_MARKER = re.compile(r"\[(?:#|CITE:)([0-9]+)\]|\bCITATION_([0-9]+)\b")
 
 
 def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]], validate_citations: bool = False) -> Dict[str, Any]:
     """Extract citations with enhanced grouping and metadata for better UX."""
+
+    # Historical answers use all three spellings. The retrieval list is 1-indexed.
+    marker_by_id = {str(i): f"[#{i}]" for i in range(1, len(context_docs) + 1)}
+
+    def normalise(match: re.Match[str]) -> str:
+        number = (match[1] or match[2]).lstrip("0")
+        return marker_by_id.get(number, "")
+
+    text = _SOURCE_MARKER.sub(normalise, text)
 
     # Apply citation validation if enabled
     if validate_citations and context_docs:
@@ -31,24 +43,10 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
             # Fall back to original processing if validation fails
             print(f"Citation validation failed: {e}")
 
-    # Original citation processing (fallback)
-    citation_pattern = re.compile(r'\[#(\d+)\]')
-    citation_matches = citation_pattern.findall(text)
-    citation_ids = [int(match) for match in citation_matches]
-
-    # If no citations found in text but context docs exist, add citations automatically
-    if not citation_matches and context_docs:
-        # Add citation markers at the end of the first few sentences/paragraphs
-        processed_text = _add_automatic_citations(text, len(context_docs))
-        # Re-extract citation patterns
-        citation_matches = re.findall(r'\[#(\d+)\]', processed_text)
-        citation_ids = [int(match) for match in citation_matches]
-    else:
-        processed_text = text
-
-    # Convert [#n] markers to [CITE:n] for frontend inline citation system
-    for match in sorted(set(citation_matches), key=int, reverse=True):
-        processed_text = processed_text.replace(f'[#{match}]', f'[CITE:{match}]')
+    citation_ids = {int(number) for number in re.findall(r"\[#([0-9]+)\]", text)}
+    processed_text = re.sub(r"\[#([0-9]+)\]", r"[CITE:\1]", text)
+    if not citation_ids:
+        return {"response": text, "citations": [], "grouped_sources": [], "sources": []}
 
     # First pass: build a map of source files to their preferred display names
     source_file_to_name = {}
@@ -87,7 +85,7 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
     sources_map = defaultdict(list)
     citations = []
 
-    for cite_id in set(citation_ids):
+    for cite_id in sorted(citation_ids):
         if cite_id <= len(context_docs):
             doc = context_docs[cite_id - 1]  # 1-indexed
 
@@ -97,7 +95,9 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
 
             # Extract page info directly from metadata (line info doesn't exist in chunks)
             metadata = doc.get('metadata', {})
-            page_num = metadata.get('page_label') or metadata.get('page')
+            page_num = metadata.get("page_label")
+            if page_num is None:
+                page_num = metadata.get("page")
             line_start = metadata.get('line_start')  # Line info now available from chunking
             line_end = metadata.get('line_start', 0) + metadata.get('line_count', 1) - 1 if metadata.get('line_start') else None
 
@@ -110,13 +110,14 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
                 "id": cite_id,
                 "source": source_title,  # Frontend expects 'source' field
                 "page": page_num,
+                "page_label": metadata.get("page_label"),
                 "line": line_start,  # Frontend expects 'line' field
                 "preview": preview_text,
                 "summary": doc.get('summary', ''),
-                "confidence": doc.get('score', 1.0),  # Frontend expects 'confidence'
+                "confidence": doc.get('score'),  # Frontend expects 'confidence'
                 "document_type": _extract_document_type(doc.get('source', '')),
                 "full_text": content,  # Keep for backward compatibility
-                "relevance_score": doc.get('score', 1.0),  # Keep for backward compatibility
+                "relevance_score": doc.get('score'),  # Keep for backward compatibility
                 "chunk_content": content,  # Explicitly include chunk content
                 "debug_info": {
                     "content_length": len(content),
@@ -160,9 +161,6 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
             "citations": source_citations,
             "chunk_count": len(source_citations)
         })
-
-    # Sort citations by ID for inline display
-    citations.sort(key=lambda x: x["id"])
 
     # Sort grouped sources alphabetically
     grouped_sources.sort(key=lambda x: x["title"])
@@ -252,41 +250,6 @@ def _create_grouped_sources(citations: List[Dict[str, Any]]) -> List[Dict[str, A
     # Sort grouped sources alphabetically
     grouped_sources.sort(key=lambda x: x["title"])
     return grouped_sources
-
-
-def _add_automatic_citations(text: str, num_docs: int) -> str:
-    """Add citation markers to text when LLM failed to include them."""
-    if not text or num_docs == 0:
-        return text
-
-    # Split text into sentences, handling multiple sentence endings
-    sentences = re.split(r'(?<=[.!?])\s+', text.strip())
-    if not sentences:
-        return text
-
-    # Add citations to key sentences (first few sentences that contain substantial information)
-    result_sentences = []
-    citation_count = 0
-
-    for i, sentence in enumerate(sentences):
-        # Skip very short sentences (less than 20 chars) as they're likely not substantial claims
-        if len(sentence.strip()) < 20:
-            result_sentences.append(sentence)
-            continue
-
-        # Add citation to substantial sentences, cycling through available documents
-        if citation_count < num_docs and i < min(len(sentences), num_docs + 2):
-            citation_num = (citation_count % num_docs) + 1
-            # Insert citation before the final punctuation
-            if sentence.rstrip().endswith(('.', '!', '?')):
-                sentence = sentence.rstrip()[:-1] + f' [#{citation_num}]' + sentence.rstrip()[-1]
-            else:
-                sentence = sentence.rstrip() + f' [#{citation_num}]'
-            citation_count += 1
-
-        result_sentences.append(sentence)
-
-    return ' '.join(result_sentences)
 
 
 def _format_page_range(pages) -> str:

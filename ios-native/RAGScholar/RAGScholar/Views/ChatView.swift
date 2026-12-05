@@ -322,15 +322,17 @@ struct CitationCard: View {
                 Spacer()
 
                 // Relevance score
-                Text(String(format: "%.0f%%", citation.relevanceScore * 100))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.green.opacity(0.2))
-                    )
+                if let score = citation.relevanceScore {
+                    Text(String(format: "%.0f%%", score * 100))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.green)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.green.opacity(0.2))
+                        )
+                }
 
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 12))

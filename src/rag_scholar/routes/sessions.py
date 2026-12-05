@@ -1,12 +1,15 @@
+import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
+
+import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional
-from datetime import datetime, timezone
-import uuid
-import structlog
 
-from .auth import get_current_user
+from rag_scholar.schemas.chat import ChatCitation
+
 from ..config.settings import get_settings
+from .auth import get_current_user
 
 logger = structlog.get_logger()
 router = APIRouter()
@@ -159,7 +162,7 @@ async def get_session_messages(
                         metadata_json = msg.content[19:]  # Remove "CITATION_METADATA: " prefix
                         metadata = json.loads(metadata_json)
                         if metadata.get("type") == "citation_metadata":
-                            # Associate this metadata with the next AI message
+                            # Older writers appended this metadata immediately after the answer.
                             citation_metadata_map[i] = metadata
                     except json.JSONDecodeError:
                         continue
@@ -188,27 +191,22 @@ async def get_session_messages(
 
                 # If this is an AI message, check for associated citation metadata
                 if role == "assistant":
-                    # Look for citation metadata in the next few messages
-                    for j in range(i, min(i + 3, len(history.messages))):
-                        if j in citation_metadata_map:
-                            metadata = citation_metadata_map[j]
-                            context_docs = metadata.get("context_docs", [])
-                            if context_docs and "[CITE:" in msg.content:
-                                try:
-                                    # Re-generate citation data using stored context
-                                    enhanced_result = extract_citations_from_response(
-                                        text=msg.content,
-                                        context_docs=context_docs
-                                    )
-                                    message_content.update({
-                                        "citations": enhanced_result["citations"],
-                                        "grouped_sources": enhanced_result["grouped_sources"],
-                                        "sources": enhanced_result["sources"]
-                                    })
-                                except Exception as e:
-                                    # If citation processing fails, just include the stored context
-                                    message_content["sources"] = [doc.get("source", "Unknown") for doc in context_docs]
-                            break
+                    metadata = citation_metadata_map.get(i + 1)
+                    if metadata:
+                        try:
+                            citations = extract_citations_from_response(
+                                msg.content, metadata.get("context_docs", [])
+                            )
+                            message_content.update({
+                                "citations": [
+                                    ChatCitation.model_validate(c).model_dump()
+                                    for c in citations["citations"]
+                                ],
+                                "grouped_sources": citations["grouped_sources"],
+                                "sources": citations["sources"],
+                            })
+                        except (KeyError, TypeError, ValueError):
+                            logger.warning("Unreadable citation metadata", session_id=session_id)
 
                 message_list.append(message_content)
 

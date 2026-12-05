@@ -1,8 +1,8 @@
 """Post-citation correction and validation system."""
 
 import re
-from typing import List, Dict, Any, Tuple
-from sentence_transformers import SentenceTransformer
+from typing import Any, Dict, List, Tuple
+
 import numpy as np
 
 
@@ -14,6 +14,8 @@ class CitationValidator:
         self.model = None
         if enable_semantic_validation:
             try:
+                from sentence_transformers import SentenceTransformer
+
                 self.model = SentenceTransformer('all-MiniLM-L6-v2')
             except Exception:
                 self.model = None
@@ -48,7 +50,7 @@ class CitationValidator:
         for claim_text, citation_num in matches:
             citation_idx = int(citation_num) - 1
 
-            if citation_idx < len(context_docs):
+            if 0 <= citation_idx < len(context_docs):
                 doc = context_docs[citation_idx]
                 doc_content = doc.get('content', '')
 
@@ -128,20 +130,20 @@ class CitationValidator:
         )
 
         # Extract remaining valid citations
-        citation_pattern = re.compile(r'\\[#(\\d+)\\]')
+        citation_pattern = re.compile(r'\[#([0-9]+)\]')
         citation_matches = citation_pattern.findall(corrected_text)
         citation_ids = [int(match) for match in citation_matches]
 
         # Build citation list
         citations = []
-        for cite_id in set(citation_ids):
-            if cite_id <= len(context_docs):
+        for cite_id in sorted(set(citation_ids)):
+            if 1 <= cite_id <= len(context_docs):
                 doc = context_docs[cite_id - 1]
 
                 # Find validation info for this citation
                 validation_info = next(
                     (v for v in validations if int(v['citation_num']) == cite_id),
-                    {'similarity': 1.0, 'valid': True}
+                    {'similarity': None, 'valid': False}
                 )
 
                 citation = {
@@ -154,6 +156,7 @@ class CitationValidator:
                     "confidence": validation_info['similarity'],
                     "document_type": self._extract_document_type(doc.get('source', '')),
                     "full_text": doc.get('content', ''),
+                    "relevance_score": doc.get("score"),
                     "validated": validation_info['valid']
                 }
                 citations.append(citation)
@@ -174,7 +177,7 @@ class CitationValidator:
             return ""
 
         # Clean up content
-        cleaned = re.sub(r'\\s+', ' ', content.strip())
+        cleaned = re.sub(r'\s+', ' ', content.strip())
 
         if len(cleaned) <= max_length:
             return cleaned

@@ -779,12 +779,7 @@ const AppContent: React.FC = () => {
       const assistantMessage: Message = {
         role: 'assistant',
         content: response.response,
-        citations: response.sources?.map(source => ({
-          id: crypto.randomUUID(),
-          source: source,
-          preview: source,
-          relevance_score: 1.0
-        })) || [],
+        citations: response.citations ?? [],
       };
 
       setMessages(prev => {

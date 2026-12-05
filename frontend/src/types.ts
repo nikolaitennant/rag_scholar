@@ -10,11 +10,12 @@ export interface Citation {
   id: string;
   source: string;
   page?: number;
+  page_label?: string | null;
   line?: number;
   preview: string; // Actual text excerpt from source
   summary?: string; // AI-generated summary
   full_text?: string;
-  relevance_score: number;
+  relevance_score?: number | null;
   confidence?: number; // Citation relevance score (0-1)
   document_type?: string; // PDF, DOC, etc.
   file_size?: string; // For display purposes
@@ -25,6 +26,7 @@ export interface ChatResponse {
   response: string;
   session_id: string;
   sources: string[];
+  citations?: Citation[];
   chat_name?: string; // ChatGPT-style generated name
 }
 

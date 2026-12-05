@@ -1,16 +1,23 @@
 """RAG Scholar chat endpoints using LangChain."""
 
+import re
 import uuid
+
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from rag_scholar.services.langchain_pipeline import LangChainRAGPipeline
+from rag_scholar.config.settings import get_settings
+from rag_scholar.schemas.chat import ChatResponse
+from rag_scholar.services.langchain_citations import (
+    extract_citations_from_response,
+    is_conversational_query,
+    is_meaningful_query,
+)
 from rag_scholar.services.langchain_ingestion import LangChainIngestionPipeline
-from rag_scholar.services.langchain_citations import extract_citations_from_response, is_meaningful_query, is_conversational_query
+from rag_scholar.services.langchain_pipeline import LangChainRAGPipeline
 from rag_scholar.services.langchain_tools import generate_conversational_response
 from rag_scholar.services.user_profile import UserProfileService
-from rag_scholar.config.settings import get_settings
 
 from .auth import get_current_user
 
@@ -30,14 +37,6 @@ class ChatRequest(BaseModel):
     model: str | None = None  # User's preferred model
     temperature: float | None = None  # User's temperature setting (0.0-2.0)
     max_tokens: int | None = None  # User's max tokens setting
-
-
-class ChatResponse(BaseModel):
-    """RAG Scholar chat response."""
-    response: str
-    session_id: str
-    sources: list[str]
-    chat_name: str | None = None
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -159,19 +158,13 @@ async def chat(
         domain_type=request.domain_type,
     )
 
-    # Enhanced citation processing - use context_docs from pipeline result if available
-    pipeline_context_docs = result.get("context_docs", context_docs)
-    if result.get("response") and pipeline_context_docs:
-        enhanced_result = extract_citations_from_response(
-            text=result["response"],
-            context_docs=pipeline_context_docs
-        )
-        # Merge enhanced citations with original result
-        result.update({
-            "citations": enhanced_result["citations"],
-            "grouped_sources": enhanced_result["grouped_sources"],
-            "sources": enhanced_result["sources"]
-        })
+    citations = extract_citations_from_response(
+        result["response"], result.get("context_docs", context_docs)
+    )
+    # Keep the original, readable marker spelling in the public chat API.
+    result["response"] = re.sub(r"\[CITE:([0-9]+)\]", r"[#\1]", citations["response"])
+    result["sources"] = citations["sources"]
+    result["citations"] = citations["citations"]
 
     # Track citations if sources were returned
     sources_count = len(result.get("sources", []))

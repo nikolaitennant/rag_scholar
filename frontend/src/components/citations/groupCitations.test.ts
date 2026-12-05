@@ -25,3 +25,11 @@ test('sparse IDs and adjacent markers retain the right document and excerpt', ()
   expect(repeat.citations).toEqual([fifth]);
   expect(result.processedText.slice(repeat.startIndex, repeat.endIndex)).toBe('CITATION_5');
 });
+
+test('a section marker from a saved answer retains its printed locator', () => {
+  const found = groupCitations('See [#2, Methods].', [second]);
+  const [group] = found.citationGroups;
+  expect(found.processedText).toBe('See (Methods) [#2].');
+  expect(group.citations).toEqual([second]);
+  expect(found.processedText.slice(group.startIndex, group.endIndex)).toBe('[#2]');
+});

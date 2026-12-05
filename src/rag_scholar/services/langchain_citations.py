@@ -6,7 +6,10 @@ from typing import Any, Dict, List
 
 from .citation_validator import CitationValidator
 
-_SOURCE_MARKER = re.compile(r"\[(?:#|CITE:)([0-9]+)\]|\bCITATION_([0-9]+)\b")
+_SOURCE_MARKER = re.compile(
+    r"\[(?:#|CITE:)(?P<id>[0-9]+)(?:,[ \t]*(?P<locator>[^#\[\]\r\n]+))?\]"
+    r"|\bCITATION_(?P<legacy_id>[0-9]+)\b"
+)
 
 
 def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]], validate_citations: bool = False) -> Dict[str, Any]:
@@ -16,8 +19,12 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
     marker_by_id = {str(i): f"[#{i}]" for i in range(1, len(context_docs) + 1)}
 
     def normalise(match: re.Match[str]) -> str:
-        number = (match[1] or match[2]).lstrip("0")
-        return marker_by_id.get(number, "")
+        number = (match["id"] or match["legacy_id"]).lstrip("0")
+        marker = marker_by_id.get(number, "")
+        # Domain prompts sometimes include a printed page, paragraph or section.
+        if marker and match["locator"]:
+            return f"({match['locator'].strip()}) {marker}"
+        return marker
 
     text = _SOURCE_MARKER.sub(normalise, text)
 

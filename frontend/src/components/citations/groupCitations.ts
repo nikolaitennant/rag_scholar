@@ -9,7 +9,7 @@ interface Group {
 
 export function groupCitations(content: string, citations: Citation[]) {
   const byId = new Map(citations.map(citation => [String(citation.id), citation]));
-  const markers = /\[(?:#|CITE:)(\d+)\]|\bCITATION_(\d+)\b/g;
+  const markers = /\[(?:#|CITE:)(\d+)(?:,[ \t]*([^#[\]\r\n]+))?\]|\bCITATION_(\d+)\b/g;
   const groups: Group[] = [];
   let text = '';
   let end = 0;
@@ -18,12 +18,14 @@ export function groupCitations(content: string, citations: Citation[]) {
   while ((match = markers.exec(content)) !== null) {
     text += content.slice(end, match.index);
     end = markers.lastIndex;
-    const number = Number(match[1] ?? match[2]);
+    const number = Number(match[1] ?? match[3]);
     const citation = byId.get(String(number));
     if (!citation) continue;
 
+    const locator = match[2];
+    if (locator) text += `(${locator.trim()}) `;
     const startIndex = text.length;
-    text += match[0];
+    text += locator ? `[#${number}]` : match[0];
     const previous = groups[groups.length - 1];
     if (previous && /^[\s,]{0,3}$/.test(text.slice(previous.endIndex, startIndex))) {
       previous.citations.push(citation);

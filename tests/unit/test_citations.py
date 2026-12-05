@@ -78,3 +78,12 @@ def test_unscored_passage_and_printed_page_label():
     assert citation.page is None
     assert citation.page_label == "iv"
     assert citation.relevance_score is None
+
+
+@pytest.mark.parametrize("locator", ["p.45", "¶15", "Methods"])
+def test_domain_citation_keeps_the_locator_and_references_only_the_named_source(
+    locator,
+):
+    result = extract_citations_from_response(f"Seven samples [#2, {locator}].", DOCS)
+    assert result["response"] == f"Seven samples ({locator}) [CITE:2]."
+    assert result["sources"] == ["second.pdf"]

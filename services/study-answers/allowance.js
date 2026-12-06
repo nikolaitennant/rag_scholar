@@ -26,9 +26,18 @@ export class StudyBudget {
     return this.consume([['day', 'question:' + uid, 5, 1]], now);
   }
   inference(micros, now = new Date()) {
+    return this.reserve(micros, 'openai-calls', 35, 350, now);
+  }
+  indexing(uid, now = new Date()) {
+    return this.consume([['day', 'index:' + uid, 12, 1]], now);
+  }
+  embedding(micros, now = new Date()) {
+    return this.reserve(micros, 'embedding-calls', 120, 1200, now);
+  }
+  reserve(micros, bucket, dailyCalls, monthlyCalls, now) {
     if (!Number.isSafeInteger(micros) || micros <= 0) return false;
     return this.consume([
-      ['day', 'openai-calls', 35, 1], ['month', 'openai-calls', 350, 1],
+      ['day', bucket, dailyCalls, 1], ['month', bucket, monthlyCalls, 1],
       ['day', 'openai-cost', 1250000, micros], ['month', 'openai-cost', 8000000, micros],
     ], now, (day, month) => {
       const id = crypto.randomUUID();

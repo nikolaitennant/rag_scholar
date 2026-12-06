@@ -1,5 +1,22 @@
 # Checking RAG Scholar’s answers
 
+## OpenAI hybrid retrieval, 6 December 2026
+
+We indexed the first six eligible papers in sorted QASPER test-set order in a private account on the live service. They produced 248 passage embeddings. Reading the first paper’s index a second time reused all 68 vectors. We scored every question in that six-paper group with an answerable annotation and locatable text evidence, using the same source-overlap rule as the larger keyword evaluation below.
+
+| Human evidence in the first eight passages | Keywords | Keywords + OpenAI | Keywords + MiniLM |
+| --- | ---: | ---: | ---: |
+| At least one evidence passage, searching the specified paper | 12/15 | 15/15 | 14/15 |
+| Complete annotated evidence set, searching the specified paper | 9/15 | 12/15 | 11/15 |
+| At least one evidence passage, searching all six papers | 7/15 | 9/15 | 12/15 |
+| Complete annotated evidence set, searching all six papers | 5/15 | 7/15 | 7/15 |
+
+All three conditions used the same questions, papers and page windows. The OpenAI vectors came from the deployed indexing service. The alternative used the repository’s 384-dimensional MiniLM encoder on a local CPU. Both used the production ranker and signed-byte compression for passage and question vectors. An interactive question uses its full-precision query vector. These counts measure initial retrieval on fifteen questions. Generation, tool calls and citation verification are evaluated separately. [QASPER paper and annotations](https://aclanthology.org/2021.naacl-main.365/) · [MiniLM model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
+
+We also compared keyword search with the same keyword search plus MiniLM across 1,082 questions from 410 papers. With the intended paper open, adding the free encoder raised the number of questions with an annotated passage in the first eight from 899 to 967 (83.1% to 89.4%). When searching a six-paper class without naming the paper, it raised that count from 528 to 601 (48.8% to 55.5%). In that harder setting, the retrieved passages contained one annotator’s entire evidence set for 495 questions (45.7%). We evaluated OpenAI on the six-paper sample above. We have yet to compare both encoders across the full set.
+
+To reproduce the offline comparison from the repository root, install `python -m pip install -e '.[hosted]'` in a virtual environment and download the pinned CPU encoder with `python dev/bundle-encoder.py .cache/rag-scholar/minilm`. Run `PYTHON=python node services/study-answers/evaluate-retrieval.js --minilm /path/to/qasper-test-v0.3.json`. Add `--papers 6` to reproduce the smaller group or omit `--minilm` for keyword search alone.
+
 ## Hosted OpenAI study agent, 6 December 2026
 
 The production web and iOS apps call the same server-side GPT-6.2 Sol agent. A live test created two private classes, added two survey readings to the first and a sponsor name to the second. The agent calculated the 15-pair difference from the counts of 37 and 52, linked both source passages and declined to name a sponsor for the first class. A separate cross-device test opened a web-created class on iPhone and carried a cited follow-up back to the browser.
@@ -9,6 +26,8 @@ We also sent five full papers from the QASPER test set through private class lib
 The first run exposed two problems on the unanswerable questions. The model inferred relative model size from a description of the architecture, and a refusal included an uncited score. The service now checks whether the evidence establishes the property actually asked about and suppresses factual commentary from refusals. It declined both questions on replay. These five examples were used during development. They do not supply an overall accuracy estimate. [QASPER dataset and methodology](https://aclanthology.org/2021.naacl-main.365/)
 
 After that change, two additional questions were held back for a final check. The agent named LightGBM with evidence from the paper and correctly declined to say whether another method could eliminate racial or ethnic biases. This is a two-question spot check.
+
+We also uploaded the original 11-page NeurIPS version of *Attention Is All You Need* through the live mobile web interface. Using Table 2, the reader returned 27.3 and 28.4 BLEU for English–German and calculated a difference of 1.1. A follow-up asked about French without repeating the paper or model names. The reader returned 38.1 and 41.0, a difference of 2.9. Both answers cited page 8 of this PDF. It declined a third question asking for the exact training seed, which the paper does not specify. This exercises PDF extraction, table columns, conversation history and abstention in one class. [Original NeurIPS paper](https://proceedings.neurips.cc/paper_files/paper/2017/file/3f5ee243547dee91fbd053c1c4a845aa-Paper.pdf)
 
 ## Does the first search find the right passage in a class?
 

@@ -13,7 +13,8 @@ import {
 } from 'firebase/firestore';
 import { readWord } from './passageWord';
 import { readPDF } from './passagePDF';
-import firebaseApp from '../config/firebase';
+import firebaseApp, { auth } from '../config/firebase';
+import { indexSavedReading } from './cloudStudyChat';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, User } from 'firebase/auth';
 
 export interface ReaderSource {
@@ -122,7 +123,7 @@ export async function saveSource(uid: string, source: ReaderSource): Promise<str
     throw new Error('Choose an original of 4 MB or less.');
   const original = new Uint8Array(await source.original.arrayBuffer());
   const count = Math.ceil(original.length / savedFileLimit);
-  return runTransaction(db, async (tx) => {
+  const slot = await runTransaction(db, async (tx) => {
     const records = await Promise.all(slots.map((slot) => tx.get(ref(uid, slot))));
     const existing = records.find((row) => row.data()?.sourceKey === source.id);
     if (existing) return existing.id;
@@ -149,6 +150,8 @@ export async function saveSource(uid: string, source: ReaderSource): Promise<str
     }
     return free.id;
   });
+  if (auth.currentUser?.uid === uid) await indexSavedReading(auth.currentUser, source.id);
+  return slot;
 }
 
 export async function removeSource(uid: string, source: ReaderSource) {

@@ -7,13 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		AB3456B486D70000AAA00001 /* ingenuity-shadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */; };
-		AB3456B486D70000AAA00000 /* ingenuity-flight-note.md in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */; };
 		6E2B24862E953A4000F9ECA3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24852E953A4000F9ECA3 /* FirebaseAnalytics */; };
 		6E2B24882E953A4000F9ECA3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24872E953A4000F9ECA3 /* FirebaseAuth */; };
 		6E2B248A2E953A4000F9ECA3 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24892E953A4000F9ECA3 /* FirebaseDatabase */; };
 		6E2B248C2E953A4000F9ECA3 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B248B2E953A4000F9ECA3 /* FirebaseFirestore */; };
 		6E2B24B82E953DBC00F9ECA3 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24B72E953DBC00F9ECA3 /* FirebaseCore */; };
+		AB3456B486D70000AAA00000 /* ingenuity-flight-note.md in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */; };
+		AB3456B486D70000AAA00001 /* ingenuity-shadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */; };
 		AD4CB25ED9F2250EB6B9EA51 /* APIResponseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */; };
 		C052B94476B1EA1998D79DEA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B9F215BBA041DB30CFFF46D /* Foundation.framework */; };
 /* End PBXBuildFile section */
@@ -29,19 +29,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "ingenuity-shadow.jpg"; path = "../../frontend/public/examples/ingenuity-shadow.jpg"; sourceTree = SOURCE_ROOT; };
-		AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ingenuity-flight-note.md"; path = "../../frontend/public/examples/ingenuity-flight-note.md"; sourceTree = SOURCE_ROOT; };
 		6B9F215BBA041DB30CFFF46D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		6E2B24102E95389300F9ECA3 /* RAGScholar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RAGScholar.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RAGScholarTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ingenuity-flight-note.md"; path = "../../frontend/public/examples/ingenuity-flight-note.md"; sourceTree = SOURCE_ROOT; };
+		AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "ingenuity-shadow.jpg"; path = "../../frontend/public/examples/ingenuity-shadow.jpg"; sourceTree = SOURCE_ROOT; };
 		D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = APIResponseTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		6E2B24122E95389300F9ECA3 /* RAGScholar */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = RAGScholar;
 			sourceTree = "<group>";
 		};
@@ -76,7 +74,6 @@
 			children = (
 				D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */,
 			);
-			name = RAGScholarTests;
 			path = RAGScholarTests;
 			sourceTree = "<group>";
 		};
@@ -95,6 +92,7 @@
 				6E2B24112E95389300F9ECA3 /* Products */,
 				AA507088B713695AC23ED301 /* Frameworks */,
 				5A45CAC400125C1C0ACA45E3 /* RAGScholarTests */,
+				6E3813F330C61CEC00B50D76 /* Sample reading */,
 			);
 			sourceTree = "<group>";
 		};
@@ -105,6 +103,15 @@
 				A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		6E3813F330C61CEC00B50D76 /* Sample reading */ = {
+			isa = PBXGroup;
+			children = (
+				AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */,
+				AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */,
+			);
+			name = "Sample reading";
 			sourceTree = "<group>";
 		};
 		AA507088B713695AC23ED301 /* Frameworks */ = {
@@ -171,7 +178,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2600;
-				LastUpgradeCheck = 2600;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					6E2B240F2E95389300F9ECA3 = {
 						CreatedOnToolsVersion = 26.0.1;
@@ -307,6 +314,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -364,6 +372,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
 			};

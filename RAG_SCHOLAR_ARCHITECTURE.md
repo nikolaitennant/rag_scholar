@@ -12,17 +12,18 @@ Firestore rules bind both collections to the signed-in owner and enforce file an
 
 ## What happens when someone asks a question
 
-1. On first use, the client asks permission to send the question, recent conversation and relevant reading text to OpenAI. It sends a Firebase ID token, the question and the selected class, conversation or document ID to the Worker.
+1. The client asks permission to send reading text to OpenAI for indexing and to share questions, recent conversation and retrieved passages for answers. It sends its Firebase ID token and the selected class, conversation or document ID to the Worker. Existing installations ask again when upgrading to semantic search.
 2. The Worker verifies the token, checks that the conversation belongs to that class and uses the reader’s credentials to load the permitted text. A class search is limited to assigned readings. A single-document question is limited to that source. A library-wide chat can use the reader’s full library. The agent gets up to eight recent turns to interpret follow-up questions.
-3. The service splits text into overlapping passages that retain their document and page identifiers. It ranks initial candidates by how often the question’s terms appear and how rare they are across the readings. When the question names a file, the service uses the rest of the question to rank passages in that file. Comparisons can draw from several named readings.
-4. GPT-6.2 Sol can search again using different words, open a named page or read adjacent passages. It has up to two rounds to gather evidence before writing its answer. For a workspace with no readings, the same model can answer a general study question without source citations.
-5. For a document-based answer, the service matches each proposed quotation against its source passage. A separate model call checks whether the evidence answers this particular question and supports each paragraph. The service builds the displayed citations from the stored document and page IDs. It can return a partially supported answer or say the evidence was insufficient.
+3. The service takes up to 145 words at a time from one page, with a 30-word overlap and a 1,500-character ceiling per excerpt. After consent it batches the passage text through OpenAI’s text-embedding-3-small at 256 dimensions. The Worker saves a versioned, signed-byte index with the source. It indexes existing readings on the first question and new uploads after consent. Renaming a file preserves its index. Deleting a file removes its vectors in the same transaction. A Firestore revision check protects a deleted or replaced slot.
+4. For each query, the Worker computes exact cosine similarity across the selected passages and a separate term-frequency ranking. It combines the two lists with reciprocal-rank fusion. A question naming a file also searches within that file, and a comparison can draw from several readings. With at most twelve documents per account, an exact search fits the pilot without a separate vector database.
+5. GPT-6.2 Sol can search again using different words, open a named page or read adjacent passages. Rewritten queries get fresh embeddings, with duplicate queries reused during the turn. The model has up to two rounds to gather evidence before writing. For a workspace with no readings it can answer general study questions.
+6. For a document-based answer, the service matches each proposed quotation against its source passage. A separate model call checks whether the evidence answers this particular question and supports each paragraph. The service builds displayed citations from the stored document and page IDs. It can return a partly supported answer or say the evidence was insufficient.
 
 These checks can still miss a relevant passage or accept a mistaken inference. The [evaluation](READER_EVALUATION.md) gives the examples tested and distinguishes development cases from held-back questions.
 
 ## Cost and access
 
-The OpenAI credential stays in a Cloudflare secret. Model calls use the Responses API with `store: false`. A Durable Object tracks per-account questions and shared model spend across both clients. It reserves funds before a call and reconciles the reservation with reported token usage. The pilot allows five questions per account per UTC day, 35 shared model calls per day and 350 per month. Its shared OpenAI ceilings are US$1.25 per day and US$8 per month. The library and existing answers stay available when the allowance is exhausted.
+The OpenAI credential stays in a Cloudflare secret. Generation uses the Responses API with `store: false`. An account can ask five questions and request indexing on twelve uploads per UTC day. The shared pilot allows 35 generation calls per day and 350 per month, plus 120 batched embedding calls per day and 1,200 per month. A Durable Object reserves from the same US$1.25 daily and US$8 monthly spending allowances for both APIs and reconciles provider token counts. The library and saved answers stay available when the allowance is exhausted.
 
 ## Where to look in the code
 
@@ -32,6 +33,7 @@ The OpenAI credential stays in a Cloudflare secret. Model calls use the Response
 | Native workspace and device sync | [SwiftUI workspace](ios-native/RAGScholar/RAGScholar/Services/StudyWorkspace.swift) |
 | Token checks and request limits | [Worker](services/study-answers/worker.js) |
 | Class scope and passage ranking | [Library](services/study-answers/library.js) |
+| OpenAI embeddings and private per-reading indexes | [Embeddings](services/study-answers/embeddings.js) |
 | Model calls, tools and citation verification | [Study agent](services/study-answers/agent.js) |
 | Shared spending limits | [Allowance](services/study-answers/allowance.js) |
 

@@ -40,7 +40,7 @@ export async function openAI(body, env, budget, request = fetch) {
   if (bytes > 64000) throw new StudyError(422, 'This answer needs a narrower question. Try one reading or part of the comparison.');
   const reservation = await budget.inference(2 * (bytes + 2048) + 10 * body.max_output_tokens);
   if (!reservation)
-    throw new StudyError(429, 'The shared study budget has been reached. Your readings and past answers are still available.');
+    throw new StudyError(429, 'The shared study budget has been reached. Your readings and past answers are still available.', 'generation_limit');
   let response;
   try {
     response = await request('https://api.openai.com/v1/responses', {
@@ -83,6 +83,27 @@ function checkedParagraphs(draft, seen) {
   });
 }
 const noAnswer = 'I couldn’t find enough evidence in these readings to answer that.';
+export function initialQuery(question, history) {
+  return [question, ...history.filter(m => m.role === 'user').slice(-1).map(m => m.text.slice(0, 200))].join(' ').trim();
+}
+
+export function passageResults(rows, keywordOnly = false) {
+  const parts = [], used = new Set();
+  for (const passage of rows) {
+    const quote = passage.text.trim().slice(0, 260);
+    if (!quote || used.has(quote)) continue;
+    used.add(quote);
+    // Bracketed source text must not create an additional citation marker.
+    const snippet = quote.replace(/\[CITE:/gi, '［CITE:') + (passage.text.trim().length > quote.length ? '…' : '');
+    parts.push({ text: '“' + snippet + '”', refs: [{ passage, quote }] });
+    if (parts.length === 3) break;
+  }
+  const result = render(parts);
+  const message = keywordOnly
+    ? 'The shared AI search allowance has been reached. ' + (parts.length ? 'These passages match words in your question.' : 'I found no matching words in these readings.')
+    : 'The shared AI answer allowance has been reached. You can still open the closest passages from your readings.';
+  return { kind: 'search_results', content: message + (result.content ? '\n\n' + result.content : ''), citations: result.citations };
+}
 function render(parts, note) {
   const citations = [], indexed = new Map();
   const lines = parts.map(part => {
@@ -124,7 +145,7 @@ function researchInput(task, seed, results) {
   return input;
 }
 
-export async function studyAnswer(question, workspace, run) {
+export async function studyAnswer(question, workspace, run, retrieval = {}) {
   const { history, files } = workspace;
   const common = { reasoning: { effort: 'low' } };
   if (!files.length) {
@@ -137,15 +158,14 @@ export async function studyAnswer(question, workspace, run) {
     return { content, citations: [] };
   }
 
-  const lib = makeLibrary(files), seen = new Map();
+  const lib = retrieval.library || makeLibrary(files), seen = new Map();
   function expose(rows) {
     return rows.map(row => {
       seen.set(row.id, row);
       return { id: row.id, document: row.document, page: row.page, text: row.text };
     });
   }
-  const seedQuery = [question, ...history.filter(m => m.role === 'user').slice(-1).map(m => m.text.slice(0, 200))].join(' ');
-  const seed = expose(lib.seed(seedQuery));
+  const seed = expose(retrieval.initial || lib.seed(initialQuery(question, history)));
   // Each call is stateless. The next turn receives the actual tool results and the original task.
   // Limit the accumulated input even for files containing unusually long words or many Unicode bytes.
   let observations = [];
@@ -161,10 +181,12 @@ export async function studyAnswer(question, workspace, run) {
       break;
     }
     const results = [];
-    for (const call of calls.slice(0, 3)) {
-      const args = JSON.parse(call.arguments);
+    const requests = calls.slice(0, 3).map(call => ({ call, args: JSON.parse(call.arguments) }));
+    const queries = requests.filter(({ call }) => call.name === 'search_class').map(({ args }) => String(args.query || '').slice(0, 300));
+    const vectors = retrieval.queries ? await retrieval.queries(queries) : [];
+    for (const { call, args } of requests) {
       const rows = call.name === 'search_class'
-        ? lib.search(String(args.query || '').slice(0, 300), String(args.document || ''), 4)
+        ? lib.search(String(args.query || '').slice(0, 300), String(args.document || ''), 4, vectors.shift())
         : call.name === 'open_page' ? lib.page(args.document, args.page)
         : call.name === 'read_around' && seen.has(args.passage) ? lib.neighbours(args.passage) : [];
       results.push({ tool: call.name, arguments: args, passages: expose(rows) });

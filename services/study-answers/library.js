@@ -3,13 +3,14 @@ const project = 'ragscholarai';
 const root = 'https://firestore.googleapis.com/v1/projects/' + project + '/databases/(default)/documents';
 
 export class StudyError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
-export async function loadClass(uid, token, classId, sessionId, sourceId, request = fetch) {
+export async function loadClass(uid, token, classId, sessionId, sourceId, request = fetch, withIndex = false) {
   const userPath = encodeURIComponent(uid);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
   const stateResponse = await request(root + '/studyWorkspaces/' + userPath + '?mask.fieldPaths=state', { headers });
@@ -48,13 +49,40 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
     ids = metadata.map(row => row.document?.fields?.sourceKey?.stringValue).filter(id => allowed.has(id));
   }
   if (ids && !ids.length) return { files: [], history, name: course.name };
-  const rows = await readSources(['sourceKey', 'name', 'mime', 'text'], ids);
+  const fields = ['sourceKey', 'name', 'mime', 'text'];
+  if (withIndex) fields.push('vectorIndex');
+  const rows = await readSources(fields, ids);
   const files = [];
   for (const row of rows) {
     const f = row.document?.fields;
     const id = f?.sourceKey?.stringValue;
     if (!id || (allowed && !allowed.has(id)) || (sourceId && id !== sourceId)) continue;
-    files.push({ id, name: f.name.stringValue, mime: f.mime.stringValue, pages: f.text.stringValue.split('\f') });
+    const file = { id, name: f.name.stringValue, mime: f.mime.stringValue, pages: f.text.stringValue.split('\f') };
+    if (withIndex) {
+      const stored = f.vectorIndex?.mapValue?.fields;
+      file.index = stored && { version: stored.version?.stringValue, bytes: stored.bytes?.bytesValue };
+      const slot = row.document.name?.split('/').pop();
+      const revision = row.document.updateTime;
+      if (/^(?:[1-9]|1[0-2])$/.test(slot) && revision) {
+        file.saveIndex = async (version, bytes) => {
+          const params = new URLSearchParams({ 'updateMask.fieldPaths': 'vectorIndex', 'currentDocument.updateTime': revision,
+            'mask.fieldPaths': 'sourceKey' });
+          const result = await request(root + '/readerNotebooks/' + userPath + '/sources/' + slot + '?' + params, {
+            method: 'PATCH', headers, body: JSON.stringify({ fields: { vectorIndex: { mapValue: {
+              fields: { version: { stringValue: version }, bytes: { bytesValue: bytes } },
+            } } } }),
+          });
+          if (!result.ok) {
+            // Another request may have completed indexing or changed the file after our read.
+            const status = (await result.json().catch(() => ({}))).error?.status;
+            if (status === 'FAILED_PRECONDITION' || status === 'NOT_FOUND' || status === 'ABORTED') return false;
+            throw new StudyError(503, 'Could not save the search index for this reading. Please try again.');
+          }
+          return true;
+        };
+      }
+    }
+    files.push(file);
   }
   if (sourceId && !files.length) throw new StudyError(404, 'This document is no longer in your workspace.');
   return { files, history, name: course?.name || 'My library' };
@@ -82,6 +110,7 @@ export function makeLibrary(files) {
         for (let pos = 0; pos < text.length; pos += 1500) {
           const id = document + '.' + (p + 1) + '.' + (start + 1) + (pos ? '.' + pos : '');
           const excerpt = text.slice(pos, pos + 1500);
+          if (!excerpt.trim()) continue;
           const frequencies = new Map();
           for (const word of words(file.name + ' ' + excerpt)) frequencies.set(word, (frequencies.get(word) ?? 0) + 1);
           const entry = { id, document, page: p + 1, text: excerpt, file, frequencies };
@@ -91,7 +120,7 @@ export function makeLibrary(files) {
       }
     }
   }
-  function search(query, document = '', limit = 6) {
+  function search(query, document = '', limit = 6, vector) {
     const candidates = windows.filter(row => !document || row.document === document);
     const terms = [...new Set(words(query))];
     const scored = candidates.map((row) => ({ row, score: 0 }));
@@ -101,10 +130,27 @@ export function makeLibrary(files) {
       const idf = Math.log(1 + (candidates.length - df + 0.5) / (df + 0.5));
       scored.forEach((item, i) => { item.score += idf * (counts[i] * 2.2) / (counts[i] + 1.2); });
     }
-    return scored.filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(x => x.row);
+    const lexical = scored.filter(x => x.score > 0).sort((a, b) => b.score - a.score).map(x => x.row);
+    if (!vector) return lexical.slice(0, limit);
+    const semantic = [];
+    for (const row of candidates) {
+      if (!row.vector) continue;
+      let dot = 0;
+      for (let i = 0; i < vector.length; i++) dot += vector[i] * row.vector[i];
+      semantic.push({ row, similarity: dot });
+    }
+    semantic.sort((a, b) => b.similarity - a.similarity);
+    // Reciprocal-rank fusion keeps an exact identifier and a paraphrase competitive
+    // without treating cosine similarity and term-frequency weights as the same scale.
+    const scores = new Map();
+    for (const list of [semantic.map(hit => hit.row), lexical]) {
+      list.slice(0, 32).forEach((row, i) => scores.set(row, (scores.get(row) || 0) + 1 / (20 + i + 1)));
+    }
+    return [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a)).slice(0, limit);
   }
-  function seed(question) {
-    if (windows.length <= 10 && windows.reduce((n, w) => n + w.text.length, 0) <= 10000) return windows;
+  function seed(question, vector) {
+    if (windows.length <= 10 && windows.reduce((n, w) => n + w.text.length, 0) <= 10000)
+      return vector ? search(question, '', windows.length, vector) : windows;
     // Treat an explicit title as a document reference. Repeating title terms in the
     // passage query otherwise rewards every paragraph of the file equally.
     const tokens = text => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ');
@@ -128,17 +174,17 @@ export function makeLibrary(files) {
     }
     if (named.length) {
       const pools = named.map(doc => {
-        const hits = search(topic, doc.id, 6);
+        const hits = search(topic, doc.id, 6, vector);
         return hits.length ? hits : windows.filter(w => w.document === doc.id).slice(0, 2);
       });
       const preferred = [];
       for (let rank = 0; rank < 6 && preferred.length < 6; rank++) {
         for (const pool of pools) if (pool[rank]) preferred.push(pool[rank]);
       }
-      return [...new Set([...preferred.slice(0, 6), ...search(topic, '', 8)])].slice(0, 8);
+      return [...new Set([...preferred.slice(0, 6), ...search(topic, '', 8, vector)])].slice(0, 8);
     }
-    const ranked = search(question, '', 8);
-    const first = documents.map(d => search(question, d.id, 1)[0] || windows.find(w => w.document === d.id)).filter(Boolean);
+    const ranked = search(question, '', 8, vector);
+    const first = documents.map(d => search(question, d.id, 1, vector)[0] || windows.find(w => w.document === d.id)).filter(Boolean);
     // Cover distinct readings as well as high-ranking passages for an initial comparison.
     return [...new Set([...ranked.slice(0, 3), ...first, ...ranked])].slice(0, 8);
   }
@@ -151,5 +197,5 @@ export function makeLibrary(files) {
   function page(document, number) {
     return windows.filter(row => row.document === document && row.page === number).slice(0, 4);
   }
-  return { documents, search, seed, neighbours, page };
+  return { documents, windows, search, seed, neighbours, page };
 }

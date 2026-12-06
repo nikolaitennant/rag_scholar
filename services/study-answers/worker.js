@@ -1,23 +1,29 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { StudyBudget } from './allowance.js';
-import { loadClass, StudyError } from './library.js';
-import { openAI, studyAnswer } from './agent.js';
+import { loadClass, makeLibrary, StudyError } from './library.js';
+import { initialQuery, openAI, passageResults, studyAnswer } from './agent.js';
+import { embed, indexPassages, queryEmbeddings } from './embeddings.js';
 import sample from '../../frontend/public/examples/ingenuity-flight-note.md';
 
 const project = 'ragscholarai';
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const origins = new Set(['https://ragscholar.nikolaitennant.com', 'https://ragscholarai.web.app',
   'https://ragscholarai.firebaseapp.com', 'http://localhost:3000', 'http://127.0.0.1:3000']);
+// This public, bundled reading is identical for every visitor. Private indexes stay in Firestore.
+const exampleReading = { id: 'ingenuity-flight-note', name: 'Ingenuity’s first flight', mime: 'text/markdown',
+  pages: [sample.split('\n\n').slice(1, 3).join('\n\n')], saveIndex(version, bytes) { this.index = { version, bytes }; } };
 
 export class Allowance extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.budget = new StudyBudget(ctx.storage); }
   settle(id, cost) { return this.budget.settle(id, cost); }
   question(uid) { return this.budget.question(uid); }
   inference(micros) { return this.budget.inference(micros); }
+  indexing(uid) { return this.budget.indexing(uid); }
+  embedding(micros) { return this.budget.embedding(micros); }
 }
 
-async function readRequest(request) {
+async function readRequest(request, indexOnly) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json'))
     throw new StudyError(415, 'Send a JSON question.');
   const stream = request.body?.getReader();
@@ -33,7 +39,8 @@ async function readRequest(request) {
   }
   let body;
   try { body = JSON.parse(chunks.join('') + decoder.decode()); } catch { throw new StudyError(400, 'Could not read this question.'); }
-  if (!body || typeof body.question !== 'string' || !body.question.trim() || body.question.length > 1800)
+  if (!body || typeof body !== 'object') throw new StudyError(400, 'Reopen your study workspace.');
+  if (!indexOnly && (typeof body.question !== 'string' || !body.question.trim() || body.question.length > 1800))
     throw new StudyError(400, 'Enter a question of up to 1,800 characters.');
   for (const key of ['classId', 'sessionId', 'sourceId']) {
     if (body[key] != null && (typeof body[key] !== 'string' || !/^[\w-]{1,100}$/.test(body[key])))
@@ -41,7 +48,11 @@ async function readRequest(request) {
   }
   const previous = !body.sessionId && !body.classId && typeof body.previous?.question === 'string' && typeof body.previous?.answer === 'string'
     ? [{ role: 'user', text: body.previous.question.slice(0, 600) }, { role: 'assistant', text: body.previous.answer.slice(0, 850) }] : [];
-  return { previous, question: body.question.trim(), classId: body.classId ?? null, sessionId: body.sessionId ?? null, sourceId: body.sourceId ?? null };
+  const semantic = body.semanticConsentVersion === 2;
+  if (indexOnly && (!semantic || !body.sourceId || body.sessionId))
+    throw new StudyError(400, 'Choose a saved reading and allow semantic search first.');
+  return { previous, semantic, question: indexOnly ? '' : body.question.trim(), classId: body.classId ?? null,
+    sessionId: body.sessionId ?? null, sourceId: body.sourceId ?? null };
 }
 
 export default {
@@ -55,7 +66,8 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const path = new URL(request.url).pathname;
     if (path === '/answer') return reply({ error: 'Study chat now uses OpenAI. Refresh the site or update the iPhone app to ask a question.' }, 426);
-    if (path !== '/study') return reply({ error: 'Unknown route.' }, 404);
+    const indexOnly = path === '/index';
+    if (path !== '/study' && !indexOnly) return reply({ error: 'Unknown route.' }, 404);
     if (request.method !== 'POST') return reply({ error: 'Use POST.' }, 405);
     const bearer = /^Bearer (\S{1,6000})$/.exec(request.headers.get('Authorization') || '');
     if (!bearer) return reply({ error: 'Sign in to ask a question.' }, 401);
@@ -67,17 +79,45 @@ export default {
       uid = payload.sub;
     } catch { return reply({ error: 'Your sign-in expired. Sign in again.' }, 401); }
     try {
-      const { question, classId, sessionId, sourceId, previous } = await readRequest(request);
+      const { question, classId, sessionId, sourceId, previous, semantic } = await readRequest(request, indexOnly);
       if (!env.OPENAI_API_KEY) throw new StudyError(503, 'The shared OpenAI service has not been connected.');
       const budget = env.QUOTA.getByName('study-pilot');
-      if (!await budget.question(uid)) throw new StudyError(429, 'You have used your five study questions for today. Your allowance renews at midnight UTC.');
-      const workspace = sourceId === 'ingenuity-flight-note' && !classId && !sessionId
-        ? { name: 'NASA sample', history: [], files: [{ id: sourceId, name: 'Ingenuity’s first flight',
-            mime: 'text/markdown', pages: [sample.split('\n\n').slice(1, 3).join('\n\n')] }] }
-        : await loadClass(uid, bearer[1], classId, sessionId, sourceId);
+      if (indexOnly) {
+        if (!await budget.indexing(uid)) throw new StudyError(429, 'You have used your twelve document indexing requests for today.');
+      } else if (!await budget.question(uid)) throw new StudyError(429, 'You have used your five study questions for today. Your allowance renews at midnight UTC.');
+      const workspace = !indexOnly && sourceId === exampleReading.id && !classId && !sessionId
+        ? { name: 'NASA sample', history: [], files: [exampleReading] }
+        : await loadClass(uid, bearer[1], classId, sessionId, sourceId, fetch, semantic);
       if (previous.length) workspace.history = previous;
-      const result = await studyAnswer(question, workspace, body => openAI(body, env, budget));
-      return reply(result);
+      const retrieval = {};
+      let status = { mode: workspace.files.length ? 'keyword' : 'no-readings' };
+      if (semantic && workspace.files.length) {
+        retrieval.library = makeLibrary(workspace.files);
+        const generate = input => embed(input, env, budget);
+        const query = initialQuery(question, workspace.history);
+        try {
+          const index = await indexPassages(retrieval.library, generate);
+          retrieval.queries = queryEmbeddings(generate);
+          status = { mode: 'hybrid', ...index };
+          if (!indexOnly) {
+            const [vector] = await retrieval.queries([query]);
+            retrieval.initial = retrieval.library.seed(query, vector);
+          }
+        } catch (error) {
+          if (indexOnly || error.code !== 'embedding_limit') throw error;
+          const matches = retrieval.library.search(query, '', 6);
+          return reply({ ...passageResults(matches, true), retrieval: { mode: 'keyword', reason: 'embedding_limit' } });
+        }
+      }
+      if (indexOnly) return reply({ retrieval: status });
+      let result;
+      try {
+        result = await studyAnswer(question, workspace, body => openAI(body, env, budget), retrieval);
+      } catch (error) {
+        if (!['generation_limit', 'embedding_limit'].includes(error.code) || !retrieval.initial?.length) throw error;
+        result = passageResults(retrieval.initial);
+      }
+      return reply({ ...result, retrieval: status });
     } catch (error) {
       if (error instanceof StudyError) return reply({ error: error.message }, error.status);
       return reply({ error: 'The study service could not finish this answer. Please try again.' }, 503);

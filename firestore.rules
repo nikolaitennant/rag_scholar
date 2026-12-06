@@ -25,6 +25,13 @@ service cloud.firestore {
       allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 180
         && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vectorIndex'])
+        && request.resource.data.vectorIndex is map
+        && request.resource.data.vectorIndex.keys().hasOnly(['version', 'bytes'])
+        && request.resource.data.vectorIndex.version == 'te3s-256-page145-115-char1500-i8-v1'
+        && request.resource.data.vectorIndex.bytes is bytes
+        && request.resource.data.vectorIndex.bytes.size() > 0 && request.resource.data.vectorIndex.bytes.size() <= 98304
+        && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
       allow create: if owner() && validSource() && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
       match /parts/{part} {
         function manifest() { return /databases/$(database)/documents/readerNotebooks/$(uid)/sources/$(slot); }

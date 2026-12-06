@@ -424,7 +424,7 @@ struct SettingsView: View {
                 Text("Your account includes five questions a day. When you ask, GPT-6.2 Sol can search the current workspace and cite its readings.")
                 if let uid = authManager.user?.uid {
                     Button("Ask before sharing with OpenAI again") {
-                        UserDefaults.standard.removeObject(forKey: "rag-scholar.openai-study-v1." + uid)
+                        UserDefaults.standard.removeObject(forKey: StudyCloudAnswers.permissionKey(uid))
                     }
                 }
                 Link("Privacy and data use", destination: URL(string: "https://ragscholar.nikolaitennant.com/reader-privacy.html")!)

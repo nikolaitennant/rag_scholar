@@ -1,9 +1,16 @@
-// Measure the production initial passage selection. No model calls or student data.
+// Evaluate passage selection using public QASPER annotations. Neither mode calls a hosted model.
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { makeLibrary } from './library.js';
 
-if (!process.argv[2]) throw new Error('Pass the path to qasper-test-v0.3.json.');
-const dataset = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const { values, positionals } = parseArgs({ allowPositionals: true,
+  options: { minilm: { type: 'boolean', default: false }, papers: { type: 'string' } } });
+if (positionals.length !== 1) throw new Error('Pass the path to qasper-test-v0.3.json.');
+const paperLimit = values.papers === undefined ? Infinity : Number(values.papers);
+if (values.papers !== undefined && (!Number.isSafeInteger(paperLimit) || paperLimit <= 0)) throw new Error('--papers takes a positive integer.');
+const dataset = JSON.parse(readFileSync(positionals[0], 'utf8'));
 const normalise = text => text.trim().replace(/\s+/gu, ' ');
 
 function preparePaper(id, paper) {
@@ -50,20 +57,43 @@ function measure(tally, passages, file, annotations) {
 
 const cases = ['one reading', 'class, question only', 'class, named paper'];
 const results = cases.map(() => ({ questions: 0, any: 0, complete: 0, matches: 0, returned: 0 }));
-const papers = Object.keys(dataset).sort().map(id => preparePaper(id, dataset[id])).filter(Boolean);
+const papers = Object.keys(dataset).sort().map(id => preparePaper(id, dataset[id])).filter(Boolean).slice(0, paperLimit);
+
+function offlineVectors(texts) {
+  const unique = [...new Set(texts)];
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const output = execFileSync(process.env.PYTHON || 'python3', ['dev/encode-evaluation.py'], {
+    cwd: root, env: { ...process.env, PYTHONPATH: root + 'src', TOKENIZERS_PARALLELISM: 'false' },
+    input: JSON.stringify(unique), maxBuffer: 12 * 1024 * 1024, encoding: 'utf8',
+  });
+  const raw = Buffer.from(output.trim(), 'base64');
+  if (raw.length !== unique.length * 384) throw new Error('The encoder returned an incomplete batch.');
+  return new Map(unique.map((text, i) => {
+    const v = new Int8Array(raw.buffer, raw.byteOffset + i * 384, 384);
+    const norm = Math.hypot(...v);
+    return [text, Float32Array.from(v, n => n / norm)];
+  }));
+}
 // Sorting by paper ID makes the class assignment reproducible. The last class can be smaller.
 for (let first = 0; first < papers.length; first += 6) {
   const group = papers.slice(first, first + 6);
   const library = makeLibrary(group.map(paper => paper.file));
+  const vectors = values.minilm ? offlineVectors([
+    ...library.windows.map(row => row.text),
+    ...group.flatMap(paper => paper.questions.flatMap(({ question }) => [question, `In ${paper.file.name}, ${question}`])),
+  ]) : new Map();
+  if (values.minilm) for (const row of library.windows) row.vector = vectors.get(row.text);
   for (const paper of group) {
     const single = makeLibrary([paper.file]);
+    if (values.minilm) for (const row of single.windows) row.vector = vectors.get(row.text);
     for (const question of paper.questions) {
       const annotations = goldEvidence(question, paper.bounds);
       if (!annotations.length) continue;
       const query = question.question;
-      measure(results[0], single.seed(query), paper.file, annotations);
-      measure(results[1], library.seed(query), paper.file, annotations);
-      measure(results[2], library.seed(`In ${paper.file.name}, ${query}`), paper.file, annotations);
+      const named = `In ${paper.file.name}, ${query}`;
+      measure(results[0], single.seed(query, vectors.get(query)), paper.file, annotations);
+      measure(results[1], library.seed(query, vectors.get(query)), paper.file, annotations);
+      measure(results[2], library.seed(named, vectors.get(named)), paper.file, annotations);
     }
   }
 }

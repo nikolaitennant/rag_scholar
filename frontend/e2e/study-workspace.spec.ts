@@ -61,6 +61,7 @@ test('classes keep source-backed conversations separate and restore across a new
   const intercept = async (p: Page) => p.route('**/study', async route => {
     const sent = route.request().postDataJSON();
     expect(sent.classId).toBeTruthy();
+    expect(sent.semanticConsentVersion).toBe(2);
     expect(sent.question).toMatch(/reference exposure/);
     await route.fulfill({ json: { content: 'The exposure is 37 milliseconds. [CITE:1]',
       citations: [{ id: '1', source: 'Optics lab.docx', document_id: sourceId, document_type: 'docx', preview: 'The Linden observatory uses a reference exposure of 37 milliseconds.' }] } });

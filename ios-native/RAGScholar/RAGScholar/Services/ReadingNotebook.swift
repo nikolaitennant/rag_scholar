@@ -116,6 +116,7 @@ enum ReadingNotebook {
             } catch let failure { error?.pointee = failure as NSError; return nil }
         }
         guard let slot = chosen as? String else { throw ReadingError.full }
+        await StudyCloudAnswers.indexSavedReading(source.id, owner: uid)
         return slot
     }
 

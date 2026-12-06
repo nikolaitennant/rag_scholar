@@ -15,6 +15,16 @@ test('question, provider-call and conservative financial limits are atomic and r
     assert.equal(budget.question('two', new Date('2026-12-01')), true);
     assert.equal(budget.question('one', new Date('2026-12-02')), true);
     assert.equal(budget.inference(-10), false);
+    assert.equal(budget.embedding(0), false);
+    const pilot = new Date('2026-11-15');
+    for (let i = 0; i < 12; i++) assert.ok(budget.indexing('reader', pilot));
+    assert.equal(budget.indexing('reader', pilot), false);
+    const embed = budget.embedding(1100, pilot);
+    assert.ok(embed);
+    assert.equal(budget.inference(1250000, pilot), false);
+    budget.settle(embed, 100);
+    assert.ok(budget.inference(1249900, pilot));
+    assert.equal(budget.embedding(1, pilot), false);
     for (let day = 1; day <= 6; day++) {
       const now = new Date(Date.UTC(2026, 11, day));
       assert.ok(budget.inference(1250000, now));

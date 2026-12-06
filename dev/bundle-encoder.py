@@ -2,6 +2,8 @@
 
 import hashlib
 import sys
+import time
+from http.client import HTTPException
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
@@ -18,27 +20,33 @@ def fetch(url: str, path: Path) -> str:
     # Resume a short CDN response from the last verified byte boundary.
     offset = 0
     with path.open("wb") as file:
-        for _ in range(4):
+        for attempt in range(4):
             headers = {"Range": f"bytes={offset}-"} if offset else {}
-            with urlopen(Request(url, headers=headers), timeout=120) as response:
-                if offset and not (
-                    response.status == 206
-                    and response.headers.get("Content-Range", "").startswith(
-                        f"bytes {offset}-"
-                    )
-                ):
-                    raise OSError("The download could not be resumed")
-                expected = response.headers.get("Content-Length")
-                before = offset
-                while chunk := response.read(1048576):
-                    digest.update(chunk)
-                    file.write(chunk)
-                    offset += len(chunk)
-                if expected is None or offset - before == int(expected):
-                    break
-        else:
-            raise OSError(f"Incomplete model bundle file {path.name}")
-    return digest.hexdigest()
+            try:
+                with urlopen(Request(url, headers=headers), timeout=120) as response:
+                    if offset and response.status == 200:
+                        file.seek(0)
+                        file.truncate()
+                        offset = 0
+                        digest = hashlib.sha256()
+                    elif offset and not response.headers.get(
+                        "Content-Range", ""
+                    ).startswith(f"bytes {offset}-"):
+                        raise ValueError("Unexpected range in the encoder download")
+                    expected = response.headers.get("Content-Length")
+                    before = offset
+                    while chunk := response.read(1048576):
+                        digest.update(chunk)
+                        file.write(chunk)
+                        offset += len(chunk)
+                    if expected is None or offset - before == int(expected):
+                        return digest.hexdigest()
+            except (OSError, HTTPException):
+                if attempt == 3:
+                    raise
+            if attempt < 3:
+                time.sleep(2**attempt)
+    raise OSError(f"Incomplete model bundle file {path.name}")
 
 
 if __name__ == "__main__":

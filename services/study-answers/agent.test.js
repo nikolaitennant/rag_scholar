@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openAI, studyAnswer } from './agent.js';
-import { loadClass } from './library.js';
+import { loadClass, makeLibrary } from './library.js';
 
 const quote = 'The reference exposure was 37 milliseconds.';
 const file = { id: 'linden-observatory', name: 'Optics.pdf', mime: 'application/pdf', pages: ['Setup.', quote] };
@@ -13,6 +13,16 @@ function draft(quotation = quote) {
   return output({ kind: 'grounded', message: 'An unverified aside.', paragraphs: [
     { text: 'The exposure was 37 ms.', evidence: [{ passage: 'D1.2.1', quote: quotation }] }] });
 }
+
+test('initial retrieval gives each named reading evidence about the question', () => {
+  const names = ['First Survey.pdf', 'Evening Survey.pdf', 'Calibration Notes.txt'];
+  const files = names.map((name, i) => ({ name, id: String(i), mime: 'application/pdf',
+    pages: Array.from({ length: 8 }, (_, p) => p === 6 ? 'The instrument calibration used a brass ring.' : 'Unrelated observations.') }));
+  const library = makeLibrary(files);
+  const passages = library.seed('Compare the calibration in First Survey.pdf and Evening Survey.');
+  assert.deepEqual(passages.slice(0, 2).map(p => p.document).sort(), ['D1', 'D2']);
+  assert.ok(passages.slice(0, 2).every(p => p.page === 7));
+});
 
 test('the model can open a page, cite its exact text and deliver only checked claims', async () => {
   const calls = [];
@@ -64,17 +74,31 @@ test('a conversation reads only its own class and loads just the text fields', a
     sessions: [{ id: 't2', class_id: 'c2', messages: [] }] };
   const row = (id, text) => ({ document: { fields: Object.fromEntries(Object.entries({ sourceKey: id, name: id + '.txt', mime: 'text/plain', text })
     .map(([key, value]) => [key, { stringValue: value }])) } });
+  const projections = [];
   const request = async (url, init) => {
     assert.equal(init.headers.Authorization, 'Bearer reader-token');
     if (url.includes('/studyWorkspaces/owner?')) return Response.json({ fields: { state: { stringValue: JSON.stringify(state) } } });
     assert.ok(url.includes('/readerNotebooks/owner:runQuery'));
     const query = JSON.parse(init.body).structuredQuery;
     assert.equal(query.limit, 12);
-    assert.ok(!query.select.fields.some(f => f.fieldPath === 'original'));
+    const fields = query.select.fields.map(field => field.fieldPath);
+    projections.push(fields);
+    if (fields.length === 1) {
+      assert.deepEqual(fields, ['sourceKey']);
+      return Response.json([row(file.id, ''), row('other-reading', '')]);
+    }
+    assert.deepEqual(fields, ['sourceKey', 'name', 'mime', 'text']);
+    assert.deepEqual(query.where.fieldFilter, { field: { fieldPath: 'sourceKey' }, op: 'IN',
+      value: { arrayValue: { values: [{ stringValue: file.id }] } } });
     return Response.json([row(file.id, quote), row('other-reading', 'Unrelated film notes.')]);
   };
   const course = await loadClass('owner', 'reader-token', 'c1', null, null, request);
   assert.deepEqual(course.files.map(f => f.id), [file.id]);
   await assert.rejects(loadClass('owner', 'reader-token', 'c1', 't2', null, request), e => e.status === 409);
   await assert.rejects(loadClass('owner', 'reader-token', 'c1', null, 'other-reading', request), e => e.status === 404);
+  assert.equal(projections.length, 1);
+  state.classes[0].documents.push(...Array.from({ length: 14 }, (_, i) => `removed-${i}`));
+  const older = await loadClass('owner', 'reader-token', 'c1', null, null, request);
+  assert.deepEqual(older.files.map(f => f.id), [file.id]);
+  assert.deepEqual(projections.slice(1), [['sourceKey'], ['sourceKey', 'name', 'mime', 'text']]);
 });

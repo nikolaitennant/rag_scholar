@@ -10,6 +10,25 @@ The first run exposed two problems on the unanswerable questions. The model infe
 
 After that change, two additional questions were held back for a final check. The agent named LightGBM with evidence from the paper and correctly declined to say whether another method could eliminate racial or ethnic biases. This is a two-question spot check.
 
+## Does the first search find the right passage in a class?
+
+We grouped papers into classes of six and gave each file its published title. The same question was asked with one paper open, across the class, and across the class with the intended paper named. In the first version, mentioning a title rewarded every passage in that file for matching the same words. The revised service recognises an explicit title and searches that paper for the subject of the question. If two readings are named, both can contribute passages.
+
+The QASPER test split supplied 1,082 eligible questions across 410 papers for development. Naming the paper raised the fraction of questions with some annotated evidence in the initial search from 51.2% to 79.4%. We then ran the same code on QASPER’s separate development split, held aside for this comparison. It supplied 736 eligible questions across 276 papers. [QASPER dataset](https://huggingface.co/datasets/allenai/qasper)
+
+| How the 736 held-back questions were asked | Questions with any annotated passage | Questions covering one annotator’s whole evidence set | Retrieved passages overlapping annotated evidence |
+| --- | ---: | ---: | ---: |
+| One reading open | 80.6% | 71.5% | 18.7% |
+| Six readings, original question | 45.8% | 38.3% | 7.2% |
+| Six readings, named paper, previous search | 46.2% | 38.2% | 7.0% |
+| Six readings, named paper, revised search | 76.2% | 65.9% | 15.7% |
+
+These figures measure passages available before the model uses its tools. The last column counts overlap with the annotated evidence, which can omit other useful passages. Each scored question had text evidence and no annotator marking it unanswerable. A passage had to overlap at least 100 consecutive characters of an annotated paragraph, or the whole paragraph if shorter. Scanned pages, table images, conversational follow-ups and final answer accuracy need separate evaluation.
+
+The distinction matters for comparisons. A search can find evidence for one part while missing the other part that determines the answer. A 2026 multi-document study found this failure across several models and measured whether both the answer and its citations were correct. [Banerjee et al., Findings of EMNLP 2026](https://aclanthology.org/2026.findings-emnlp.2222/)
+
+To reproduce, run `node services/study-answers/evaluate-retrieval.js /path/to/qasper-dev-v0.3.json`. The same command accepts `qasper-test-v0.3.json`. It reads public data from disk and makes zero model calls. For the previous result, run the same evaluator against `library.js` from commit `9225958`. [Validation data](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz) · [Test data](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz)
+
 ## Historical browser reader
 
 The following results describe the earlier on-device implementation at commit `ca59479`. They measure retrieval and answer selection separately.

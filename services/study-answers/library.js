@@ -25,17 +25,32 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
   const history = (chat?.messages || []).filter(row => row.role === 'user' || row.role === 'assistant')
     .slice(-8).map(row => ({ role: row.role, text: String(row.content).slice(0, 1000) }));
   const allowed = course ? new Set(course.documents || []) : null;
-  if (allowed && !allowed.size && !sourceId) return { files: [], history, name: course.name };
-  const response = await request(root + '/readerNotebooks/' + userPath + ':runQuery', {
-    method: 'POST', headers,
-    body: JSON.stringify({ structuredQuery: {
-      from: [{ collectionId: 'sources' }], limit: 12,
-      select: { fields: ['sourceKey', 'name', 'mime', 'text'].map(fieldPath => ({ fieldPath })) },
-    } }),
-  });
-  if (!response.ok) throw new StudyError(503, 'Could not load the class readings. Please try again.');
+  if (sourceId && allowed && !allowed.has(sourceId))
+    throw new StudyError(404, 'This document is no longer in your workspace.');
+
+  async function readSources(fields, ids) {
+    const query = { from: [{ collectionId: 'sources' }], limit: 12,
+      select: { fields: fields.map(fieldPath => ({ fieldPath })) } };
+    if (ids) query.where = { fieldFilter: { field: { fieldPath: 'sourceKey' }, op: 'IN',
+      value: { arrayValue: { values: ids.map(stringValue => ({ stringValue })) } } } };
+    const response = await request(root + '/readerNotebooks/' + userPath + ':runQuery', {
+      method: 'POST', headers, body: JSON.stringify({ structuredQuery: query }),
+    });
+    if (!response.ok) throw new StudyError(503, 'Could not load the class readings. Please try again.');
+    return response.json();
+  }
+
+  let ids = sourceId ? [sourceId] : allowed && [...allowed];
+  // An older class may still list deleted readings. Intersect its IDs with the twelve
+  // occupied slots before requesting text so even a stale class stays within one query.
+  if (ids && ids.length > 12) {
+    const metadata = await readSources(['sourceKey'], null);
+    ids = metadata.map(row => row.document?.fields?.sourceKey?.stringValue).filter(id => allowed.has(id));
+  }
+  if (ids && !ids.length) return { files: [], history, name: course.name };
+  const rows = await readSources(['sourceKey', 'name', 'mime', 'text'], ids);
   const files = [];
-  for (const row of await response.json()) {
+  for (const row of rows) {
     const f = row.document?.fields;
     const id = f?.sourceKey?.stringValue;
     if (!id || (allowed && !allowed.has(id)) || (sourceId && id !== sourceId)) continue;
@@ -90,6 +105,38 @@ export function makeLibrary(files) {
   }
   function seed(question) {
     if (windows.length <= 10 && windows.reduce((n, w) => n + w.text.length, 0) <= 10000) return windows;
+    // Treat an explicit title as a document reference. Repeating title terms in the
+    // passage query otherwise rewards every paragraph of the file equally.
+    const tokens = text => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ');
+    let topic = ' ' + tokens(question) + ' ';
+    const named = [];
+    if (documents.length > 1) {
+      const matchedTitles = new Set();
+      const titles = documents.map(doc => ({ doc, title: tokens(doc.name.replace(/\.(pdf|docx|txt|md)$/i, '')) }))
+        .sort((a, b) => b.title.length - a.title.length);
+      for (const { doc, title } of titles) {
+        if (matchedTitles.has(title)) { named.push(doc); continue; }
+        if (!title || !topic.includes(' ' + title + ' ')) continue;
+        const full = tokens(doc.name);
+        const usedFilename = full !== title && topic.includes(' ' + full + ' ');
+        const directed = topic.includes(' in ' + title + ' ') || topic.includes(' from ' + title + ' ');
+        if (!title.includes(' ') && !directed && !usedFilename) continue;
+        matchedTitles.add(title);
+        named.push(doc);
+        topic = topic.replaceAll(' ' + (usedFilename ? full : title) + ' ', ' ');
+      }
+    }
+    if (named.length) {
+      const pools = named.map(doc => {
+        const hits = search(topic, doc.id, 6);
+        return hits.length ? hits : windows.filter(w => w.document === doc.id).slice(0, 2);
+      });
+      const preferred = [];
+      for (let rank = 0; rank < 6 && preferred.length < 6; rank++) {
+        for (const pool of pools) if (pool[rank]) preferred.push(pool[rank]);
+      }
+      return [...new Set([...preferred.slice(0, 6), ...search(topic, '', 8)])].slice(0, 8);
+    }
     const ranked = search(question, '', 8);
     const first = documents.map(d => search(question, d.id, 1)[0] || windows.find(w => w.document === d.id)).filter(Boolean);
     // Cover distinct readings as well as high-ranking passages for an initial comparison.

@@ -2,9 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 
-const base = process.env.RAG_WORKSPACE_URL || '';
+const base = process.env.RAG_WORKSPACE_URL || 'http://localhost:3000';
 test.skip(
-  !base || !/^http:\/\/(localhost|127\.0\.0\.1):/.test(base),
+  !/^http:\/\/(localhost|127\.0\.0\.1):/.test(base),
   'Uses the local Firebase workspace emulators.',
 );
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL });

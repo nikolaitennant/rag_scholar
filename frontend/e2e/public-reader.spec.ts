@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
-const address = process.env.RAG_READER_URL || 'http://localhost:3000/reader';
+const address = process.env.RAG_READER_URL || new URL('/reader', process.env.RAG_WORKSPACE_URL || 'http://localhost:3000').href;
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL });
 test('a visitor can preview a local document and sign in before asking OpenAI', async ({ page }) => {
   const requests: string[] = [];

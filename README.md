@@ -28,7 +28,7 @@ Firebase Hosting serves the web app. Enable email/password authentication and ad
 
 The answer service runs on Cloudflare Workers. Install its dependencies with `npm ci --prefix services/study-answers`. From `services/study-answers`, set `OPENAI_API_KEY` with `npx wrangler secret put OPENAI_API_KEY`, run `npm test` with Node 24, then `npm run deploy`. The Worker verifies tokens for the Firebase project configured in its source. Readers sign in with their RAG Scholar account.
 
-Run `dev/check-library.sh` with the development dependencies installed for the Python, TypeScript, web and study-agent checks. The account-creating browser tests use Firebase emulators. The [evaluation notes](READER_EVALUATION.md) record the questions tested against the live OpenAI service, the evidence used to judge the answers and the failures that led to changes.
+Run `dev/check-library.sh` with the development dependencies installed for the Python, TypeScript, web and study-agent checks. For the browser suite, point `RAG_WORKSPACE_URL` at an emulator-backed web app and run `npm --prefix frontend run test:connected`. These tests use real Firebase emulators and fixed model replies to check consent, persistence and opening a cited original. The [evaluation notes](READER_EVALUATION.md) record the questions tested against the live OpenAI service, the evidence used to judge the answers and the failures that led to changes.
 
 Readers can delete their account and library from either client. To finish a previously confirmed deletion for the earlier Python workspace, an administrator can use `scripts/finish_reader_erasure.py` after the token-expiry window.
 

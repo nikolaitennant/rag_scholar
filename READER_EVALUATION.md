@@ -30,7 +30,29 @@ Before inspecting the next set, we froze the worker and selected a new sample by
 | Mean answer-token F1 | 0.082 | 0.139 |
 | Unanswerable questions correctly declined | 13/16 | 15/16 |
 
-The independent run still missed most exact answers. Treat answers as a starting point for reading the original. These figures apply to the extractive browser reader. The separate cloud explanation model has functional checks for multi-document citations and abstention, but has no comparable accuracy estimate yet. Evidence coverage across documents matters particularly for comparisons, as shown by [Banerjee et al.](https://aclanthology.org/2026.findings-emnlp.2222/). [RESEARCHQA](https://aclanthology.org/2026.tacl-1.62/) also studies question answering and evidence in research literature.
+The independent run still missed most exact answers. Treat answers as a starting point for reading the original. These figures apply to the extractive browser reader. The cloud explanation model uses a separate answerer. Its smaller check is below. Evidence coverage across documents matters particularly for comparisons, as shown by [Banerjee et al.](https://aclanthology.org/2026.findings-emnlp.2222/). [RESEARCHQA](https://aclanthology.org/2026.tacl-1.62/) also studies question answering and evidence in research literature.
+
+## Five questions through the initial cloud explanation model
+
+Before adding a separate evidence review, we took the first three answerable and first two unanswerable questions from that fixed independent sample, in their existing order. The published browser worker selected the passages from each full paper. A single signed-in test account sent those passages to the public cloud service, within its normal five-question allowance. We compared the returned claims with the annotators’ answers and evidence.
+
+| Question | What the reader saw |
+| --- | --- |
+| Explanation for urban scaling | It quoted a related discussion and missed the authors’ explanation about the abundance or lack of elements of urban life. |
+| Dataset used | It correctly named the Craigslist Bargaining dataset and cited the annotated evidence. |
+| Size of a dataset | It gave the size of a dataset used by another system discussed in the paper. The authors’ dataset contained 5,415 sentences. |
+| Model size compared with conventional NMT | It quoted a comment about memory use. The source did not establish the requested comparison. |
+| Comparison with other KB QA methods | It declined to answer, consistent with the annotations. |
+
+One of the three answerable questions received the annotated answer with supporting evidence. The model declined one of the two unanswerable questions. This sample illustrates how an exact quotation can describe a different experiment from the one in the question. Five cases do not establish an overall accuracy rate.
+
+## Checking whether a quotation answers the question
+
+A second pass now evaluates each candidate against the question, the named document and its surrounding passage. The server returns only candidates that pass both the exact-quotation checks and the model’s evidence review. A reviewer can still accept the wrong study or experiment.
+
+We first replayed the earlier candidates through Qwen3 4B locally. It accepted the correct dataset name, rejected the urban-scaling claims and rejected the non-answer about memory. It still accepted a number from the wrong system. That replay used a different model from the live service.
+
+With the review enabled on the live Gemma service, a controlled two-document comparison returned the reference exposures of 37 and 52 milliseconds with their respective quotes. A question about the same property at a third, undocumented observatory returned no claims. Those checks exercise attribution and abstention. A larger held-out comparison of the reviewed cloud service is still needed before assigning it an accuracy figure.
 
 ## Reproduce
 

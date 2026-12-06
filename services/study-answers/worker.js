@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
+import { StudyBudget } from './allowance.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { claimSchema, checkClaims } from './evidence.js';
+import { claimSchema, checkClaims, reviewClaims } from './evidence.js';
 
 const project = 'ragscholarai';
 const keys = createRemoteJWKSet(
@@ -18,36 +19,10 @@ const model = '@cf/google/gemma-4-26b-a4b-it';
 export class Allowance extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.db = ctx.storage.sql;
-    this.db.exec(
-      'CREATE TABLE IF NOT EXISTS usage (period TEXT, bucket TEXT, used INTEGER NOT NULL, PRIMARY KEY(period,bucket))',
-    );
+    this.budget = new StudyBudget(ctx.storage);
   }
-  reserve(uid) {
-    const day = new Date().toISOString().slice(0, 10);
-    const month = day.slice(0, 7);
-    const limits = [
-      [month, 'global', 350],
-      [day, 'global', 35],
-      [day, uid, 5],
-    ];
-    return this.ctx.storage.transactionSync(() => {
-      this.db.exec('DELETE FROM usage WHERE period < ?', month);
-      for (const [period, bucket, max] of limits) {
-        const row = this.db
-          .exec('SELECT used FROM usage WHERE period=? AND bucket=?', period, bucket)
-          .toArray()[0];
-        if (row && row.used >= max) return false;
-      }
-      for (const [period, bucket] of limits) {
-        this.db.exec(
-          'INSERT INTO usage VALUES(?,?,1) ON CONFLICT(period,bucket) DO UPDATE SET used=used+1',
-          period,
-          bucket,
-        );
-      }
-      return true;
-    });
+  reserve(uid, modelCalls = 1) {
+    return this.budget.reserve(uid, modelCalls);
   }
 }
 
@@ -128,7 +103,7 @@ export default {
       return reply({ error: 'Check the question and its selected passages.' }, 400);
     let stage = 'allowance';
     try {
-      if (!(await env.QUOTA.getByName('study-pilot').reserve(uid)))
+      if (!(await env.QUOTA.getByName('study-pilot').reserve(uid, passages.length ? 2 : 1)))
         return reply(
           {
             error:
@@ -185,7 +160,10 @@ export default {
             503,
           );
         const checked = checkClaims(parsed, passages);
-        return reply({ claims: checked, checked: parsed.claims.length });
+        if (!checked.length) return reply({ claims: [] });
+        stage = 'evidence-review';
+        const reviewed = await reviewClaims(question, checked, passages, (review) => env.AI.run(model, review));
+        return reply({ claims: reviewed });
       }
       const answer =
         typeof generated === 'string' ? generated.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : '';

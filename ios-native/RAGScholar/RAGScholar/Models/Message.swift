@@ -8,7 +8,7 @@
 import Foundation
 
 struct Message: Codable, Identifiable, Hashable {
-    var id: UUID { UUID() }
+    let id = UUID()
     let role: MessageRole
     let content: String
     let timestamp: String?

@@ -9,6 +9,7 @@
 import SwiftUI
 import FirebaseCore
 import FirebaseAuth
+import FirebaseFirestore
 
 enum LocalDevelopment {
     static var enabled: Bool {
@@ -43,6 +44,11 @@ struct RAGScholarApp: App {
             options.apiKey = "A" + String(repeating: "0", count: 38)
             FirebaseApp.configure(options: options)
             Auth.auth().useEmulator(withHost: "127.0.0.1", port: 19099)
+            let database = Firestore.firestore()
+            let settings = database.settings
+            settings.host = "127.0.0.1:18080"
+            settings.isSSLEnabled = false
+            database.settings = settings
         } else {
             FirebaseApp.configure()
         }

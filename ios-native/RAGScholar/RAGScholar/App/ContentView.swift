@@ -14,7 +14,14 @@ struct ContentView: View {
     @EnvironmentObject var rewardsManager: RewardsManager
     @State private var hasInitiallyFetched = false
 
+    @State private var showWorkspace = false
+
     var body: some View {
+        NotebookReaderView(openWorkspace: LocalDevelopment.enabled ? { showWorkspace = true } : nil)
+            .sheet(isPresented: $showWorkspace) { connectedWorkspace }
+    }
+
+    private var connectedWorkspace: some View {
         Group {
             if authManager.isLoading {
                 SplashScreenView()

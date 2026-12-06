@@ -2,13 +2,15 @@
 
 RAG Scholar is a document question-answering app I built for students. Ask about a collection of papers, open a citation beneath the answer and read the passage it draws on. That last step matters when a plausible answer misrepresents its source.
 
-[Explore the iPhone example and open its cited passage](https://nikolaitennant.com/projects/#rag-scholar)
+[Try the live reader](https://ragscholar.nikolaitennant.com/reader) · [Explore the iPhone example](https://nikolaitennant.com/projects/#rag-scholar)
 
 <a href="https://nikolaitennant.com/projects/#rag-scholar"><img src="https://nikolaitennant.com/projects/rag-scholar/ios-citation.webp" width="235" alt="The iOS app showing the source passage behind an answer"></a>
 
 ## From question to source
 
-The Python service ingests documents, indexes passages with source and page information, and retrieves relevant material for each question. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion and original files](src/rag_scholar/services/library.py) · [Retrieval and answer verification](src/rag_scholar/services/grounding.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
+The public reader works without an account. Open a text-based PDF, Markdown or text file, ask a question and follow the highlighted answer back to the original page. MobileBERT selects a quotation from retrieved passages and can abstain. It runs on the reader’s device. A Firebase account lets the web and native clients share three private documents of up to 480 KB each through Google Cloud Firestore. Local files can be up to 4 MB and 24 pages. Firebase Hosting serves the web app on the free Spark plan.
+
+For longer answers across a collection, the separate Python service indexes passages by source and page, then combines lexical and semantic retrieval before asking a language model to write an answer. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion and original files](src/rag_scholar/services/library.py) · [Retrieval and answer verification](src/rag_scholar/services/grounding.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
 
 ## Run locally
 
@@ -26,7 +28,13 @@ To stop the API and web client, press Ctrl-C. Stop the local database with `dock
 
 To check table reading against an independent document, download [NASA’s Ingenuity flight log](https://science.nasa.gov/wp-content/uploads/2024/06/ingenuity-helicopter-flight-log.pdf) and run `.venv/bin/python dev/evaluate.py --flight-log /path/to/flight-log.pdf`. It checks the first flight’s duration and the last flight’s date against their cited pages. For a ruled table with readable headings, the reader keeps each cell with its column name and unit. PDFs without recoverable table structure fall back to page text.
 
-## Hosted setup
+## Public reader on Firebase Spark
+
+Install the frontend dependencies with `npm --prefix frontend ci`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. The local stack must be running for sign-in tests.
+
+Readers can delete their account and notebook in either client. An owner can finish a confirmed deletion from a previous research workspace with `python scripts/finish_reader_erasure.py FIREBASE_UID` after the token-expiry window. Use the matching project and bucket. A failed cleanup leaves the request in Firestore for a retry.
+
+## Optional hosted Python service
 
 The API verifies Firebase ID tokens against `GOOGLE_CLOUD_PROJECT` and accesses that project's Firestore and Cloud Storage with the runtime's Google credentials. Set `STORAGE_BUCKET` to the actual bucket name and supply a persistent Fernet `ENCRYPTION_KEY` through the hosting secret manager before enabling user-provided OpenAI keys. Keys are write-only in Settings. The hosted answer path uses the signed-in reader's saved provider key.
 
@@ -43,6 +51,6 @@ Before opening the pilot, check the existing project's resources and billing acc
 ## Clients
 
 - The [web client](frontend/) is built with React and TypeScript and uses a FastAPI backend.
-- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. Open the RAGScholar Xcode project and run the Debug scheme on an iPhone simulator to use the local stack. The app has not been released on the App Store.
+- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. Fetch the pinned native model with `./ios-native/fetch-reader-model.sh` before opening the Xcode project. The Debug simulator also connects to the local stack. The app has not been released on the App Store.
 
 [Architecture and development notes](RAG_SCHOLAR_ARCHITECTURE.md)

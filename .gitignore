@@ -132,3 +132,5 @@ ngrok.yml
 
 # Firebase cache
 .firebase/
+/.firebase-reader-*.json
+/ios-native/RAGScholar/RAGScholar/ReadingAssets/

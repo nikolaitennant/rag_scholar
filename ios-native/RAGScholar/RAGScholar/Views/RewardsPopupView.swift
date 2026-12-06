@@ -32,7 +32,9 @@ struct RewardsPopupView: View {
                     if selectedTab == 0 {
                         AchievementsGrid()
                             .padding()
-                            .padding(.bottom, 80)
+                            .padding(.bottom, 16)
+                        Button("Enable achievement notifications") { rewardsManager.requestNotificationPermissions() }
+                            .padding(.bottom, 40)
                     } else {
                         StoreComingSoon()
                             .padding()

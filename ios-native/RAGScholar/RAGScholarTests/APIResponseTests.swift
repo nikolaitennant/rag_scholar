@@ -1,8 +1,58 @@
 import XCTest
+import FirebaseAuth
 @testable import RAGScholar
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testOnDeviceReaderFindsExactPassagesAndAbstains() async throws {
+        let model = PassageModelReader.shared
+        let flight = try ReadingSource.firstFlight()
+        let nasa = try await model.answer("How long did Ingenuity’s first flight last?", pages: flight.pages)
+        let duration = try XCTUnwrap(nasa)
+        XCTAssertTrue(duration.answer.contains("39.1"), duration.answer)
+        XCTAssertTrue(duration.passage.contains(duration.answer))
+        let pages = ["Maintenance notes from the previous week.", "The observatory recorded a latency of 37 milliseconds in the relay."]
+        let measurement = try await model.answer("What latency did the observatory record?", pages: pages)
+        let latency = try XCTUnwrap(measurement)
+        XCTAssertEqual(latency.page, 2)
+        XCTAssertTrue(latency.answer.contains("37 milliseconds"), latency.answer)
+        let unsupported = try await model.answer("Who painted the Mona Lisa?", pages: pages)
+        XCTAssertNil(unsupported)
+    }
+
+    func testPrivateNotebookRestoresOriginalAndPageBreaks() async throws {
+        guard LocalDevelopment.enabled else { throw XCTSkip("Uses isolated Firebase emulators") }
+        let auth = AuthenticationManager.shared
+        let email = "notebook-\(UUID().uuidString)@example.test"
+        let password = UUID().uuidString
+        try await auth.signUp(email: email, password: password, displayName: "Reader")
+        defer { try? auth.signOut() }
+        let uid = try XCTUnwrap(auth.user?.uid)
+        let bytes = Data("Test pages to verify private library persistence.".utf8)
+        let file = ReadingSource(id: UUID().uuidString, name: "research.txt", mime: "text/plain",
+                                 pages: ["page one", "page two"], original: bytes)
+        let first = try await ReadingNotebook.save(file, owner: uid)
+        let second = try await ReadingNotebook.save(file, owner: uid)
+        XCTAssertEqual(first, second)
+        try auth.signOut()
+        try await auth.signIn(email: email, password: password)
+        let files = try await ReadingNotebook.load(uid)
+        let restored = try XCTUnwrap(files.first)
+        XCTAssertEqual(files.count, 1)
+        XCTAssertEqual(restored.original, bytes)
+        XCTAssertEqual(restored.pages, file.pages)
+        try await ReadingNotebook.remove(restored, owner: uid)
+        let afterRemoval = try await ReadingNotebook.load(uid)
+        XCTAssertTrue(afterRemoval.isEmpty)
+        _ = try await ReadingNotebook.save(file, owner: uid)
+        let owner = try XCTUnwrap(auth.user)
+        try await ReadingNotebook.eraseAccount(owner, password: password)
+        do {
+            try await auth.signIn(email: email, password: password)
+            XCTFail("The deleted reader could still sign in")
+        } catch { XCTAssertNil(Auth.auth().currentUser) }
+    }
+
     func testLocalReaderCanOpenEvidenceAndReturnToTheirChat() async throws {
         guard LocalDevelopment.enabled else { throw XCTSkip("Requires the local demo project") }
         let probe = URLRequest(url: URL(string: "http://127.0.0.1:8000/api/v1/health/ready")!,

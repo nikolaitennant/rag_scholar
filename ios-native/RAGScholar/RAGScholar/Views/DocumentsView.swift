@@ -1130,6 +1130,7 @@ struct DocumentSummaryView: View {
     }
 }
 
+#if DEBUG
 #Preview {
     DocumentsView()
         .environmentObject(DocumentManager.preview)
@@ -1137,3 +1138,4 @@ struct DocumentSummaryView: View {
         .environmentObject(RewardsManager.preview)
         .background(Color.black)
 }
+#endif

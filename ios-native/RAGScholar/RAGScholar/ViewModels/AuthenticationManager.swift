@@ -88,9 +88,7 @@ class AuthenticationManager: ObservableObject {
     }
 
     func fetchUserProfile() async {
-        guard user != nil else {
-            return
-        }
+        guard LocalDevelopment.enabled, user != nil else { return }
 
         do {
             // Use APIService instead of manual request

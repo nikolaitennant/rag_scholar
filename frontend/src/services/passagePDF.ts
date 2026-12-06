@@ -1,0 +1,25 @@
+export async function readPDF(file: File): Promise<string[]> {
+  const library = '/reader-engine/pdf.min.mjs';
+  const pdfjs: typeof import('pdfjs-dist') = await import(/* webpackIgnore: true */ library);
+  pdfjs.GlobalWorkerOptions.workerSrc = '/reader-engine/pdf.worker.min.mjs';
+  const loading = pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
+  try {
+    const pdf = await loading.promise;
+    if (pdf.numPages > 24) throw new Error('Choose a PDF with 24 pages or fewer.');
+    const pages: string[] = [];
+    let length = 0;
+    for (let index = 1; index <= pdf.numPages; index++) {
+      const page = await pdf.getPage(index);
+      const content = await page.getTextContent();
+      const text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim();
+      length += text.length;
+      if (length > 60000) throw new Error('Choose a document with 60,000 characters or fewer.');
+      pages.push(text);
+      page.cleanup();
+    }
+    return pages;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'PasswordException') throw new Error('Unlock the PDF before adding it.');
+    throw error;
+  } finally { await loading.destroy(); }
+}

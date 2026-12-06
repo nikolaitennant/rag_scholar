@@ -1,0 +1,280 @@
+import SwiftUI
+import FirebaseAuth
+import UniformTypeIdentifiers
+import PDFKit
+
+struct NotebookReaderView: View {
+    var openWorkspace: (() -> Void)? = nil
+    @EnvironmentObject private var authentication: AuthenticationManager
+    @State private var documents: [ReadingSource] = []
+    @State private var selected = "ingenuity-flight-note"
+    @State private var question = ""
+    @State private var result: ReadingAnswer?
+    @State private var finished = false
+    @State private var busy = false
+    @State private var notice = ""
+    @State private var showLibrary = false
+    @State private var showImport = false
+    @State private var showEvidence = false
+    @State private var showLogin = false
+    @State private var showRemove = false
+    @State private var deletingAccount = false
+    @State private var deletionPassword = ""
+    @State private var showOriginal = false
+    @State private var importAfterLibrary = false
+    @State private var originalAfterEvidence = false
+    @State private var pendingSave: ReadingSource?
+    @State private var synced = false
+    @FocusState private var writing: Bool
+
+    private var source: ReadingSource? { documents.first { $0.id == selected } }
+    private let questionHint = "How long did Ingenuity’s first flight last?"
+    private let report = URL(string: "https://www.nasa.gov/news-release/nasas-ingenuity-mars-helicopter-succeeds-in-historic-first-flight/")!
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if source?.original == nil, let imageURL = Bundle.main.url(forResource: "ingenuity-shadow", withExtension: "jpg"),
+                       let photo = UIImage(contentsOfFile: imageURL.path) {
+                        Image(uiImage: photo).resizable().scaledToFill().frame(height: 154).frame(maxWidth: .infinity)
+                            .clipped().accessibilityLabel("Ingenuity’s shadow photographed from above, NASA/JPL-Caltech.")
+                    }
+                    Text(source?.name ?? "Your documents")
+                        .font(.system(.largeTitle, design: .serif)).fontWeight(.medium).accessibilityAddTraits(.isHeader)
+                    if let source {
+                        if source.original == nil { Text("NASA/JPL-Caltech · 19 April 2021").font(.subheadline).foregroundStyle(.secondary) }
+                        else { fileActions(source) }
+                    }
+                    Divider()
+                    Text("Ask this document").font(.headline)
+                    HStack {
+                        TextField("What would you like to find?", text: $question, axis: .vertical)
+                            .lineLimit(1...3).focused($writing).onSubmit { ask(question) }
+                        Button { ask(question) } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
+                            .accessibilityLabel("Ask").disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                    }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    if source?.original == nil && !finished && !busy {
+                        Button(questionHint) { ask(questionHint) }.font(.subheadline).multilineTextAlignment(.leading)
+                    }
+                    if busy { ProgressView().accessibilityLabel("Reading") }
+                    if !notice.isEmpty { Text(notice).foregroundStyle(.secondary).font(.subheadline) }
+                    if finished {
+                        if let result, let source {
+                            Text("In the source").font(.headline)
+                            Text(result.answer).font(.system(.title, design: .serif)).textSelection(.enabled)
+                            Button { showEvidence = true } label: {
+                                Label(source.name + (source.mime == "application/pdf" ? " · p. \(result.page)" : " · passage"), systemImage: "text.quote")
+                            }
+                        } else {
+                            Text("No supported answer").font(.headline)
+                            Text("Try a name, date or phrase from the document.").foregroundStyle(.secondary)
+                        }
+                    }
+                }.frame(maxWidth: 630, alignment: .leading).padding()
+            }
+            .navigationTitle("RAG Scholar").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showLibrary = true } label: { Label("Documents", systemImage: "books.vertical") }.disabled(busy)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if authentication.user == nil { Button("Sign in to your library") { showLogin = true } }
+                        else {
+                            Button("Sign out") { do { try authentication.signOut() } catch { notice = error.localizedDescription } }
+                            Button("Delete account", role: .destructive) { deletingAccount = true }
+                        }
+                        if let openWorkspace { Button("Open research workspace", action: openWorkspace) }
+                        Link("Privacy and support", destination: URL(string: "https://ragscholarai.web.app/reader-privacy.html")!)
+                    } label: { Label("Account and support", systemImage: "person.crop.circle") }
+                }
+            }
+            .sheet(isPresented: $showLibrary, onDismiss: {
+                if importAfterLibrary { importAfterLibrary = false; showImport = true }
+            }) { librarySheet }
+            .sheet(isPresented: $showLogin, onDismiss: { if authentication.user == nil { pendingSave = nil } }) {
+                NavigationStack {
+                    LoginView().toolbar { Button("Done") { showLogin = false } }
+                }
+            }
+            .sheet(isPresented: $showEvidence, onDismiss: {
+                if originalAfterEvidence { originalAfterEvidence = false; showOriginal = true }
+            }) { evidenceSheet }
+            .sheet(isPresented: $showOriginal) { originalView }
+            .fileImporter(isPresented: $showImport, allowedContentTypes: [.pdf,.plainText,UTType(filenameExtension: "md") ?? .plainText]) { result in
+                do {
+                    guard documents.filter({ $0.original != nil }).count < 6 else { throw ReadingError.full }
+                    let file = try ReadingSource.open(result.get())
+                    documents.append(file); choose(file)
+                } catch { if (error as NSError).code != NSUserCancelledError { notice = error.localizedDescription } }
+            }
+            .confirmationDialog("Remove this document from your saved library?", isPresented: $showRemove) {
+                Button("Remove", role: .destructive) { Task { await remove() } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Permanently delete your account?", isPresented: $deletingAccount) {
+                SecureField("Current password", text: $deletionPassword)
+                Button("Delete account", role: .destructive) {
+                    let password = deletionPassword
+                    deletionPassword = ""
+                    guard let user = authentication.user else { return }
+                    Task {
+                        busy = true
+                        defer { busy = false }
+                        do {
+                            try await ReadingNotebook.eraseAccount(user, password: password)
+                            notice = "Your account and saved reader documents have been deleted."
+                        } catch { notice = "Deletion could not finish. Check your password and connection, then try again." }
+                    }
+                }.disabled(deletionPassword.isEmpty)
+                Button("Cancel", role: .cancel) { deletionPassword = "" }
+            } message: { Text("This deletes your sign-in and the files saved in your reader library. Enter your password to confirm.") }
+        }
+        .task {
+            if documents.isEmpty {
+                do { documents.insert(try ReadingSource.firstFlight(), at: 0) }
+                catch { notice = error.localizedDescription }
+            }
+            await loadSaved()
+        }
+        .onChange(of: authentication.user?.uid) { old, new in
+            if old != nil && old != new {
+                documents.removeAll(where: { $0.original != nil })
+                selected = "ingenuity-flight-note"; question = ""; result = nil; finished = false; showEvidence = false; showOriginal = false
+                pendingSave = nil
+            }
+            if new != nil { showLogin = false }
+            Task { await loadSaved() }
+        }
+    }
+
+    @ViewBuilder private func fileActions(_ file: ReadingSource) -> some View {
+        HStack {
+            Text(file.mime == "application/pdf" ? "\(file.pages.count) pages" : "Text document").foregroundStyle(.secondary)
+            Spacer()
+            if file.slot == nil {
+                Button("Save to library") {
+                    if authentication.user == nil { pendingSave = file; showLogin = true }
+                    else { Task { await save(file) } }
+                }.disabled(busy || (authentication.user != nil && !synced))
+                Button("Close") {
+                    documents.removeAll { $0.id == file.id }
+                    if let first = documents.first { choose(first) }
+                }.disabled(busy)
+            } else { Button("Remove from library") { showRemove = true }.disabled(busy) }
+        }.font(.subheadline)
+    }
+
+    private var librarySheet: some View {
+        NavigationStack {
+            List {
+                Button { importAfterLibrary = true; showLibrary = false } label: { Label("Open a document", systemImage: "doc.badge.plus") }
+                ForEach(documents) { file in
+                    Button { choose(file); showLibrary = false } label: {
+                        VStack(alignment: .leading) {
+                            Text(file.name)
+                            Text(file.original == nil ? "NASA · sample" : file.slot == nil ? "On this device" : "Saved to library").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Questions run on your device. Sign in to save up to three documents across devices.").font(.footnote).foregroundStyle(.secondary)
+            }.navigationTitle("Documents").toolbar { Button("Done") { showLibrary = false } }
+        }.presentationDetents([.medium,.large])
+    }
+
+    private var evidenceSheet: some View {
+        NavigationStack {
+            ScrollView {
+                if let result, let source {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text(source.name).font(.system(.title2, design: .serif))
+                        if source.mime == "application/pdf" { Text("Page \(result.page)").font(.caption) }
+                        marked(result).font(.system(.body, design: .serif)).lineSpacing(5).textSelection(.enabled)
+                        if source.original == nil { Link("Open NASA’s report ↗", destination: report) }
+                        else { Button("Open original file") { originalAfterEvidence = true; showEvidence = false } }
+                    }.frame(maxWidth: 630, alignment: .leading).padding()
+                }
+            }.navigationTitle("Source passage").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { showEvidence = false } }
+        }.presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
+    }
+
+    private func marked(_ answer: ReadingAnswer) -> Text {
+        var text = AttributedString(answer.passage)
+        if let range = text.range(of: answer.answer) { text[range].backgroundColor = .yellow; text[range].foregroundColor = .black }
+        return Text(text)
+    }
+
+    private var originalView: some View {
+        NavigationStack {
+            Group {
+                if let file = source, let bytes = file.original {
+                    if file.mime == "application/pdf" { NotebookPDFView(data: bytes, page: result?.page ?? 1) }
+                    else { ScrollView { Text(String(decoding: bytes, as: UTF8.self)).textSelection(.enabled).padding() } }
+                }
+            }.navigationTitle(source?.name ?? "Original").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { showOriginal = false } }
+        }
+    }
+
+    private func choose(_ file: ReadingSource) {
+        selected = file.id; question = ""; result = nil; finished = false; notice = ""; writing = false
+    }
+
+    private func ask(_ query: String) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let source, !busy, !q.isEmpty else { return }
+        guard q.count <= 320 else { notice = "Keep your question under 320 characters."; return }
+        writing = false; busy = true; question = q; finished = false; result = nil; notice = ""
+        Task {
+            defer { busy = false }
+            do {
+                let answer = try await PassageModelReader.shared.answer(q, pages: source.pages)
+                guard selected == source.id else { return }
+                result = answer; finished = true
+            } catch { notice = error.localizedDescription }
+        }
+    }
+
+    private func loadSaved() async {
+        synced = false
+        guard let uid = authentication.user?.uid else { return }
+        do {
+            let saved = try await ReadingNotebook.load(uid)
+            guard authentication.user?.uid == uid else { return }
+            documents.removeAll(where: { old in old.slot != nil || saved.contains { old.id == $0.id } })
+            documents += saved; synced = true
+            if let file = pendingSave { pendingSave = nil; await save(file) }
+        } catch { if authentication.user?.uid == uid { notice = "Couldn’t open your saved library. Check your connection." } }
+    }
+
+    private func save(_ file: ReadingSource) async {
+        guard let uid = authentication.user?.uid else { return }
+        busy = true; defer { busy = false }
+        do {
+            let slot = try await ReadingNotebook.save(file, owner: uid)
+            guard authentication.user?.uid == uid, let i = documents.firstIndex(where: { $0.id == file.id }) else { return }
+            documents[i].slot = slot; notice = "Saved to your private library."
+        } catch { notice = error.localizedDescription }
+    }
+
+    private func remove() async {
+        guard let file = source, let uid = authentication.user?.uid else { return }
+        do {
+            try await ReadingNotebook.remove(file, owner: uid)
+            guard authentication.user?.uid == uid else { return }
+            documents.removeAll(where: { $0.id == file.id })
+            if let sample = documents.first { choose(sample) }
+        } catch { notice = error.localizedDescription }
+    }
+}
+
+private struct NotebookPDFView: UIViewRepresentable {
+    let data: Data
+    let page: Int
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView(); view.autoScales = true; view.document = PDFDocument(data: data)
+        if let p = view.document?.page(at: max(page - 1, 0)) { view.go(to: p) }
+        return view
+    }
+    func updateUIView(_ uiView: PDFView, context: Context) {}
+}

@@ -23,11 +23,9 @@ class RewardsManager: ObservableObject {
     private init() {
         // Load from local storage as fallback
         loadFromStorage()
-        // Request notification permissions
-        requestNotificationPermissions()
     }
 
-    private func requestNotificationPermissions() {
+    func requestNotificationPermissions() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if granted {
                 print("✅ Notification permissions granted")
@@ -93,32 +91,15 @@ class RewardsManager: ObservableObject {
 
                 print("📊 User Stats - Points: \(totalPoints) (calculated: \(calculatedPoints), stored: \(stats.totalPoints ?? 0)), Unlocked: \(achievementsUnlocked)/\(achievements.count)")
             } else {
-                // Mock data fallback
-                userStats = UserStats(
-                    totalPoints: 125,
-                    achievementsUnlocked: achievementsUnlocked,
-                    totalAchievements: achievements.count,
-                    chatsCreated: 5,
-                    documentsUploaded: 2,
-                    questionsAsked: 15,
-                    totalPossiblePoints: totalPossiblePoints
-                )
+                userStats = UserStats(totalPoints: calculatedPoints, achievementsUnlocked: achievementsUnlocked,
+                                      totalAchievements: achievements.count, chatsCreated: 0, documentsUploaded: 0,
+                                      questionsAsked: 0, totalPossiblePoints: totalPossiblePoints)
             }
 
             saveToStorage()
         } catch {
             self.error = error.localizedDescription
-            // Mock data fallback
-            let totalPossiblePoints = achievements.reduce(0) { $0 + $1.points }
-            userStats = UserStats(
-                totalPoints: 125,
-                achievementsUnlocked: 3,
-                totalAchievements: achievements.count,
-                chatsCreated: 5,
-                documentsUploaded: 2,
-                questionsAsked: 15,
-                totalPossiblePoints: totalPossiblePoints
-            )
+
         }
     }
 
@@ -244,6 +225,8 @@ class RewardsManager: ObservableObject {
     }
 
     func showAchievementNotification(_ achievement: Achievement) async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
         let content = UNMutableNotificationContent()
         content.title = "🎉 Achievement Unlocked!"
         content.body = "\(achievement.name) - +\(achievement.points) points"

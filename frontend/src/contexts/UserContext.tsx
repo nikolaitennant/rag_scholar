@@ -32,10 +32,11 @@ interface UserContextType {
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 interface UserProviderProps {
+  fetchProfile?: boolean;
   children: ReactNode;
 }
 
-export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
+export const UserProvider: React.FC<UserProviderProps> = ({ children, fetchProfile = true }) => {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,7 +64,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
       setUserProfile(null);
       setAccessNotice(null);
 
-      if (firebaseUser) {
+      if (firebaseUser && fetchProfile) {
         await fetchUserProfile();
       } else {
         setUserProfile(null);
@@ -73,7 +74,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [fetchProfile]);
 
   const login = async (email: string, password: string) => {
     await signInWithEmailAndPassword(auth, email, password);

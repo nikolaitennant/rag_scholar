@@ -18,7 +18,7 @@ class APIService {
     private init() {
         self.baseURL = LocalDevelopment.enabled
             ? "http://127.0.0.1:8000/api/v1"
-            : "https://ragscholarai-212187655853.europe-west1.run.app/api/v1"
+            : "https://ragscholarai.web.app/api/v1"
 
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 100

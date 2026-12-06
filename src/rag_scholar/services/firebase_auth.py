@@ -1,5 +1,7 @@
 """Firebase Auth integration for RAG Scholar."""
 
+import asyncio
+
 import firebase_admin
 import structlog
 from fastapi import Depends, HTTPException
@@ -7,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth
 
 from rag_scholar.config.settings import get_settings
+from rag_scholar.services.library import database
 
 logger = structlog.get_logger()
 
@@ -72,4 +75,7 @@ async def get_current_user(
         raise HTTPException(
             403, "This account has not been invited to the RAG Scholar pilot."
         )
+    erasure = database().collection("readerErasures").document(user_info["id"])
+    if (await asyncio.to_thread(erasure.get)).exists:
+        raise HTTPException(401, "This account is being deleted.")
     return user_info

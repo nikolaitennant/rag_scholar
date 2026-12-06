@@ -12,7 +12,7 @@ async function build(project) {
   if (config.projectId !== project || !config.appId || !config.apiKey || !config.authDomain) {
     throw new Error('The Firebase app configuration is incomplete or belongs to another project.');
   }
-  const env = { ...process.env, REACT_APP_API_URL: '/api/v1', REACT_APP_USE_EMULATORS: 'false' };
+  const env = { ...process.env, GENERATE_SOURCEMAP: 'false', REACT_APP_API_URL: '/api/v1', REACT_APP_USE_EMULATORS: 'false' };
   const fields = {
     API_KEY: 'apiKey', PROJECT_ID: 'projectId', AUTH_DOMAIN: 'authDomain',
     APP_ID: 'appId', STORAGE_BUCKET: 'storageBucket', MESSAGING_SENDER_ID: 'messagingSenderId',

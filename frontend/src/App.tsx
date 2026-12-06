@@ -7,6 +7,7 @@ import { ChatInterface } from './components/ChatInterface';
 import { MobileChatInterface } from './components/MobileChatInterface';
 import { Sidebar } from './components/Sidebar';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
+import { PassageReader } from './components/PassageReader';
 import { UserProvider, useUser } from './contexts/UserContext';
 import { LoginPage } from './components/LoginPage';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -3015,10 +3016,11 @@ const AccountApp = () => {
 };
 
 const App: React.FC = () => {
+  const publicReader = process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || /^\/reader\/?$/.test(window.location.pathname);
   return (
     <ThemeProvider>
-      <UserProvider>
-        <AccountApp />
+      <UserProvider fetchProfile={!publicReader}>
+        {publicReader ? <PassageReader /> : <AccountApp />}
       </UserProvider>
     </ThemeProvider>
   );

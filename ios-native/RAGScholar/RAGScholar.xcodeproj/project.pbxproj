@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AB3456B486D70000AAA00001 /* ingenuity-shadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */; };
+		AB3456B486D70000AAA00000 /* ingenuity-flight-note.md in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */; };
 		6E2B24862E953A4000F9ECA3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24852E953A4000F9ECA3 /* FirebaseAnalytics */; };
 		6E2B24882E953A4000F9ECA3 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24872E953A4000F9ECA3 /* FirebaseAuth */; };
 		6E2B248A2E953A4000F9ECA3 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24892E953A4000F9ECA3 /* FirebaseDatabase */; };
@@ -27,6 +29,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "ingenuity-shadow.jpg"; path = "../../frontend/public/examples/ingenuity-shadow.jpg"; sourceTree = SOURCE_ROOT; };
+		AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ingenuity-flight-note.md"; path = "../../frontend/public/examples/ingenuity-flight-note.md"; sourceTree = SOURCE_ROOT; };
 		6B9F215BBA041DB30CFFF46D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		6E2B24102E95389300F9ECA3 /* RAGScholar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RAGScholar.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RAGScholarTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -202,6 +206,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB3456B486D70000AAA00001 /* ingenuity-shadow.jpg in Resources */,
+				AB3456B486D70000AAA00000 /* ingenuity-flight-note.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

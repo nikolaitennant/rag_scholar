@@ -44,7 +44,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
         await onLogin(email.trim(), password);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Please check your details and try again.');
+      const code = (reason as { code?: string })?.code;
+      const messages: Record<string, string> = {
+        'auth/invalid-credential': 'Check your email address and password.',
+        'auth/user-not-found': 'Check your email address and password.',
+        'auth/wrong-password': 'Check your email address and password.',
+        'auth/email-already-in-use': 'An account already uses that email. Sign in or reset your password.',
+        'auth/weak-password': 'Choose a password with at least six characters.',
+        'auth/too-many-requests': 'Please wait a moment before trying again.',
+        'auth/network-request-failed': 'Check your connection and try again.',
+      };
+      setError(messages[code || ''] || 'We couldn’t complete that request. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -58,7 +68,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
     </header>
     <div className="reader-entry-grid">
       <section className="reader-intro">
-        <h1>Ask a question.<br /> Find the passage.</h1>
+        <h1>Ask your documents.<br /> Check the source.</h1>
         <p>Read across your documents and open the words behind each answer.</p>
         <figure className="reader-photo">
           <img src="/examples/ingenuity-shadow.jpg" width="640" height="480"

@@ -1,6 +1,18 @@
-# How well does the browser reader find evidence?
+# Checking RAG Scholar’s answers
 
-For a source-backed question, retrieval and answer selection can fail independently. This check measures both. It covers the free browser reader deployed with RAG Scholar. The local generative service and the iPhone reader use different models.
+## Hosted OpenAI study agent, 6 December 2026
+
+The production web and iOS apps call the same server-side GPT-6.2 Sol agent. A live test created two private classes, added two survey readings to the first and a sponsor name to the second. The agent calculated the 15-pair difference from the counts of 37 and 52, linked both source passages and declined to name a sponsor for the first class. A separate cross-device test opened a web-created class on iPhone and carried a cited follow-up back to the browser.
+
+We also sent five full papers from the QASPER test set through private class libraries. On the three answerable questions, the responses identified the authors’ explanation for urban word-use patterns, the Craigslist Bargaining dataset and the 5,415-sentence political-debate dataset. Each reply included a quotation from a human-annotated evidence paragraph. All displayed quotations appeared in their source papers.
+
+The first run exposed two problems on the unanswerable questions. The model inferred relative model size from a description of the architecture, and a refusal included an uncited score. The service now checks whether the evidence establishes the property actually asked about and suppresses factual commentary from refusals. It declined both questions on replay. These five examples were used during development. They do not supply an overall accuracy estimate. [QASPER dataset and methodology](https://aclanthology.org/2021.naacl-main.365/)
+
+After that change, two additional questions were held back for a final check. The agent named LightGBM with evidence from the paper and correctly declined to say whether another method could eliminate racial or ethnic biases. This is a two-question spot check.
+
+## Historical browser reader
+
+The following results describe the earlier on-device implementation at commit `ca59479`. They measure retrieval and answer selection separately.
 
 The comparison used 48 questions from 45 papers in the QASPER v0.3 test set. The same question IDs and full paper text went into both revisions. A stable hash selected 32 single-span questions with a human-annotated evidence paragraph and 16 questions all annotators marked unanswerable. Papers had to fit the app’s text limit. Each paragraph was passed as one source unit so the retrieved location could be compared with the human evidence. These location scores do not measure PDF page extraction. [QASPER paper](https://aclanthology.org/2021.naacl-main.365/)
 
@@ -56,7 +68,7 @@ With the review enabled on the live Gemma service, a controlled two-document com
 
 ## Reproduce
 
-Download and unpack the [official QASPER test set](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz). Start the app and run the following from the frontend directory, with Chrome installed.
+Download and unpack the [official QASPER test set](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz). For this historical benchmark, check out commit `ca59479` in a separate directory, start that version of the app and run the following from its frontend directory with Chrome installed.
 
 ```sh
 RAG_READER_URL=http://localhost:3000/reader node scripts/evaluate-reader.cjs /path/to/qasper-test-v0.3.json

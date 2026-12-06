@@ -4,20 +4,16 @@ import FirebaseAuth
 
 @MainActor
 final class APIResponseTests: XCTestCase {
-    func testOnDeviceReaderFindsExactPassagesAndAbstains() async throws {
-        let model = PassageModelReader.shared
-        let flight = try ReadingSource.firstFlight()
-        let nasa = try await model.answer("How long did Ingenuity’s first flight last?", pages: flight.pages)
-        let duration = try XCTUnwrap(nasa)
-        XCTAssertTrue(duration.answer.contains("39.1"), duration.answer)
-        XCTAssertTrue(duration.passage.contains(duration.answer))
-        let pages = ["Maintenance notes from the previous week.", "The observatory recorded a latency of 37 milliseconds in the relay."]
-        let measurement = try await model.answer("What latency did the observatory record?", pages: pages)
-        let latency = try XCTUnwrap(measurement)
-        XCTAssertEqual(latency.page, 2)
-        XCTAssertTrue(latency.answer.contains("37 milliseconds"), latency.answer)
-        let unsupported = try await model.answer("Who painted the Mona Lisa?", pages: pages)
-        XCTAssertNil(unsupported)
+    func testStudyServicePreservesQuotedEvidenceAndReportsItsBudget() throws {
+        let data = Data(#"{"content":"See the flight record. [CITE:1]","citations":[{"id":"1","source":"Flight.pdf","document_id":"report","page":2,"preview":"39.1 seconds"}]}"#.utf8)
+        let (answer, sources) = try StudyCloudAnswers.decode(data, status: 200)
+        XCTAssertTrue(answer.contains("[CITE:1]"))
+        XCTAssertEqual(sources.first?["page"] as? Int, 2)
+        XCTAssertEqual(sources.first?["preview"] as? String, "39.1 seconds")
+        let limited = Data(#"{"error":"The shared budget has been reached."}"#.utf8)
+        XCTAssertThrowsError(try StudyCloudAnswers.decode(limited, status: 429)) {
+            XCTAssertEqual($0.localizedDescription, "The shared budget has been reached.")
+        }
     }
 
     func testPrivateNotebookRestoresOriginalAndPageBreaks() async throws {
@@ -71,7 +67,11 @@ final class APIResponseTests: XCTestCase {
         let source = ReadingSource(id:UUID().uuidString,name:"Observatory.txt",mime:"text/plain",pages:[text],original:Data(text.utf8))
         _ = try await ReadingNotebook.save(source, owner:user.uid)
         _ = try await call("/documents/\(source.id)/assign-class","POST",["class_id":courseID,"operation":"add"])
-        let reply = try await call("/chat","POST",["query":"What reference exposure does the Linden observatory use?","class_id":courseID])
+        let reply = try await StudyWorkspace.reply(user.uid, data: ["query": "What reference exposure does the Linden observatory use?", "class_id": courseID]) { _, classID, sessionID in
+            XCTAssertEqual(classID, courseID)
+            XCTAssertNil(sessionID)
+            return ("37 milliseconds. [CITE:1]", [["id": "1", "document_id": source.id, "source": source.name, "preview": text]])
+        }
         XCTAssertTrue((reply["response"] as? String)?.contains("37") == true)
         XCTAssertEqual((reply["citations"] as? [[String:Any]])?.first?["document_id"] as? String,source.id)
         let chatID = try XCTUnwrap(reply["session_id"] as? String)

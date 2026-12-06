@@ -7,8 +7,10 @@ import { LoginPage } from './LoginPage';
 import { Passage, ReaderPage, sampleID } from './ReaderPage';
 import './PassageReader.css';
 
-import { asksForComparison, type ReadingReply as Reply } from '../services/studyEvidence';
-type Turn = Reply & { question: string };
+import { cloudStudyAnswer } from '../services/cloudStudyChat';
+import { CitationRenderer } from './citations/CitationRenderer';
+import type { Citation } from '../types';
+type Turn = { question: string; content: string; citations: Citation[] };
 const questionHint = 'How long did Ingenuity’s first flight last?';
 
 export function PassageReader() {
@@ -27,6 +29,7 @@ export function PassageReader() {
   const [pending, setPending] = useState('');
   const [previewID, setPreviewID] = useState(sampleID);
   const [page, setPage] = useState(1);
+  const [marked, setMarked] = useState<Passage | null>(null);
   const [textMode, setTextMode] = useState(false);
   const [notice, setNotice] = useState('');
   const [status, setStatus] = useState('');
@@ -34,7 +37,6 @@ export function PassageReader() {
   const [syncing, setSyncing] = useState(false);
   const [synced, setSynced] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
   const previousOwner = useRef<string | undefined>(undefined);
   const saveAfterLogin = useRef<ReaderSource | null>(null);
   const ownerRef = useRef(user?.uid);
@@ -47,12 +49,11 @@ export function PassageReader() {
   const turns = threads[threadKey] || [];
   const turn = turns[turnIndex];
   const shown = sources.find(s => s.id === previewID) || source;
-  const passage = turn?.result || turn?.related;
-  const evidence = sources.find(s => s.id === passage?.sourceId);
   const scope = searchAcross ? personal : source ? [source] : [];
-  const comparing = Boolean(turn && searchAcross && asksForComparison(turn.query));
-  const spans = comparing ? turn?.supported || [] : [];
-  const uncovered = scope.filter(file => !spans.some(span => span.sourceId === file.id));
+  function citationPassage(c?: Citation): Passage | null {
+    if (!c?.document_id) return null;
+    return { sourceId: c.document_id, page: c.page || 1, quote: c.preview };
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,7 +63,7 @@ export function PassageReader() {
       const pages = [raw.split('\n\n').slice(1,3).join('\n\n')];
       setSources(current => [{ id: sampleID, name: 'Ingenuity’s first flight', mime: 'text/markdown', pages }, ...current.filter(s => s.id !== sampleID)]);
     }).catch(() => { if (!controller.signal.aborted) setNotice('The sample could not load. You can still open your own document.'); });
-    return () => { controller.abort(); workerRef.current?.terminate(); };
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -100,31 +101,17 @@ export function PassageReader() {
         } catch (error) { if (current) setNotice(error instanceof Error ? error.message : 'The file could not be saved.'); }
       }
     }).catch(() => { if (current) setNotice('Your saved library could not load. Reload to try again.'); });
-    return () => { current = false; workerRef.current?.terminate(); workerRef.current = null; setBusy(false); setStatus(''); };
+    return () => { current = false; setBusy(false); setStatus(''); };
   }, [user?.uid]); // Local documents remain available while a visitor signs in.
 
-  function runWorker(payload: object): Promise<Reply> {
-    const worker = workerRef.current ?? new Worker('/passage-worker.js', { type: 'module' });
-    workerRef.current = worker;
-    return new Promise((resolve, reject) => {
-      worker.onmessage = event => {
-        if (event.data.kind === 'status') setStatus(event.data.message);
-        else if (event.data.kind === 'error') reject(new Error(event.data.message));
-        else if (event.data.kind === 'result') resolve(event.data);
-      };
-      worker.onerror = () => { worker.terminate(); workerRef.current = null; reject(new Error('The reader was interrupted. Please try again.')); };
-      worker.postMessage(payload);
-    });
-  }
-
   function choose(id: string) {
-    setSelection(id); setPreviewID(id); setPage(1); setTextMode(false); setTurnIndex(0);
+    setMarked(null); setSelection(id); setPreviewID(id); setPage(1); setTextMode(false); setTurnIndex(0);
     setAcross(false); setQuestion(''); setConfirmRemoval(false); setNotice('');
   }
 
   function showPassage(target?: Passage | null, focus = false) {
     if (!target) return;
-    setPreviewID(target.sourceId); setPage(target.page); setTextMode(true); setConfirmRemoval(false);
+    setMarked(target); setPreviewID(target.sourceId); setPage(target.page); setTextMode(true); setConfirmRemoval(false);
     if (focus) requestAnimationFrame(() => {
       const sheet = document.getElementById('reading-page');
       sheet?.focus({ preventScroll: true });
@@ -147,14 +134,18 @@ export function PassageReader() {
   async function ask(query: string) {
     const submitted = query.trim();
     if (!scope.length || busy || !submitted) return;
-    const owner = ownerRef.current;
-    setBusy(true); setPending(submitted); setStatus('Finding relevant passages…'); setNotice('');
+    if (!user) { setQuestion(submitted); setAccount(true); return; }
+    if (scope.some(s => s.id !== sampleID && !s.slot)) {
+      setNotice('Save the document to your library before asking about it.'); return;
+    }
+    const owner = user.uid;
+    setBusy(true); setPending(submitted); setStatus('Reading the sources…'); setNotice('');
     try {
-      const reply = await runWorker({ question: submitted, previous: turn?.query,
-        sources: scope.map(({ id, name, pages }) => ({ id, name, pages })) });
+      const reply = await cloudStudyAnswer(user, submitted, null, null, searchAcross ? null : selection,
+        turn ? { question: turn.question, answer: turn.content } : undefined);
       if (ownerRef.current !== owner) return;
       setThreads(current => ({ ...current, [threadKey]: [{ ...reply, question: submitted }, ...(current[threadKey] || [])].slice(0, 12) }));
-      setTurnIndex(0); setQuestion(''); showPassage(reply.result || reply.related);
+      setTurnIndex(0); setQuestion(''); showPassage(citationPassage(reply.citations[0]));
     } catch (error) { if (ownerRef.current === owner) setNotice(error instanceof Error ? error.message : 'Please try again.'); }
     finally { if (ownerRef.current === owner) { setBusy(false); setPending(''); setStatus(''); } }
   }
@@ -230,7 +221,7 @@ export function PassageReader() {
           {confirmRemoval && <div className="passage-confirm">Remove this document from your saved library?
             <button onClick={remove} disabled={syncing}>Remove</button><button onClick={() => setConfirmRemoval(false)}>Cancel</button></div>}
         </header>
-        {shown && <ReaderPage source={shown} page={page} setPage={setPage} textMode={textMode} setTextMode={setTextMode} answer={spans.find(span => span.sourceId === shown.id) || turn?.result}/>}
+        {shown && <ReaderPage source={shown} page={page} setPage={setPage} textMode={textMode} setTextMode={setTextMode} answer={marked}/>}
         <aside className="passage-notes" aria-label="Questions and evidence">
           <form className="passage-question" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
             <label htmlFor="passage-question">{searchAcross ? 'Ask your documents' : 'Ask this document'}</label>
@@ -239,7 +230,7 @@ export function PassageReader() {
               <button type="button" aria-pressed={searchAcross} disabled={busy} onClick={() => { setAcross(true); setTurnIndex(0); }}>All {personal.length} documents</button>
             </div>}
             <div className="reader-composer">
-              <textarea id="passage-question" rows={2} value={question} maxLength={320} placeholder={turn ? 'Ask a follow-up…' : 'What would you like to find?'} onChange={e => setQuestion(e.target.value)}
+              <textarea id="passage-question" rows={2} value={question} maxLength={1800} placeholder={turn ? 'Ask a follow-up…' : 'What would you like to find?'} onChange={e => setQuestion(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(question); } }} />
               <button disabled={!source || !question.trim() || busy} type="submit">Ask <ArrowRight size={15}/></button>
             </div>
@@ -249,24 +240,13 @@ export function PassageReader() {
           {pending && <p className="reader-current-question">{pending}</p>}
           {turn && !pending && <article className="passage-answer" aria-label="Answer" aria-live="polite">
             <p className="reader-current-question">{turn.question}</p>
-            <h2>{comparing && spans.length ? 'Evidence by document' : turn.result ? 'Answer in the source' : 'No supported answer'}</h2>
-            {comparing && spans.length > 0 ? <>
-              {spans.map(span => { const file = sources.find(item => item.id === span.sourceId); return file && <section key={file.id} className="passage-evidence">
-                <strong>{file.name}</strong><p>{span.answer}</p><blockquote>{span.quote}</blockquote>
-                <button className="passage-source-link" onClick={() => showPassage(span, true)}><BookOpen size={15}/>{file.mime === 'application/pdf' ? 'Open page ' + span.page : 'Open passage'} <ArrowRight size={14}/></button>
-              </section>; })}
-              {uncovered.length > 0 && <p className="reader-abstention">I couldn’t verify this detail in {uncovered.map(file => file.name).join(', ')}.</p>}
-            </> : turn.result ? <p className="passage-result">{turn.result.answer}</p> :
-              <p className="reader-abstention">{turn.related ? 'The closest passage is below. I couldn’t verify an answer from its text.' : 'I couldn’t find a passage that answers this question.'}</p>}
-            {(!comparing || !spans.length) && passage && evidence && <section className="passage-evidence" aria-label={turn.result ? 'Source passage' : 'Related passage'}>
-              <blockquote>{turn.result ? <>{passage.quote.slice(0,turn.result.offset)}<mark>{turn.result.answer}</mark>{passage.quote.slice(turn.result.offset + turn.result.answer.length)}</> : passage.quote}</blockquote>
-              <button className="passage-source-link" onClick={() => showPassage(passage, true)}><BookOpen size={15}/>{evidence.name}{evidence.mime === 'application/pdf' ? ' · p. ' + passage.page : ' · passage'} <ArrowRight size={14}/></button>
-            </section>}
+            <CitationRenderer content={turn.content} citations={turn.citations} messageIndex={0}
+              onCitation={citation => showPassage(citationPassage(citation), true)} />
           </article>}
           {turns.length > 1 && <details className="reader-history"><summary><ClipboardList size={16}/> Earlier questions <span>{turns.length - 1}</span></summary>
-            <ul>{turns.map((entry, i) => i !== turnIndex && <li key={i}><button disabled={busy} onClick={() => { setTurnIndex(i); showPassage(entry.result || entry.related); }}>{entry.question}<ChevronRight size={14}/></button></li>)}</ul>
+            <ul>{turns.map((entry, i) => i !== turnIndex && <li key={i}><button disabled={busy} onClick={() => { setTurnIndex(i); showPassage(citationPassage(entry.citations[0])); }}>{entry.question}<ChevronRight size={14}/></button></li>)}</ul>
           </details>}
-          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>Answers are quotations from your documents. The first question downloads about 49 MB of reading tools. Longer reading lists can also download a 23 MB search model and an 82 MB reading model. Your browser runs the models locally. Saving a document adds it to your private library.</p></details>}
+          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>You can open files before signing in. To ask about a reading, save it to your account. OpenAI reads the relevant passages and links its answer to the source.</p></details>}
         </aside>
       </div>
     </div>

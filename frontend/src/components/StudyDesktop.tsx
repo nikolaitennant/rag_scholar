@@ -162,7 +162,7 @@ export function StudyDesktop(p: Props) {
                       <input
                         id="studio-question-input"
                         aria-label="Your question"
-                        maxLength={640}
+                        maxLength={1800}
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
                         placeholder="What would you like to understand?"

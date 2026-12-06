@@ -12,6 +12,7 @@ struct NotebookReaderView: View {
     @State private var selected = "ingenuity-flight-note"
     @State private var question = ""
     @State private var result: ReadingAnswer?
+    @State private var lastQuestion = ""
     @State private var finished = false
     @State private var busy = false
     @State private var notice = ""
@@ -63,7 +64,7 @@ struct NotebookReaderView: View {
                     if !notice.isEmpty { Text(notice).foregroundStyle(.secondary).font(.subheadline) }
                     if finished {
                         if let result, let source {
-                            Text("In the source").font(.headline)
+                            Text("Study answer").font(.headline)
                             Text(result.answer).font(.system(.title, design: .serif)).textSelection(.enabled)
                             Button { showEvidence = true } label: {
                                 Label(source.name + (source.mime == "application/pdf" ? " · p. \(result.page)" : " · passage"), systemImage: "text.quote")
@@ -222,20 +223,30 @@ struct NotebookReaderView: View {
     }
 
     private func choose(_ file: ReadingSource) {
-        selected = file.id; question = ""; result = nil; finished = false; notice = ""; writing = false
+        selected = file.id; question = ""; result = nil; lastQuestion = ""; finished = false; notice = ""; writing = false
     }
 
     private func ask(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let source, !busy, !q.isEmpty else { return }
-        guard q.count <= 320 else { notice = "Keep your question under 320 characters."; return }
-        writing = false; busy = true; question = q; finished = false; result = nil; notice = ""
+        guard q.utf16.count <= 1800 else { notice = "Keep your question under 1,800 characters."; return }
+        guard let uid = authentication.user?.uid else { showLogin = true; return }
+        guard source.id == "ingenuity-flight-note" || source.slot != nil else {
+            notice = "Save this document to your library before asking about it."; return
+        }
+        let prior = result.map { ["question": String(lastQuestion.prefix(600)), "answer": String($0.answer.prefix(850))] }
+        writing = false; busy = true; question = q; finished = false; notice = ""
         Task {
             defer { busy = false }
             do {
-                let answer = try await PassageModelReader.shared.answer(q, pages: source.pages)
-                guard selected == source.id else { return }
-                result = answer; finished = true
+                let (answer, citations) = try await StudyCloudAnswers.answer(q, sourceID: source.id, previous: prior)
+                guard selected == source.id, authentication.user?.uid == uid else { return }
+                let clean = answer.replacingOccurrences(of: #"\s*\[CITE:\d+\]"#, with: "", options: .regularExpression)
+                if let citation = citations.first, let quote = citation["preview"] as? String {
+                    result = ReadingAnswer(answer: clean, passage: quote, page: citation["page"] as? Int ?? 1)
+                    finished = true
+                } else { result = nil; notice = clean }
+                lastQuestion = q
             } catch { notice = error.localizedDescription }
         }
     }

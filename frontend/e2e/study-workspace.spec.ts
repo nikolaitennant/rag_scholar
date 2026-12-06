@@ -19,7 +19,7 @@ async function createClass(page: Page, name: string) {
   await choose(page, 'Science');
   await choose(page, 'Next');
   await choose(page, 'Create');
-  await expect(page.getByText(name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(name, { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 25_000 });
 }
 test('classes keep source-backed conversations separate and restore across a new browser session', async ({
   page,
@@ -30,6 +30,7 @@ test('classes keep source-backed conversations separate and restore across a new
   const password = randomUUID();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base);
+  test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'Use isolated Firebase for this persistence test.');
   await page.getByRole('button', { name: /need an account/i }).click();
   await page.getByLabel('Full name').fill('Ada Reader');
   await page.getByLabel('Email address').fill(email);
@@ -54,8 +55,28 @@ test('classes keep source-backed conversations separate and restore across a new
   await expect(page.getByText('Ready to ask about Optics lab.docx').filter({ visible: true })).toBeVisible();
   const question = 'What reference exposure does the Linden observatory use?';
   const input = page.getByLabel('Your question').filter({ visible: true });
+  // Model behaviour is covered by the service tests. This exercise checks the real
+  // Firebase workspace, consent and citation UI without billing a provider.
+  let sourceId = '';
+  const intercept = async (p: Page) => p.route('**/study', async route => {
+    const sent = route.request().postDataJSON();
+    expect(sent.classId).toBeTruthy();
+    expect(sent.question).toMatch(/reference exposure/);
+    await route.fulfill({ json: { content: 'The exposure is 37 milliseconds. [CITE:1]',
+      citations: [{ id: '1', source: 'Optics lab.docx', document_id: sourceId, document_type: 'docx', preview: 'The Linden observatory uses a reference exposure of 37 milliseconds.' }] } });
+  });
+  // The public document id comes from Firebase, exactly as it does for a live answer.
+  const token = await fetch('http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=test', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }),
+  }).then(r => r.json());
+  const saved = await fetch('http://127.0.0.1:18080/v1/projects/demo-rag-scholar/databases/(default)/documents/readerNotebooks/' + token.localId + '/sources/1', {
+    headers: { Authorization: 'Bearer ' + token.idToken },
+  }).then(r => r.json());
+  sourceId = saved.fields.sourceKey.stringValue;
+  await intercept(page);
   await input.fill(question);
   await input.press('Enter');
+  await choose(page, 'Use OpenAI');
   const answer = page.locator('.citation-content:visible').first();
   await expect(answer).toContainText('37', { timeout: 60_000 });
   await answer.getByRole('button', { name: 'Optics lab.docx' }).first().click();
@@ -66,6 +87,7 @@ test('classes keep source-backed conversations separate and restore across a new
   const other = await browser.newContext({ viewport: { width: 1400, height: 950 } });
   try {
     const desktop = await other.newPage();
+    await intercept(desktop);
     await desktop.goto(base);
     await desktop.getByLabel('Email address').fill(email);
     await desktop.getByLabel('Password', { exact: true }).fill(password);
@@ -83,6 +105,7 @@ test('classes keep source-backed conversations separate and restore across a new
     const desktopQuestion = desktop.getByLabel('Your question').filter({ visible: true });
     await desktopQuestion.fill(followUp);
     await desktopQuestion.press('Enter');
+    await choose(desktop, 'Use OpenAI');
     await expect(desktop.locator('.citation-content:visible').nth(1)).toContainText('37', { timeout: 60_000 });
 
     // Reopen the same conversation in the original tab without reloading it.

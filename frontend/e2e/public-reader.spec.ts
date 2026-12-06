@@ -4,27 +4,21 @@ import path from 'node:path';
 
 const address = process.env.RAG_READER_URL || 'http://localhost:3000/reader';
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL });
-test('a reader checks the exact source, then reads an unfamiliar file on their device', async ({ page }) => {
-  test.setTimeout(150000);
+test('a visitor can preview a local document and sign in before asking OpenAI', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', req => { if (req.url().includes('study-answers.')) requests.push(req.url()); });
   await page.goto(address);
-  await page.getByRole('button', { name: /how long did ingenuity/i }).click();
-  await expect(page.locator('.passage-result')).toHaveText('39.1 seconds', { timeout: 110000 });
-  await page.getByRole('button', { name: /Ingenuity.*passage/i }).click();
-  await expect(page.locator('blockquote mark')).toHaveText('39.1 seconds');
-  await expect(page.getByRole('link', { name: /NASA’s report/i })).toHaveAttribute('href', /nasa\.gov/);
   await page.getByLabel('Open a document', { exact: true }).setInputFiles({
-    name: 'Observatory memo.txt', mimeType: 'text/plain',
-    buffer: Buffer.from('The Linden observatory uses a reference exposure of 37 milliseconds. Inspectors check the focus every morning.'),
+    name: 'Observatory memo.txt', mimeType: 'text/plain', buffer: Buffer.from('The reference exposure was 37 milliseconds.'),
   });
   await expect(page.getByRole('heading', { name: 'Observatory memo.txt' })).toBeVisible();
+  await expect(page.locator('.reader-page-text')).toContainText('37 milliseconds');
   await page.getByLabel('Ask this document').fill('What is the reference exposure?');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.locator('.passage-result')).toContainText('37 milliseconds', { timeout: 90000 });
-  await page.getByRole('button', { name: /Observatory memo.*passage/ }).click();
-  await expect(page.getByRole('link', { name: 'Open original file' })).toBeVisible();
-  await page.getByLabel('Ask this document').fill('Who won Wimbledon in 1973?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'No supported answer' })).toBeVisible();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  await page.getByRole('button', { name: /Back to reader/ }).click();
+  await expect(page.getByRole('heading', { name: 'Observatory memo.txt' })).toBeVisible();
+  expect(requests).toEqual([]);
 });
 test('a saved file survives a fresh session and can be removed by its owner', async ({ page }) => {
   test.setTimeout(80000);
@@ -59,17 +53,14 @@ test('a saved file survives a fresh session and can be removed by its owner', as
   await expect(page.getByText('Your account and saved reader documents have been deleted.')).toBeVisible();
 });
 
-test('the PDF citation opens the original at the matching page', async ({ page }) => {
-  test.setTimeout(130000);
+test('a visitor can open a specific page of an original PDF on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(address);
   await page.getByLabel('Open a document', { exact: true }).setInputFiles(path.resolve(__dirname, '../../dev/fixtures/instrument-notes.pdf'));
-  await expect(page.getByRole('heading', { name: 'instrument-notes.pdf' })).toBeVisible({ timeout: 20000 });
-  await page.getByLabel('Ask this document').fill('What calibration frequency does the Meridian instrument use?');
-  await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  await expect(page.locator('.passage-result')).toContainText('713 hertz', { timeout: 100000 });
-  await page.getByRole('button', { name: /instrument-notes.pdf.*p. 2/ }).click();
-  await expect(page.locator('blockquote mark')).toContainText('713 hertz');
+  await expect(page.getByRole('heading', { name: 'instrument-notes.pdf' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByRole('link', { name: 'Open original file' })).toHaveAttribute('href', /^blob:.*#page=2$/);
+  await page.getByRole('button', { name: 'Read as text' }).click();
+  await expect(page.locator('.reader-page-text')).toContainText('713');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

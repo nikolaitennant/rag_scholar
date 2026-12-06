@@ -14,7 +14,8 @@ import FirebaseFirestore
 enum LocalDevelopment {
     static var enabled: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        return ProcessInfo.processInfo.environment["RAG_USE_LIVE"] != "1"
+        let environment = ProcessInfo.processInfo.environment
+        return environment["RAG_USE_EMULATORS"] == "1" || environment["XCTestConfigurationFilePath"] != nil
         #else
         return false
         #endif

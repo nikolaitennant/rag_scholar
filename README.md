@@ -4,26 +4,28 @@ I built RAG Scholar as a study workspace for students. Each class has its own re
 
 [Open the study workspace](https://ragscholar.nikolaitennant.com/) · [Try the document reader without an account](https://ragscholar.nikolaitennant.com/reader) · [Watch the iPhone walkthrough](https://ragscholar.nikolaitennant.com/study/ios-study-demo.mp4)
 
-<a href="https://ragscholar.nikolaitennant.com/study/ios-study-demo.mp4"><img src="frontend/public/study/ios-home.webp" width="215" alt="The native home screen with classes, learning progress and recent chats"></a>
+[![The web workspace with a computational linguistics class, reading and conversation](frontend/public/study/web-workspace.png)](https://ragscholar.nikolaitennant.com/)
 
 ## From question to source
 
-The default reader runs on your device. It reads the windows of short documents directly. For a longer reading list the browser combines BM25 keyword matching with MiniLM embeddings, then selects an answer with a quantised reading model. A citation opens the original passage or PDF page. When two files are compared, the answer identifies which file supports each observation. [Reader evaluation](READER_EVALUATION.md)
+A question in a class opens only its assigned readings and recent conversation. A server-side OpenAI model (GPT-6.2 Sol) can search the class, open a page or read the text around a result. A question in a workspace with no readings gets a conversational study answer.
 
-For a written explanation, turn on **Use cloud explanations** in Class materials on the web, or in Settings on iOS. A signed-in client sends the question, filenames and up to eight selected passages to the shared Gemma model on Cloudflare. The server verifies that each cited quotation occurs in the selected passage and checks the numbers in the answer. A second model pass reviews whether the quotation answers the question about the right subject. Students can open the original to check the interpretation. A general question in an empty class is labelled as general study chat. Each reader has five cloud questions per UTC day. A source-based question reserves two model calls for drafting and review. A general question reserves one. The shared budget is 35 model calls per day and 350 per month, including unused reservations and failures. The on-device mode uses no shared allowance.
+For a sourced answer the service checks that each quotation occurs in the original text, then makes a separate model call to check whether the evidence supports the paragraph and refers to the right subject. When evidence is missing, the reader can see which part the service could establish. Tap a citation to open the source. [Study evaluation](READER_EVALUATION.md)
+
+The web and iOS clients authenticate with Firebase before calling the answer service. A Cloudflare Worker keeps the OpenAI key in a server secret and enforces five questions per account per UTC day. The shared pilot allows 35 model calls per day and 350 per month, with spending ceilings of US$1.25 per day and US$8 per month. It reserves the maximum estimated cost before each call and reconciles it against the provider’s token counts when available. A question with evidence can need two to four model calls.
 
 Firebase Authentication provides sign-in. Firestore stores the private classes, projects, reading material and conversations used by the web and SwiftUI apps. Each account has 12 document slots. An original can be up to 4 MB, 24 PDF pages and 60,000 bytes of extracted text. Originals larger than 768 KiB are saved in parts in one database transaction and checked when reopened. The website reads text-based PDFs, Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
 
 ## Run the shared workspace
 
-From the project root, run `npm ci --prefix frontend --legacy-peer-deps`, then `npm run dev`. Open [localhost:3000](http://localhost:3000). This preview uses the same private account and library as the published app. The first checkout also needs `node frontend/scripts/bundle-reader.cjs` to install the pinned on-device models.
+From the project root, run `npm ci --prefix frontend --legacy-peer-deps`, then `npm run dev`. Open [localhost:3000](http://localhost:3000). This preview uses the same private account and library as the published app. PDF.js is bundled automatically when the frontend starts or builds.
 
-## Run locally
+## Optional Python development stack
 
 With Docker, Node 22 and uv installed, run this from the repository root:
 
 ```sh
-./dev/start-local.sh
+./dev/start-local.sh --legacy-stack
 ```
 
 Open [RAG Scholar on localhost](http://localhost:3000), create a demo account, add a PDF, Word, Markdown or text file, or choose the included Ingenuity flight note. Both paths use the same indexing and answer service. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
@@ -36,13 +38,13 @@ To check table reading against an independent document, download [NASA’s Ingen
 
 ## Public reader on Firebase Spark
 
-Install the frontend dependencies with `npm ci --prefix frontend --legacy-peer-deps`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. Use `dev/check-library.sh` for the Python, TypeScript and citation contracts after installing development dependencies. Account-creating tests run only against the isolated Firebase emulators. The published site uses the live project.
+Install the frontend dependencies with `npm ci --prefix frontend --legacy-peer-deps`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. Deploy the answer service with `npm ci --prefix services/study-answers` and `npm run deploy --prefix services/study-answers`. Set its `OPENAI_API_KEY` through Wrangler’s secret prompt. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. Use `dev/check-library.sh` for the Python, TypeScript and citation contracts after installing development dependencies. Account-creating tests run only against the isolated Firebase emulators. The published site uses the live project.
 
 Readers can delete their account and notebook in either client. An owner can finish a confirmed deletion from a previous research workspace with `python scripts/finish_reader_erasure.py FIREBASE_UID` after the token-expiry window. Use the matching project and bucket. A failed cleanup leaves the request in Firestore for a retry.
 
 ## Optional hosted Python service
 
-This deployment option runs the local Python architecture on Cloud Run. The live study workspace above uses Firebase Spark and the capped Cloudflare model.
+This deployment option runs the local Python architecture on Cloud Run. The live study workspace above uses Firebase Spark and GPT-6.2 Sol through the shared, capped answer service.
 
 The API verifies Firebase ID tokens against `GOOGLE_CLOUD_PROJECT` and accesses that project's Firestore and Cloud Storage with the runtime's Google credentials. Set `STORAGE_BUCKET` to the actual bucket name and supply a persistent Fernet `ENCRYPTION_KEY` through the hosting secret manager before enabling user-provided OpenAI keys. Keys are write-only in Settings. The hosted answer path uses the signed-in reader's saved provider key.
 
@@ -59,6 +61,6 @@ Before opening the pilot, check the existing project's resources and billing acc
 ## Clients
 
 - The [web client](frontend/) is built with React and TypeScript. The hosted workspace connects directly to Firebase and the local stack uses FastAPI.
-- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. Fetch the pinned native model with `./ios-native/fetch-reader-model.sh` before opening the Xcode project. The Debug simulator also connects to the local stack. The app has not been released on the App Store.
+- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. The Debug simulator connects to the live account by default. Set `RAG_USE_EMULATORS=1` to use the isolated Python stack. The app has not been released on the App Store.
 
 [Architecture and development notes](RAG_SCHOLAR_ARCHITECTURE.md)

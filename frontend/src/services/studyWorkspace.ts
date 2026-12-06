@@ -1,9 +1,8 @@
 // Free Firebase Hosting serves the same class/chat UI using a private Firestore
-// workspace and the on-device reader. The Python API remains the other transport.
+// workspace. Signed-in web and iOS clients call the same hosted study agent.
 import { doc, getDoc, getFirestore, runTransaction } from 'firebase/firestore';
 import { auth } from '../config/firebase';
-import { cloudAnswersEnabled, cloudStudyAnswer } from './cloudStudyChat';
-import { answerStudyQuestion } from './deviceStudyChat';
+import { cloudStudyAnswer } from './cloudStudyChat';
 import {
   loadLibrary,
   readOriginal,
@@ -14,7 +13,6 @@ import {
   ReaderSource,
 } from './passageLibrary';
 import type { ChatResponse, Message } from '../types';
-import { evidenceAnswer, type ReadingReply } from './studyEvidence';
 
 interface Course {
   kind?: 'class' | 'project';
@@ -158,32 +156,6 @@ type Request = {
   class_name?: string;
   domain_type?: string;
 };
-async function model(
-  question: string,
-  previous: string | undefined,
-  sources: ReaderSource[],
-  contextOnly = false,
-) {
-  const worker = new Worker('/passage-worker.js', { type: 'module' });
-  try {
-    return await new Promise<ReadingReply>((resolve, reject) => {
-      worker.onmessage = ({ data }) => {
-        if (data.kind === 'result') resolve(data);
-        if (data.kind === 'error') reject(new Error(data.message));
-      };
-      worker.onerror = () => reject(new Error('The on-device model could not read the sources.'));
-      worker.postMessage({
-        question,
-        previous,
-        contextOnly,
-        sources: sources.map(({ id, name, pages }) => ({ id, name, pages })),
-      });
-    });
-  } finally {
-    worker.terminate();
-  }
-}
-
 export const studyWorkspace = {
   health: async () => {
     await read();
@@ -294,32 +266,17 @@ export const studyWorkspace = {
     }),
   chat: async (data: Request): Promise<ChatResponse> => {
     const owner = uid();
-    const [state, library] = await Promise.all([read(owner), loadLibrary(owner, false)]);
-    const course = state.classes.find((c) => c.id === data.class_id);
+    const state = await read(owner);
+    const course = state.classes.find(c => c.id === data.class_id);
     if (data.class_id && !course) throw new Error('Choose a class that is still in your workspace.');
-    const sources = course ? library.filter((d) => course.documents.includes(d.id)) : library;
     const id = data.session_id || crypto.randomUUID();
-    const old = state.sessions.find((c) => c.id === id);
+    const old = state.sessions.find(c => c.id === id);
     if (old && old.class_id !== (course?.id ?? null)) throw new Error('Start a new chat in this class.');
     const question = data.query.trim();
-    if (!question) throw new Error('Enter a question.');
-    if (question.length > 640) throw new Error('Keep each question to 640 characters or fewer.');
+    if (!question || question.length > 1800) throw new Error('Enter a question of up to 1,800 characters.');
     const currentUser = auth.currentUser;
-    const useCloud = Boolean(currentUser && cloudAnswersEnabled(owner));
-    const response: ReadingReply = sources.length
-      ? await model(question, old?.query, sources, useCloud)
-      : { result: null, query: question };
-    let { content, citations } = evidenceAnswer(response, sources);
-    if (useCloud && currentUser) {
-      ({ content, citations } = await cloudStudyAnswer(
-        currentUser,
-        response.query,
-        response.context || [],
-        sources,
-      ));
-    } else if (!sources.length) {
-      content = await answerStudyQuestion(question, old?.messages || []);
-    }
+    if (!currentUser || currentUser.uid !== owner) throw new Error('Sign in again to ask a question.');
+    const { content, citations } = await cloudStudyAnswer(currentUser, question, course?.id ?? null, old?.id ?? null);
     const now = new Date().toISOString();
     const chatName = await change((s) => {
       if (course && !s.classes.some((c) => c.id === course.id))
@@ -346,7 +303,7 @@ export const studyWorkspace = {
         { role: 'user', content: question, timestamp: now },
         { role: 'assistant', content, citations, timestamp: now },
       );
-      chat.query = response.query;
+      chat.query = question;
       chat.updated_at = now;
       return chat.name;
     }, owner);
@@ -360,9 +317,9 @@ export const studyWorkspace = {
   },
   getAPISettings: async () => ({
     ...(await read()).settings,
-    local_model: true,
+    local_model: false,
     has_api_key: false,
-    shared_answers_available: false,
+    shared_answers_available: true,
   }),
   updateAPISettings: async (supplied: Record<string, unknown>) =>
     change((s) => {

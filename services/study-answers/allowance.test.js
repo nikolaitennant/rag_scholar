@@ -3,39 +3,34 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { StudyBudget } from './allowance.js';
 
-test('five questions per reader, both model calls reserved atomically, daily and monthly resets', () => {
+test('question, provider-call and conservative financial limits are atomic and reset at UTC boundaries', () => {
   const db = new DatabaseSync(':memory:');
   const budget = new StudyBudget({
-    sql: { exec(sql, ...args) {
-      const result = db.prepare(sql).all(...args);
-      return { toArray: () => result };
-    } },
-    transactionSync(callback) {
-      db.exec('BEGIN');
-      try {
-        const result = callback();
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
-    },
+    sql: { exec(sql, ...args) { const rows = db.prepare(sql).all(...args); return { toArray: () => rows }; } },
+    transactionSync(callback) { db.exec('BEGIN'); try { const v = callback(); db.exec('COMMIT'); return v; } catch (e) { db.exec('ROLLBACK'); throw e; } },
   });
-  const firstDay = new Date('2026-12-01T00:00:00Z');
   try {
-    assert.equal(budget.reserve('reader', 0, firstDay), false);
-    for (let n = 0; n < 5; n++) assert.equal(budget.reserve('reader', 2, firstDay), true);
-    assert.equal(budget.reserve('reader', 1, firstDay), false);
-    for (let n = 0; n < 12; n++) assert.equal(budget.reserve('other-' + n, 2, firstDay), true);
-    assert.equal(budget.reserve('last', 2, firstDay), false);
-    assert.equal(budget.reserve('last', 1, firstDay), true);
-    assert.equal(budget.reserve('extra', 1, firstDay), false);
-    for (let day = 2; day <= 10; day++) {
+    for (let i = 0; i < 5; i++) assert.equal(budget.question('one', new Date('2026-12-01')), true);
+    assert.equal(budget.question('one', new Date('2026-12-01')), false);
+    assert.equal(budget.question('two', new Date('2026-12-01')), true);
+    assert.equal(budget.question('one', new Date('2026-12-02')), true);
+    assert.equal(budget.inference(-10), false);
+    for (let day = 1; day <= 6; day++) {
       const now = new Date(Date.UTC(2026, 11, day));
-      for (let n = 0; n < 35; n++) assert.equal(budget.reserve('reader-' + n, 1, now), true);
+      assert.ok(budget.inference(1250000, now));
+      assert.equal(budget.inference(1, now), false);
     }
-    assert.equal(budget.reserve('reader', 1, new Date('2026-12-11T00:00:00Z')), false);
-    assert.equal(budget.reserve('reader', 2, new Date('2027-01-01T00:00:00Z')), true);
+    const rest = new Date('2026-12-07');
+    assert.equal(budget.inference(500001, rest), false);
+    assert.ok(budget.inference(500000, rest));
+    assert.equal(budget.inference(1, rest), false);
+    for (let i = 0; i < 35; i++) assert.ok(budget.inference(1, new Date('2027-01-01')));
+    assert.equal(budget.inference(1, new Date('2027-01-01')), false);
+    const later = new Date('2027-02-01');
+    const ticket = budget.inference(1250000, later);
+    budget.settle(ticket, 150);
+    budget.settle(ticket, 0);
+    assert.equal(budget.inference(1250000, later), false);
+    assert.ok(budget.inference(1249850, later));
   } finally { db.close(); }
 });

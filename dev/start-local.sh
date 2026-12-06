@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+if [ "${1:-}" != "--legacy-stack" ]; then
+    exec node dev/start-workspace.cjs
+fi
 . ./dev/local-env.sh
 
 docker compose -f compose.local.yaml up -d --build

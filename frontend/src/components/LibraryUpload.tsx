@@ -1,7 +1,4 @@
-import { cloudAnswersEnabled, setCloudAnswers } from '../services/cloudStudyChat';
-import { auth } from '../config/firebase';
-import { hasDeviceStudyChat } from '../services/deviceStudyChat';
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { BookOpen, FileUp } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import './Reader.css';
@@ -21,12 +18,6 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
   const [loadingSample, setLoadingSample] = useState(false);
   const [sampleError, setSampleError] = useState('');
   const disabled = busy || loadingSample;
-  const account = auth.currentUser;
-  const hosted = process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true';
-  const [cloud, setCloud] = useState(() => cloudAnswersEnabled(account?.uid));
-  const [generalChat, setGeneralChat] = useState(false);
-  useEffect(() => { let mounted = true; void hasDeviceStudyChat().then(ready => { if (mounted) setGeneralChat(ready); }); return () => { mounted = false; }; }, []);
-
   async function addSample() {
     setLoadingSample(true);
     setSampleError('');
@@ -43,8 +34,7 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
     }
   }
 
-  let status = 'Start with a PDF, Word document, Markdown or text file.';
-  if (!filenames.length && (generalChat || cloud)) status = 'Ask a general study question, or add a document for answers with citations.';
+  let status = 'Ask a study question, or add readings for answers with citations.';
   if (filenames.length === 1) status = 'Ready to ask about ' + filenames[0];
   if (filenames.length > 1) status = filenames.length + ' documents available';
   if (disabled) status = 'Reading your document…';
@@ -67,12 +57,9 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
     </div>
     {filenames.includes(sampleName) && <button type="button" className="reader-question"
       disabled={disabled} onClick={() => onAsk(sampleQuestion)}>{sampleQuestion}</button>}
-    {hosted && account && <details className="reader-mode"><summary>{cloud ? 'Study answers · cloud' : 'Study answers · on this device'}</summary>
-      <label><input type="checkbox" checked={cloud} disabled={disabled} onChange={event => {
-        setCloudAnswers(account.uid, event.target.checked); setCloud(event.target.checked);
-      }}/> Use cloud explanations</label>
-      <p>Send your question, source names and selected passages to Cloudflare for a written answer with citations. Five questions a day per reader. Leave this off to read privately on this device.</p>
-    </details>}
+    <details className="reader-mode"><summary>How study answers work</summary>
+      <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to see the original passage. Each account includes five questions a day.</p>
+    </details>
     {sampleError && <p role="alert">{sampleError}</p>}
   </section>;
 }

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
 import { apiService } from '../services/api';
+import { forgetStudyPermission } from './StudyConsent';
 import { ProfilePage } from './ProfilePage';
 import { ProfileImageModal } from './ProfileImageModal';
 
@@ -22,6 +23,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   const [formData, setFormData] = useState({
     name: user?.displayName || '',
   });
+  const [permissionReset, setPermissionReset] = useState(false);
   const [timezone, setTimezone] = useState(() => {
     return localStorage.getItem('userTimezone') || Intl.DateTimeFormat().resolvedOptions().timeZone;
   });
@@ -555,7 +557,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     </div>
   );
 
-  const renderApiView = () => localModel ? <p className="p-5">This installation uses a local model. You can ask questions without an API key.</p> : (
+  const renderApiView = () => (process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true') ? <div className="p-5 space-y-3"><p>Your account includes up to five OpenAI study questions a day. Answers use the readings in the current workspace.</p>
+    {user && <button className="underline" onClick={() => { forgetStudyPermission(user.uid); setPermissionReset(true); }}>{permissionReset ? 'Permission reset' : 'Ask before sharing with OpenAI again'}</button>}
+    <a className="block underline" href="/reader-privacy.html" target="_blank" rel="noreferrer">Privacy and data use</a></div> : localModel ? <p className="p-5">This installation uses a local model. You can ask questions without an API key.</p> : (
     <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       {sharedAnswers && <p>Your account includes a limited number of shared answers. A personal provider key is optional.</p>}
       <form onSubmit={e => { e.preventDefault(); void saveApiSettings(true); }} className="space-y-4">

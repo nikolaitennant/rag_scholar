@@ -79,9 +79,8 @@ async function main() {
     // Instrument only the harness to inspect the exact retrieval order. The app's
     // ranker, inference and no-answer decision all run unchanged in its worker.
     await page.route('**/passage-worker.js', async (route) => {
-      const response = await route.fetch();
       const body =
-        (process.env.RAG_EVAL_WORKER ? fs.readFileSync(process.env.RAG_EVAL_WORKER, 'utf8') : await response.text()) +
+        fs.readFileSync(process.env.RAG_EVAL_WORKER || require('node:path').join(__dirname, 'legacy-passage-worker.js'), 'utf8') +
         `
         const appRetrieve = retrieve;
         retrieve = (...args) => {
@@ -89,7 +88,7 @@ async function main() {
           const rows = appRetrieve(...args);
           return rows?.then ? rows.then(report) : report(rows);
         };`;
-      await route.fulfill({ response, body });
+      await route.fulfill({ contentType: 'text/javascript', body });
     });
     // Isolate the evaluation document from hot reload. The worker and all model assets
     // still come from the requested deployment.

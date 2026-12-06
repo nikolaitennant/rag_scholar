@@ -4,8 +4,7 @@ import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist';
 import { openPDF } from '../services/passagePDF';
 import type { ReaderSource } from '../services/passageLibrary';
 
-export type Passage = { sourceId: string; page: number; pageOffset: number; quote: string };
-export type Extract = Passage & { answer: string; offset: number };
+export type Passage = { sourceId: string; page: number; quote: string };
 
 const report =
   'https://www.nasa.gov/news-release/nasas-ingenuity-mars-helicopter-succeeds-in-historic-first-flight/';
@@ -79,7 +78,7 @@ type PageProps = {
   setPage: (n: number) => void;
   textMode: boolean;
   setTextMode: (mode: boolean) => void;
-  answer?: Extract | null;
+  answer?: Passage | null;
 };
 export function ReaderPage({ source, page, setPage, textMode, setTextMode, answer }: PageProps) {
   const [url, setUrl] = useState('');
@@ -96,9 +95,9 @@ export function ReaderPage({ source, page, setPage, textMode, setTextMode, answe
   const sample = source.id === sampleID;
   const pdf = source.mime === 'application/pdf';
   const body = source.pages[page - 1] || '';
-  const from =
-    answer && answer.sourceId === source.id && answer.page === page ? answer.pageOffset + answer.offset : -1;
-  const marked = !!answer && from >= 0 && body.slice(from, from + answer.answer.length) === answer.answer;
+  const quote = answer?.sourceId === source.id && answer.page === page ? answer.quote : '';
+  const escaped = quote.trim().split(/\s+/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const match = quote ? new RegExp(escaped.join('\\s+'), 'u').exec(body) : null;
   return (
     <section className="passage-document" id="reading-page" tabIndex={-1} aria-label="Document page">
       <div className="reader-toolbar">
@@ -160,11 +159,11 @@ export function ReaderPage({ source, page, setPage, textMode, setTextMode, answe
             </figure>
           )}
           <div className="reader-page-text">
-            {marked ? (
+            {match ? (
               <>
-                {body.slice(0, from)}
-                <mark>{answer!.answer}</mark>
-                {body.slice(from + answer!.answer.length)}
+                {body.slice(0, match.index)}
+                <mark>{match[0]}</mark>
+                {body.slice(match.index + match[0].length)}
               </>
             ) : (
               body || 'This page has no text layer.'

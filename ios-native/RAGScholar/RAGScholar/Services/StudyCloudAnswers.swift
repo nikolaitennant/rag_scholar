@@ -1,56 +1,63 @@
 import FirebaseAuth
 import Foundation
+import UIKit
 
 enum StudyCloudAnswers {
     typealias Row = [String: Any]
-    static func enabled(_ uid: String) -> Bool { UserDefaults.standard.bool(forKey: "study-cloud-" + uid) }
-    static func setEnabled(_ enabled: Bool, uid: String) { UserDefaults.standard.set(enabled, forKey: "study-cloud-" + uid) }
-    static func isComparison(_ question: String) -> Bool {
-        question.range(of: #"\b(compare|comparison|contrast|both|each (source|document|study|paper)|differ(ent|ence|ences)?|agree|disagree|versus|vs)\b"#, options:[.caseInsensitive,.regularExpression]) != nil
+
+    private static func error(_ message: String) -> NSError {
+        NSError(domain: "StudyAnswers", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
-    static func citation(_ file: ReadingSource, page: Int, quote: String, number: Int) -> Row {
-        var cite: Row = ["id":String(number),"source":file.name,"document_id":file.id,"preview":quote,"document_type":(file.name as NSString).pathExtension]
-        if file.mime == "application/pdf" { cite["page"] = page }
-        return cite
+
+    @MainActor
+    private static func consent(_ uid: String) async throws {
+        let key = "rag-scholar.openai-study-v1." + uid
+        if UserDefaults.standard.bool(forKey: key) { return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+            var presenter = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+            throw error("Open study chat and try again.")
+        }
+        while let next = presenter.presentedViewController { presenter = next }
+        let allowed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let dialog = UIAlertController(title: "Use OpenAI for study chat?",
+                message: "When you ask, RAG Scholar sends OpenAI your question, recent messages in this chat and relevant excerpts from your selected readings. Your sources remain available without study chat.",
+                preferredStyle: .alert)
+            dialog.addAction(UIAlertAction(title: "Just read", style: .cancel) { _ in continuation.resume(returning: false) })
+            dialog.addAction(UIAlertAction(title: "Use OpenAI", style: .default) { _ in continuation.resume(returning: true) })
+            presenter.present(dialog, animated: true)
+        }
+        guard allowed, Auth.auth().currentUser?.uid == uid else { throw error("Your question was not sent.") }
+        UserDefaults.standard.set(true, forKey: key)
     }
-    static func noteMissing(_ files: [ReadingSource], citations: [Row], lines: inout [String]) {
-        let covered = Set(citations.compactMap { $0["document_id"] as? String })
-        let missing = files.filter { !covered.contains($0.id) }.map(\.name)
-        if !missing.isEmpty { lines.append("I couldn’t verify this detail in " + missing.joined(separator:", ") + ".") }
-    }
-    static func answer(_ question: String, files: [ReadingSource]) async throws -> (text:String, citations:[Row]) {
+
+    static func answer(_ question: String, classID: String? = nil, sessionID: String? = nil,
+                       sourceID: String? = nil, previous: [String: String]? = nil) async throws -> (String, [Row]) {
         guard let user = Auth.auth().currentUser else { throw ReadingError.signInAgain }
-        var groups = [[(file:ReadingSource,page:Int,text:String)]]()
-        for file in files {
-            let excerpts = try await PassageModelReader.shared.excerpts(question, pages:file.pages)
-            groups.append(excerpts.map { (file,$0.page,String($0.text.prefix(1000))) })
-        }
-        let picks = Array((0..<3).flatMap { i in groups.compactMap { $0.indices.contains(i) ? $0[i] : nil } }.prefix(8))
-        let absent = "I couldn’t verify an answer in the documents for this chat."
-        if !files.isEmpty && picks.isEmpty { return (absent,[]) }
-        var request = URLRequest(url:URL(string:"https://rag-scholar-study-answers.nikolaitennant.workers.dev/answer")!)
+        try await consent(user.uid)
+        var request = URLRequest(url: URL(string: "https://rag-scholar-study-answers.nikolaitennant.workers.dev/study")!)
         request.httpMethod = "POST"
-        request.timeoutInterval = 50
-        request.setValue("Bearer " + (try await user.getIDToken()), forHTTPHeaderField:"Authorization")
-        request.setValue("application/json", forHTTPHeaderField:"Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject:["question":String(question.prefix(900)),"passages":picks.map { ["name":$0.file.name,"text":$0.text] }] as Row)
-        let (data,response) = try await URLSession.shared.data(for:request)
-        let reply = try JSONSerialization.jsonObject(with:data) as? Row
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw NSError(domain:"StudyAnswers",code:1,userInfo:[NSLocalizedDescriptionKey:reply?["error"] as? String ?? "The shared answer model is unavailable."])
+        request.timeoutInterval = 150
+        request.setValue("Bearer " + (try await user.getIDToken()), forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: Row = ["question": question]
+        if let classID { body["classId"] = classID }
+        if let sessionID { body["sessionId"] = sessionID }
+        if let sourceID { body["sourceId"] = sourceID }
+        if let previous { body["previous"] = previous }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return try decode(data, status: (response as? HTTPURLResponse)?.statusCode)
+    }
+
+    static func decode(_ data: Data, status: Int?) throws -> (String, [Row]) {
+        let result = try JSONSerialization.jsonObject(with: data) as? Row
+        guard status == 200 else {
+            throw error(result?["error"] as? String ?? "The study service is temporarily unavailable.")
         }
-        if files.isEmpty, let answer = reply?["answer"] as? String { return ("General study chat · cloud\n\n" + answer,[]) }
-        var citations = [Row](), lines = [String]()
-        for claim in reply?["claims"] as? [Row] ?? [] {
-            guard let n = claim["source"] as? Int, n > 0, n <= picks.count,
-                  let text = claim["answer"] as? String, let quote = claim["quote"] as? String,
-                  picks[n-1].text.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ").contains(quote) else { continue }
-            let pick = picks[n-1], number = citations.count + 1
-            citations.append(citation(pick.file,page:pick.page,quote:quote,number:number))
-            lines.append(text + " [CITE:\(number)]")
+        guard let answer = result?["content"] as? String, let citations = result?["citations"] as? [Row] else {
+            throw error("The answer service returned an incomplete reply. Please try again.")
         }
-        if lines.isEmpty { return (absent,[]) }
-        if files.count > 1 && isComparison(question) { noteMissing(files,citations:citations,lines:&lines) }
-        return (lines.joined(separator:"\n\n"),citations)
+        return (answer, citations)
     }
 }

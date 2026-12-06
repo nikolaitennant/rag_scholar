@@ -106,7 +106,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
           onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>
           {mode === 'login' ? 'Need an account? Sign up' : mode === 'signup' ? 'Already have an account? Sign in' : 'Back to sign in'}
         </button>
-        <a className="study-demo-link" href="/reader">Try the document reader without an account <span aria-hidden="true">↗</span></a>
+        <a className="study-demo-link" href="/reader">Preview the document reader <span aria-hidden="true">↗</span></a>
       </section>
     </div>
   </main>;

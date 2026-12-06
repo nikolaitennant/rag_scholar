@@ -9,6 +9,7 @@ import { Sidebar } from './components/Sidebar';
 import { StudyDesktop } from './components/StudyDesktop';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { PassageReader } from './components/PassageReader';
+import { StudyConsent } from './components/StudyConsent';
 import { UserProvider, useUser } from './contexts/UserContext';
 import { LoginPage } from './components/LoginPage';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -2965,6 +2966,7 @@ const App: React.FC = () => {
     <ThemeProvider>
       <UserProvider fetchProfile={!publicReader}>
         {publicReader ? <PassageReader /> : <AccountApp />}
+        <StudyConsent />
       </UserProvider>
     </ThemeProvider>
   );

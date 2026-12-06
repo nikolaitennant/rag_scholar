@@ -1,7 +1,6 @@
 import FirebaseAuth
 import FirebaseFirestore
 import Foundation
-import FoundationModels
 
 /// Free-hosting transport for the original classes, chat, progress and documents screens.
 /// The web client uses the same versioned record. Transactions preserve concurrent edits.
@@ -209,16 +208,15 @@ enum StudyWorkspace {
         }
         return Row()
     }
-    private static func reply(_ uid: String, data: Row) async throws -> Row {
+    static func reply(_ uid: String, data: Row, answerStudy: (String, String?, String?) async throws -> (String, [Row]) = {
+        try await StudyCloudAnswers.answer($0, classID: $1, sessionID: $2)
+    }) async throws -> Row {
         let state = try await read(uid)
         let id = data["session_id"] as? String ?? UUID().uuidString
         let classID = data["class_id"] as? String
         let classes = state["classes"] as? [Row] ?? []
         let course = classes.first { $0["id"] as? String == classID }
         if classID != nil && course == nil { throw error("This class was removed.") }
-        let files = try await ReadingNotebook.load(uid, withOriginals: false).filter { file in
-            classID == nil || (course?["documents"] as? [String])?.contains(file.id) == true
-        }
         let old = (state["sessions"] as? [Row])?.first { $0["id"] as? String == id }
         if old != nil && (old?["class_id"] as? String) != classID {
             throw error("Start a new chat in this class.")
@@ -227,51 +225,8 @@ enum StudyWorkspace {
         guard !question.isEmpty else {
             throw error("Enter a question.")
         }
-        guard question.utf16.count <= 640 else { throw error("Keep each question to 640 characters or fewer.") }
-        let pages = files.flatMap { file in file.pages.enumerated().map { (file, $0.offset + 1, $0.element) }
-        }
-        let modelQuestion = PassageModelReader.followUp(question, previous: old?["query"] as? String)
-        let compare = files.count > 1 && StudyCloudAnswers.isComparison(modelQuestion)
-        var citations = [Row]()
-        var content = "I couldn’t verify an answer in the documents for this chat."
-        if StudyCloudAnswers.enabled(uid) {
-            let reply = try await StudyCloudAnswers.answer(modelQuestion, files: files)
-            content = reply.text
-            citations = reply.citations
-        } else if pages.isEmpty {
-            guard #available(iOS 26.0, *), SystemLanguageModel.default.availability == .available else {
-                throw error(
-                    "General study chat needs Apple Intelligence on this device. Add a document to ask a source-backed question."
-                )
-            }
-            let recent = (old?["messages"] as? [Row] ?? []).suffix(4).map { turn in
-                (turn["role"] as? String ?? "") + ": "
-                    + String((turn["content"] as? String ?? "").prefix(500))
-            }.joined(separator: "\n")
-            let session = LanguageModelSession(
-                instructions:
-                    "You are a study partner. Answer briefly and accurately. You have no documents for this question. Do not invent citations or claim to have consulted sources."
-            )
-            let prompt = recent.isEmpty ? question : recent + "\nStudent: " + question
-            let reply = try await session.respond(
-                to: prompt, options: GenerationOptions(maximumResponseTokens: 350))
-            content = "General study chat · on-device\n\n" + String(reply.content.prefix(3500))
-        } else {
-            let groups = compare ? files.map { file in pages.filter { $0.0.id == file.id } } : [pages]
-            var lines = [String]()
-            for group in groups {
-                guard let found = try await PassageModelReader.shared.answer(modelQuestion, pages:group.map { $0.2 }),
-                      group.indices.contains(found.page - 1) else { continue }
-                let (file, page, _) = group[found.page - 1]
-                let number = citations.count + 1
-                citations.append(StudyCloudAnswers.citation(file, page:page, quote:found.passage, number:number))
-                lines.append((compare ? file.name + " — " : "") + found.answer + " [CITE:\(number)]")
-            }
-            if !lines.isEmpty {
-                if compare { StudyCloudAnswers.noteMissing(files, citations:citations, lines:&lines) }
-                content = lines.joined(separator:"\n\n")
-            }
-        }
+        guard question.utf16.count <= 1800 else { throw error("Keep each question to 1,800 characters or fewer.") }
+        let (content, citations) = try await answerStudy(question, classID, old == nil ? nil : id)
         let now = now()
         let title = old?["name"] as? String ?? String(question.prefix(75))
         let messages: [Row] = [
@@ -297,7 +252,7 @@ enum StudyWorkspace {
             }
             row["messages"] = previous + messages
             row["updated_at"] = now
-            row["query"] = modelQuestion
+            row["query"] = question
             rows.removeAll { $0["id"] as? String == id }
             rows.append(row)
             current["sessions"] = rows
@@ -357,7 +312,7 @@ enum StudyWorkspace {
             ]
         case "api-settings" where method == "GET":
             result = (try await read(uid)["settings"] as? Row ?? [:]).merging([
-                "local_model": true, "has_api_key": false,
+                "local_model": false, "has_api_key": false, "shared_answers_available": true,
             ]) { _, new in new }
         case "api-settings", "profile":
             let key = parts[0] == "profile" ? "profile" : "settings"

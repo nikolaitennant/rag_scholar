@@ -11,6 +11,16 @@ env:
   NODE_VERSION: "18"
 
 jobs:
+  study-answers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix services/study-answers
+      - run: npm test --prefix services/study-answers
+
   test:
     runs-on: ubuntu-latest
     strategy:

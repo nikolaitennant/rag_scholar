@@ -6,12 +6,12 @@ from docx import Document
 from fastapi import HTTPException
 
 from rag_scholar.services.conversations import legacy_messages
-from rag_scholar.services.grounding import checked_reply
+from rag_scholar.services.grounding import checked_reply, numbered_excerpts
 from rag_scholar.services.library import parse_passages
 from rag_scholar.utils.encryption import APIKeyEncryption
 
 
-def test_claim_must_quote_its_selected_passage():
+def test_claim_requires_an_existing_excerpt_and_cannot_supply_its_own_marker():
     passages = [
         {
             "content": "The survey took 21 days.",
@@ -20,27 +20,35 @@ def test_claim_must_quote_its_selected_passage():
         },
         {"content": "Each room had two windows.", "source": "Buildings.txt"},
     ]
-    raw = json.dumps(
-        {
-            "claims": [
-                {"text": "It took three weeks.[#2]", "passage": 1, "quote": "21 days"},
-                {
-                    "text": "Every room was inspected.",
-                    "passage": 1,
-                    "quote": "two windows",
-                },
-                {
-                    "text": "It was a citywide survey.",
-                    "passage": 3,
-                    "quote": "citywide",
-                },
-            ]
-        }
-    )
-    answer = checked_reply(raw, passages)
+    excerpts, _ = numbered_excerpts(passages)
+    claims = [
+        {"text": "It took three weeks.[#2]", "evidence_id": 1},
+        {"text": "Every room was inspected.", "evidence_id": 3},
+        {"text": "Someone signed the survey.", "evidence_id": 0},
+    ]
+    answer = checked_reply(json.dumps({"claims": claims}), excerpts)
     assert answer["response"] == "It took three weeks. [CITE:1]"
-    assert answer["citations"][0]["preview"] == "21 days"
+    assert answer["citations"][0]["preview"] == "The survey took 21 days."
     assert answer["citations"][0]["document_id"] == "survey"
+
+
+def test_two_claims_from_one_passage_open_their_own_evidence():
+    passages = [
+        {"content": "A survey took 21 days. It cost 80 pounds.", "source": "Study.txt"}
+    ]
+    excerpts, _ = numbered_excerpts(passages)
+    claims = [
+        {"evidence_id": 1, "text": "It took 21 days."},
+        {"evidence_id": 2, "text": "It cost 80 pounds."},
+    ]
+    answer = checked_reply(json.dumps({"claims": claims}), excerpts)
+    assert [c["preview"] for c in answer["citations"]] == [
+        "A survey took 21 days.",
+        "It cost 80 pounds.",
+    ]
+    assert answer["response"] == "It took 21 days. [CITE:1] It cost 80 pounds. [CITE:2]"
+    abstention = checked_reply(json.dumps({"claims": []}), excerpts)
+    assert abstention["citations"] == [] and "[CITE:" not in abstention["response"]
 
 
 def test_word_table_text_is_searchable():
@@ -50,6 +58,13 @@ def test_word_table_text_is_searchable():
     raw = BytesIO()
     doc.save(raw)
     assert "24 mA" in parse_passages("table.docx", raw.getvalue())[0]["content"]
+
+
+def test_numbered_table_rows_remain_readable_as_source_evidence():
+    raw = b"Flight  Day  Duration\n1  58  39.1 seconds\n2  61  51.9 seconds"
+    chunks = parse_passages("field-log.txt", raw)
+    excerpts, _ = numbered_excerpts([{**chunks[0], "source": "field-log.txt"}])
+    assert [item["content"] for item in excerpts] == raw.decode().splitlines()
 
 
 def test_empty_source_is_reported():

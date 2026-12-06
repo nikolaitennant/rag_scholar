@@ -18,11 +18,11 @@ With Docker, Node 22 and uv installed, run this from the repository root:
 ./dev/start-local.sh
 ```
 
-Open [RAG Scholar on localhost](http://localhost:3001), create a demo account, add a PDF, Word, Markdown or text file and ask a question about it. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
+Open [RAG Scholar on localhost](http://localhost:3001), create a demo account, add a PDF, Word, Markdown or text file, or choose the included Ingenuity flight note. Both paths use the same indexing and answer service. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
 
-The script runs Firebase Authentication, Firestore and Cloud Storage emulators under one demo project. Ollama provides both embeddings and answers on your machine. The first launch downloads the models. No cloud credentials or paid model key are needed for this setup. Use the same account in the web app and the Debug iPhone simulator to share the library and history.
+The script runs Firebase Authentication, Firestore and Cloud Storage emulators under one demo project. Ollama runs Qwen3 4B Instruct for answers and MiniLM for semantic search on your machine. The first launch downloads the models. No cloud credentials or paid model key are needed for this setup. Use the same account in the web app and the Debug iPhone simulator to share the library and history.
 
-To stop the API and web client, press Ctrl-C. Stop the local database with `docker compose -f compose.local.yaml stop` so Firebase can export its state to the named volume for the next launch. Run `.venv/bin/python dev/smoke.py` while the app is up to exercise the workflow with disposable local accounts. For the browser test, run `npx --prefix frontend playwright install chromium` and `npm --prefix frontend run test:connected`, or set `RAG_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+To stop the API and web client, press Ctrl-C. Stop the local database with `docker compose -f compose.local.yaml stop` so Firebase can export its state to the named volume for the next launch. Run `.venv/bin/python dev/smoke.py` while the app is up to exercise the workflow with disposable local accounts. Run `.venv/bin/python dev/evaluate.py` to check cited answers, missing facts and a mistaken premise against two example documents. For the browser test, run `npx --prefix frontend playwright install chromium` and `npm --prefix frontend run test:connected`, or set `RAG_BROWSER_CHANNEL=chrome` to use an installed Chrome.
 
 ## Hosted setup
 
@@ -30,7 +30,7 @@ The API verifies Firebase ID tokens against `GOOGLE_CLOUD_PROJECT` and accesses 
 
 For the five-reader pilot, configure `PILOT_READER_UIDS` with a JSON array of invited Firebase Authentication UIDs. An empty list closes access to all readers. The API checks membership before accessing a library. Deploy the root Firebase rules for Firestore and Storage so all client requests go through the authenticated API. A separate server secret, `PILOT_OPENAI_KEY`, enables shared questions and summaries. Readers can upload and ask questions without supplying a personal key.
 
-The pilot allows five shared answer attempts per reader per UTC day and 100 across the project per UTC month. Firestore reserves both allowances before each shared model call, including retries initiated by a reader. Shared answers use GPT-6 Luna with a 500-token output limit. Source retrieval for these readers uses the stored text, so uploads produce no shared embedding charges.
+The pilot allows five shared answer attempts per reader per UTC day and 100 across the project per UTC month. Firestore reserves both allowances before each shared model call, including retries initiated by a reader. Shared answers use GPT-6 Luna with a 500-token output limit. The pilot searches by wording and by meaning. An Apache-licensed MiniLM encoder runs on the API’s CPU and is bundled at build time. Uploads and searches incur no embedding-provider fees. Older documents indexed with another model remain searchable by their text. [Encoder model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
 
 As a sizing example, 100 answers with 4,000 input and 500 output tokens each would cost about US$0.07 for inference at the December 2026 standard prices. Cloud Run, Firebase, storage, builds and network traffic are billed separately. The pilot deployment specifies one CPU, 1 GiB RAM, zero minimum instances, one maximum instance and no GPU. [Model pricing](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Cloud Run pricing](https://cloud.google.com/run/pricing)
 

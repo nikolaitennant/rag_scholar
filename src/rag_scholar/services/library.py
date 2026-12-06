@@ -3,8 +3,10 @@
 import hashlib
 import io
 import mimetypes
+import re
 from datetime import datetime, timezone
 from functools import lru_cache
+from itertools import islice
 from pathlib import PurePath
 from uuid import uuid4
 from zipfile import ZipFile
@@ -81,14 +83,19 @@ def parse_passages(filename, raw):
 
         passages = []
         for page_number, page_text in pages:
-            words = page_text.split()
-            for start in range(0, len(words), 175):
-                content = " ".join(words[start : start + 210])
+            # Use character offsets so source quotations retain paragraph and table rows.
+            words = re.finditer(r"\S+", page_text)
+            window = list(islice(words, 210))
+            while window:
+                content = page_text[window[0].start() : window[-1].end()]
                 # Limit even inputs with no whitespace, e.g. OCR output or long URLs.
                 for offset in range(0, len(content), 2200):
+                    fragment = content[offset : offset + 2200].strip()
+                    if not fragment:
+                        continue
                     passages.append(
                         {
-                            "content": content[offset : offset + 2200],
+                            "content": fragment,
                             "page": page_number,
                         }
                     )
@@ -97,8 +104,10 @@ def parse_passages(filename, raw):
                             413,
                             "Split this document into smaller files before uploading.",
                         )
-                if start + 210 >= len(words):
+                following = list(islice(words, 175))
+                if not following:
                     break
+                window = window[-35:] + following
     except HTTPException:
         raise
     except Exception as error:

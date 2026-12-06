@@ -4,7 +4,8 @@ cd "$(dirname "$0")/.."
 . ./dev/local-env.sh
 
 docker compose -f compose.local.yaml up -d --build
-for model in qwen2.5:1.5b "$EMBEDDING_MODEL"; do
+base_model=$(awk '$1 == "FROM" { print $2; exit }' dev/Modelfile)
+for model in "$base_model" "$EMBEDDING_MODEL"; do
     docker compose -f compose.local.yaml exec -T ollama ollama show "$model" >/dev/null 2>&1 ||
         docker compose -f compose.local.yaml exec -T ollama ollama pull "$model"
 done

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import axios from 'axios';
 import { createPortal } from 'react-dom';
 import { AlertCircle, MessageSquare, Home, Upload, Settings, X, HelpCircle, Plus, BookOpen, User, Heart, Edit, Edit2, Star, Award, Zap, Trophy, Target, MessageCircle, Sparkles, LogOut, Key, Palette, Clock, Shield, Cpu, ChevronRight, Globe, Moon, Sun, Send, ChevronDown, Trash2, ArrowLeft, FileText, Circle, Disc, CircleDot, Bell, ArrowUpDown } from 'lucide-react';
+import { LibraryUpload } from './components/LibraryUpload';
 import { ChatInterface } from './components/ChatInterface';
 import { MobileChatInterface } from './components/MobileChatInterface';
 import { Sidebar } from './components/Sidebar';
@@ -28,7 +30,7 @@ import { Capacitor } from '@capacitor/core';
 
 const AppContent: React.FC = () => {
   const { theme, themeMode, background, toggleTheme, setBackground, getBackgroundClass } = useTheme();
-  const { user, userProfile, login, signUp, logout, resetPassword, refreshUserProfile, refreshUser, updateDisplayName, isAuthenticated, loading } = useUser();
+  const { user, userProfile, accessNotice, login, signUp, logout, resetPassword, refreshUserProfile, refreshUser, updateDisplayName, isAuthenticated, loading } = useUser();
   const { achievements, newlyUnlocked, dismissNotification, checkForNewAchievements } = useAchievements();
 
   // Core state
@@ -129,72 +131,6 @@ const AppContent: React.FC = () => {
     }
   }, [activeClass, mobilePage]);
 
-  // Provider detection helper
-  const getProviderAndModels = () => {
-    const apiKey = apiSettings.apiKey.trim();
-
-    if (!apiKey) {
-      return { provider: null, models: [] };
-    }
-
-    // OpenAI API keys start with 'sk-'
-    if (apiKey.startsWith('sk-') && !apiKey.startsWith('sk-ant-')) {
-      return {
-        provider: "OpenAI",
-        models: [
-          { value: "gpt-5", label: "GPT-5" },
-          { value: "gpt-5-mini", label: "GPT-5 Mini" },
-          { value: "gpt-5-nano", label: "GPT-5 Nano" },
-          { value: "gpt-4.1", label: "GPT-4.1" },
-          { value: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
-          { value: "gpt-4.1-nano", label: "GPT-4.1 Nano" }
-        ]
-      };
-    }
-
-    // Anthropic API keys start with 'sk-ant-'
-    if (apiKey.startsWith('sk-ant-')) {
-      return {
-        provider: "Anthropic",
-        models: [
-          { value: "claude-3.5-sonnet", label: "Claude 3.5 Sonnet" },
-          { value: "claude-3-opus", label: "Claude 3 Opus" },
-          { value: "claude-3-sonnet", label: "Claude 3 Sonnet" },
-          { value: "claude-3-haiku", label: "Claude 3 Haiku" }
-        ]
-      };
-    }
-
-    // Google API keys start with 'AIza'
-    if (apiKey.startsWith('AIza')) {
-      return {
-        provider: "Google",
-        models: [
-          { value: "gemini-pro", label: "Gemini Pro" },
-          { value: "gemini-ultra", label: "Gemini Ultra" }
-        ]
-      };
-    }
-
-    // Meta API keys (example pattern, might vary)
-    if (apiKey.startsWith('meta-') || apiKey.includes('llama')) {
-      return {
-        provider: "Meta",
-        models: [
-          { value: "llama-3-70b", label: "Llama 3 70B" },
-          { value: "llama-3-8b", label: "Llama 3 8B" }
-        ]
-      };
-    }
-
-    // Unknown key format
-    return {
-      provider: "Unknown",
-      models: []
-    };
-  };
-
-  // Mobile settings state
   const [formData, setFormData] = useState({
     name: user?.displayName || '',
   });
@@ -206,12 +142,6 @@ const AppContent: React.FC = () => {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [isResetPasswordMode, setIsResetPasswordMode] = useState(false);
   const [showAdvancedParams, setShowAdvancedParams] = useState(false);
-  const [apiSettings, setApiSettings] = useState({
-    apiKey: localStorage.getItem('api_key') || '',
-    model: localStorage.getItem('preferred_model') || 'gpt-5-mini',
-    temperature: parseFloat(localStorage.getItem('model_temperature') || '0.0'),
-    maxTokens: parseInt(localStorage.getItem('max_tokens') || '2000'),
-  });
   const [sessions, setSessions] = useState<any[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -222,12 +152,7 @@ const AppContent: React.FC = () => {
   }, [timezone]);
 
 
-  useEffect(() => {
-    localStorage.setItem('api_key', apiSettings.apiKey);
-    localStorage.setItem('preferred_model', apiSettings.model);
-    localStorage.setItem('model_temperature', apiSettings.temperature.toString());
-    localStorage.setItem('max_tokens', apiSettings.maxTokens.toString());
-  }, [apiSettings]);
+  useEffect(() => { localStorage.removeItem('api_key'); }, []);
 
   // Persist active class to localStorage
   useEffect(() => {
@@ -261,12 +186,12 @@ const AppContent: React.FC = () => {
 
   // Show onboarding if no classes exist
   useEffect(() => {
-    if (!isAuthenticated || appLoading) return;
+    if (!isMobile || !isAuthenticated || appLoading) return;
 
-    if (userClasses.length === 0 && !showOnboarding) {
+    if (userClasses.length === 0 && !showOnboarding && !localStorage.getItem('skip-onboarding-' + user?.uid)) {
       setShowOnboarding(true);
     }
-  }, [isAuthenticated, userClasses, appLoading]);
+  }, [isMobile, isAuthenticated, userClasses, appLoading, showOnboarding, user?.uid]);
 
   // Configure Capacitor StatusBar for fullscreen appearance
   useEffect(() => {
@@ -411,7 +336,8 @@ const AppContent: React.FC = () => {
       setDocuments(docs);
     } catch (error) {
       console.error('Failed to load documents:', error);
-      setDocuments([]);
+      setApiError(axios.isAxiosError(error) && error.response?.status === 403
+        ? error.response.data.detail : 'Your documents could not be loaded. Please retry.');
     }
   }, []);
 
@@ -437,8 +363,7 @@ const AppContent: React.FC = () => {
       });
     } catch (error: any) {
       console.error('Failed to load sessions:', error);
-      console.error('Error details:', error.response?.data || error.message);
-      setSessions([]);
+      setApiError('Your chat history could not be loaded. Please retry.');
     } finally {
       setLoadingSessions(false);
     }
@@ -463,8 +388,7 @@ const AppContent: React.FC = () => {
       // This prevents overriding user's intentional deselection
     } catch (error) {
       console.error('Failed to load user classes from cloud:', error);
-      // Fallback to empty array on error
-      setUserClasses([]);
+      setApiError('Your classes could not be loaded. Please retry.');
     }
   }, [user]); // Depend on user authentication
 
@@ -479,39 +403,18 @@ const AppContent: React.FC = () => {
     }
   }, []);
 
-  // Comprehensive loading coordinator - ChatGPT style
   const initializeApp = useCallback(async () => {
+    if (loading || !isAuthenticated || accessNotice) return;
+    setAppLoading(true);
     try {
-      setAppLoading(true);
-
-      // Step 1: Check API health (doesn't require auth)
       await checkApiHealth();
-
-      // Step 2: Load user classes (local storage)
-      await loadUserClasses();
-
-      // Step 3: If authenticated, load data from backend
-      if (isAuthenticated && !loading) {
-        await Promise.all([
-          loadDocuments(),
-          loadSessions()
-        ]);
-      }
-
-      // Final step: Wait for sessions to be available in state
-      setLoadingStatus('Finalizing...');
-
-    } catch (error) {
-      console.error('App initialization failed:', error);
-      setLoadingStatus('Failed to load. Retrying...');
-      // Retry after 2 seconds
-      setTimeout(initializeApp, 2000);
+      await Promise.all([loadUserClasses(), loadDocuments(), loadSessions()]);
+    } finally {
+      setAppLoading(false);
     }
-  }, [isAuthenticated, loading, checkApiHealth, loadUserClasses, loadDocuments, loadSessions]);
+  }, [isAuthenticated, loading, accessNotice, checkApiHealth, loadUserClasses, loadDocuments, loadSessions]);
 
-  useEffect(() => {
-    initializeApp();
-  }, [initializeApp]);
+  useEffect(() => { void initializeApp(); }, [initializeApp]);
 
   // Close mobile filter dropdown when clicking outside
   useEffect(() => {
@@ -534,27 +437,6 @@ const AppContent: React.FC = () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [mobileFilterDropdownOpen]);
-
-  // Watch for when data is actually loaded and finish app loading
-  useEffect(() => {
-    if (appLoading && !loadingSessions && !isDocumentLoading) {
-      // Only finish loading if we have sessions OR if we've waited long enough for empty state
-      const hasActualSessions = sessions.length > 0;
-
-
-      if (hasActualSessions) {
-        // We have sessions, wait a bit longer to ensure they're rendered
-        setTimeout(() => {
-          setAppLoading(false);
-        }, 2000);
-      } else {
-        // No sessions, wait much longer to be sure
-        setTimeout(() => {
-          setAppLoading(false);
-        }, 8000);
-      }
-    }
-  }, [appLoading, loadingSessions, isDocumentLoading, sessions.length, userClasses.length, documents.length]);
 
   // Auto-hide theme toggle after 2 seconds only on initial load
   useEffect(() => {
@@ -728,7 +610,7 @@ const AppContent: React.FC = () => {
     try {
       const response = await apiService.chat({
         query: messageToSend,
-        session_id: currentSessionId || chatSessionId,
+        session_id: currentSessionId || undefined,
         class_id: activeClass?.id,
         class_name: activeClass?.name, // Send the human-readable class name
         domain_type: activeClass?.domainType, // Send the actual domain type (law, science, etc.)
@@ -736,12 +618,9 @@ const AppContent: React.FC = () => {
       });
 
       // Update current session ID if this was a new session
-      if (response.session_id && response.session_id !== currentSessionId) {
-        setCurrentSessionId(response.session_id);
-      }
-
       // Update sessions list (ChatGPT-style)
-      const sessionId = currentSessionId || chatSessionId;
+      const sessionId = response.session_id;
+      setCurrentSessionId(sessionId);
       const existingSession = sessions.find(s => s.id === sessionId);
 
       if (!existingSession || isNewChatSession) {
@@ -808,21 +687,8 @@ const AppContent: React.FC = () => {
         !(session.id === currentSessionId && session.isOptimistic)
       ));
 
-      const errorMessage: Message = {
-        role: 'assistant',
-        content: 'Sorry, I encountered an error processing your request. Please try again.',
-      };
-      setMessages(prev => {
-        const newMessages = [...prev, errorMessage];
-        // Cache error messages for this session too
-        if (currentSessionId) {
-          setSessionChatHistory(prevHistory => ({
-            ...prevHistory,
-            [currentSessionId]: newMessages
-          }));
-        }
-        return newMessages;
-      });
+      const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
+      setApiError(typeof detail === 'string' ? detail : 'The answer could not be saved. Check your connection and try again.');
     } finally {
       setIsChatLoading(false);
     }
@@ -935,11 +801,15 @@ const AppContent: React.FC = () => {
       }
     } catch (error) {
       console.error('Upload failed:', error);
-      alert(`Failed to upload document: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
+      setApiError(typeof detail === 'string' ? detail : 'The upload could not be saved. Please retry.');
     } finally {
       setIsDocumentLoading(false);
     }
   };
+
+  const libraryUpload = <LibraryUpload busy={isDocumentLoading} onUpload={handleUploadDocument}
+    filenames={documents.filter(d => !activeClass || d.assigned_classes?.includes(activeClass.id)).map(d => d.filename)} />;
 
   const handleDeleteDocument = async (documentId: string) => {
     if (!window.confirm('Delete this document? This action cannot be undone.')) {
@@ -956,7 +826,6 @@ const AppContent: React.FC = () => {
         documents: userClass.documents.filter(id => id !== documentId)
       }));
       setUserClasses(updatedClasses);
-      localStorage.setItem('userClasses', JSON.stringify(updatedClasses));
 
       // Update active class if needed
       if (activeClass?.documents.includes(documentId)) {
@@ -1180,7 +1049,6 @@ const AppContent: React.FC = () => {
         : userClass
     );
     setUserClasses(updatedClasses);
-    localStorage.setItem('userClasses', JSON.stringify(updatedClasses));
 
     if (activeClass?.id === classId) {
       setActiveClass(prev => prev ? { ...prev, documents: documentIds } : null);
@@ -1275,7 +1143,6 @@ const AppContent: React.FC = () => {
         }
         return userClass;
       });
-      localStorage.setItem('userClasses', JSON.stringify(updatedClasses));
 
       // Update active class if it's the one being modified
       if (activeClass?.id === classId) {
@@ -1312,6 +1179,7 @@ const AppContent: React.FC = () => {
       case 'chat':
         return (
           <MobileChatInterface
+            libraryUpload={libraryUpload}
             messages={messages}
             mobileInput={mobileInput}
             setMobileInput={setMobileInput}
@@ -2758,7 +2626,13 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // Show main UI immediately, with loading states in sidebar and chat
+  if (accessNotice) {
+    return <main className="min-h-screen grid place-content-center px-6 gap-4">
+      <h1 className="text-2xl font-semibold">RAG Scholar pilot</h1>
+      <p>{accessNotice}</p>
+      <button className="underline text-left" onClick={logout}>Sign in with another account</button>
+    </main>;
+  }
 
   return (
     <div className={`min-h-screen ${getBackgroundClass()}`} style={{
@@ -2853,6 +2727,7 @@ const AppContent: React.FC = () => {
           {/* Desktop: Always show chat interface */}
           <div className="hidden md:block flex-1 min-h-0">
             <ChatInterface
+              libraryUpload={libraryUpload}
               messages={messages}
               onSendMessage={handleSendMessage}
               isLoading={isChatLoading}
@@ -2861,10 +2736,6 @@ const AppContent: React.FC = () => {
               userName={user?.displayName || user?.email || 'User'}
               sidebarOpen={sidebarOpen}
             />
-          </div>
-          {/* Mobile: Show different pages based on active tab */}
-          <div className="md:hidden flex-1">
-            {renderMobilePage()}
           </div>
         </div>
       </div>
@@ -3150,6 +3021,7 @@ const AppContent: React.FC = () => {
           {showOnboarding && (
             <ClassOnboarding
               onCreateClass={handleOnboardingCreateClass}
+              onSkip={() => { localStorage.setItem("skip-onboarding-" + user?.uid, "1"); setShowOnboarding(false); }}
             />
           )}
         </>
@@ -3159,11 +3031,16 @@ const AppContent: React.FC = () => {
   );
 };
 
+const AccountApp = () => {
+  const { user } = useUser();
+  return <AppContent key={user?.uid || "signed-out"} />;
+};
+
 const App: React.FC = () => {
   return (
     <ThemeProvider>
       <UserProvider>
-        <AppContent />
+        <AccountApp />
       </UserProvider>
     </ThemeProvider>
   );

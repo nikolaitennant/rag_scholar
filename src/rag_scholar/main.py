@@ -31,8 +31,6 @@ async def lifespan(app: FastAPI):
         logger.info("Initializing application settings...")
         settings = get_settings()
 
-        # LangChain services are initialized per-request for optimal performance
-        logger.info("Application services ready (LangChain per-request initialization)")
 
         logger.info(
             "RAG Scholar API started successfully", version=settings.app_version
@@ -65,8 +63,8 @@ def create_app() -> FastAPI:
     # Configure CORS for local development and production
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # Allow all origins including iOS apps
-        allow_credentials=True,
+        allow_origins=get_settings().cors_origins,
+        allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )

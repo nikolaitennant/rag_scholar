@@ -8,6 +8,7 @@ import {
   updateProfile,
   sendPasswordResetEmail
 } from 'firebase/auth';
+import axios from 'axios';
 import { auth } from '../config/firebase';
 import { UserProfile } from '../types';
 import { apiService } from '../services/api';
@@ -16,6 +17,7 @@ interface UserContextType {
   user: FirebaseUser | null;
   userProfile: UserProfile | null;
   loading: boolean;
+  accessNotice: string | null;
   login: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -38,18 +40,28 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
+
   const fetchUserProfile = async () => {
+    const uid = auth.currentUser?.uid;
     try {
       const profileData = await apiService.getCurrentUser();
-      setUserProfile(profileData);
+      if (uid && auth.currentUser?.uid === uid) {
+        setUserProfile(profileData);
+        setAccessNotice(null);
+      }
     } catch (error) {
-      console.error('Failed to fetch user profile:', error);
+      if (uid && auth.currentUser?.uid === uid && axios.isAxiosError(error) && error.response?.status === 403) {
+        setAccessNotice('This account has not been invited to the RAG Scholar pilot.');
+      }
     }
   };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
+      setUserProfile(null);
+      setAccessNotice(null);
 
       if (firebaseUser) {
         await fetchUserProfile();
@@ -122,6 +134,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
     <UserContext.Provider value={{
       user,
       userProfile,
+      accessNotice,
       loading,
       login,
       signUp,

@@ -11,6 +11,7 @@ import { Capacitor } from '@capacitor/core';
 
 
 interface MobileChatInterfaceProps {
+  libraryUpload: React.ReactNode;
   messages: Message[];
   mobileInput: string;
   setMobileInput: (value: string) => void;
@@ -23,6 +24,7 @@ interface MobileChatInterfaceProps {
 }
 
 export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
+  libraryUpload,
   messages,
   mobileInput,
   setMobileInput,
@@ -156,6 +158,7 @@ export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
                   >
                     Ask questions about your documents
                   </p>
+              {libraryUpload}
                 </div>
               </div>
               

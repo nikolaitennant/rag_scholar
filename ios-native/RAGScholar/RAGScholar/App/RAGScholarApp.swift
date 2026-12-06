@@ -8,11 +8,21 @@
 
 import SwiftUI
 import FirebaseCore
+import FirebaseAuth
+
+enum LocalDevelopment {
+    static var enabled: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["RAG_USE_LIVE"] != "1"
+        #else
+        return false
+        #endif
+    }
+}
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
-        FirebaseApp.configure()
 
         // Set tab bar tint color to purple
         let purpleColor = UIColor(red: 0.61, green: 0.42, blue: 1.0, alpha: 1.0)
@@ -25,6 +35,20 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 @main
 struct RAGScholarApp: App {
+    init() {
+        if LocalDevelopment.enabled {
+            let options = FirebaseOptions(googleAppID: "1:123456789:ios:0000000000000000", gcmSenderID: "123456789")
+            options.projectID = "demo-rag-scholar"
+            // Firebase Installations validates the shape before Auth can connect to its emulator.
+            options.apiKey = "A" + String(repeating: "0", count: 38)
+            FirebaseApp.configure(options: options)
+            Auth.auth().useEmulator(withHost: "127.0.0.1", port: 19099)
+        } else {
+            FirebaseApp.configure()
+        }
+        UserDefaults.standard.removeObject(forKey: "api_key")
+    }
+
     // Register app delegate for Firebase setup
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
 

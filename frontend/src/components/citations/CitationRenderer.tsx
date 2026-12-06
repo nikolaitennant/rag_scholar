@@ -1,128 +1,61 @@
-import React from 'react';
-import { Citation } from '../../types';
+import React, { Fragment, useEffect, useRef, useState } from 'react';
+import type { Citation } from '../../types';
+import { apiService } from '../../services/api';
 import { groupCitations } from './groupCitations';
-import { CitationGroup } from './CitationGroup';
 
-interface CitationRendererProps {
-  content: string;
-  citations: Citation[];
-  messageIndex: number;
+function Source({ citation }: { citation: Citation }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [original, setOriginal] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open || !citation.document_id) return;
+    let active = true;
+    let blobURL = '';
+    apiService.getOriginal(citation.document_id).then(blob => {
+      if (!active) return;
+      blobURL = URL.createObjectURL(blob);
+      setOriginal(blobURL);
+    }).catch(() => { if (active) setError('The original file could not be opened.'); });
+    return () => { active = false; if (blobURL) URL.revokeObjectURL(blobURL); };
+  }, [open, citation.document_id]);
+
+  const label = citation.source + (citation.page_label || citation.page ? ' · p. ' + (citation.page_label || citation.page) : '');
+  return <>
+    <button type="button" className="underline decoration-dotted underline-offset-4 text-sm font-medium"
+      aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>{label}</button>
+    <dialog ref={dialog} aria-label={'Source passage from ' + citation.source}
+      className="rounded-xl p-6 w-[min(90vw,36rem)] bg-white text-gray-900 backdrop:bg-black/60"
+      onClose={() => { setOpen(false); setOriginal(''); setError(''); }}>
+      <div className="flex items-start gap-5 justify-between">
+        <strong>{label}</strong>
+        <button type="button" aria-label="Close source" onClick={() => dialog.current?.close()}>Close</button>
+      </div>
+      <blockquote className="my-5 border-l-2 pl-4 whitespace-pre-wrap">{citation.preview}</blockquote>
+      {original && <a className="underline" target="_blank" rel="noreferrer"
+        href={original + (citation.page && citation.document_type?.toLowerCase() === 'pdf' ? '#page=' + citation.page : '')}>Open original file</a>}
+      {!original && open && citation.document_id && <span role="status">{error || 'Loading original…'}</span>}
+    </dialog>
+  </>;
 }
 
-export const CitationRenderer: React.FC<CitationRendererProps> = ({
-  content,
-  citations,
-  messageIndex
-}) => {
+function format(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('`') && part.endsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>;
+    if (part.startsWith('*') && part.endsWith('*')) return <em key={i}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
 
-  // Process content and render citations inline
-  const renderContentWithCitations = React.useMemo(() => {
-    const { processedText, citationGroups } = groupCitations(content, citations);
-    if (!citationGroups.length) return [processedText];
-
-    // Build the final content with citation components
-    const parts: Array<string | React.ReactNode> = [];
-    let lastIndex = 0;
-
-    citationGroups.forEach((group, groupIndex) => {
-      // Check if the text after the citation starts with punctuation
-      const textAfterCitation = processedText.slice(group.endIndex);
-      const punctuationMatch = textAfterCitation.match(/^([.!?,:;])/);
-
-      if (punctuationMatch) {
-        // Move the punctuation to be attached to the last word before citation
-        const punctuation = punctuationMatch[1];
-
-        // Add text before citation WITH the punctuation moved to end
-        if (group.startIndex > lastIndex) {
-          let textPart = processedText.slice(lastIndex, group.startIndex);
-          // Remove any trailing whitespace and add punctuation directly
-          textPart = textPart.trimEnd() + punctuation;
-          parts.push(textPart);
-        } else {
-          // No text before, just add the punctuation
-          parts.push(punctuation);
-        }
-
-        // Add a space before the citation
-        parts.push(' ');
-
-        // Add citation group after the punctuation and space
-        parts.push(
-          <CitationGroup
-            key={`citation-group-${messageIndex}-${groupIndex}`}
-            citations={group.citations}
-            citationNumbers={group.citationNumbers}
-            messageIndex={messageIndex}
-            maxVisible={1}
-          />
-        );
-
-        // Add paragraph break after citation
-        parts.push(<br key={`br-after-citation-${messageIndex}-${groupIndex}`} />);
-        parts.push(<br key={`br-after-citation-double-${messageIndex}-${groupIndex}`} />);
-
-        // Update lastIndex to skip the punctuation we already processed
-        lastIndex = group.endIndex + punctuation.length;
-      } else {
-        // No punctuation after citation, normal flow
-        if (group.startIndex > lastIndex) {
-          const textPart = processedText.slice(lastIndex, group.startIndex);
-          parts.push(textPart);
-        }
-
-        parts.push(
-          <CitationGroup
-            key={`citation-group-${messageIndex}-${groupIndex}`}
-            citations={group.citations}
-            citationNumbers={group.citationNumbers}
-            messageIndex={messageIndex}
-            maxVisible={1}
-          />
-        );
-
-        // Add paragraph break after citation
-        parts.push(<br key={`br-after-citation-${messageIndex}-${groupIndex}`} />);
-        parts.push(<br key={`br-after-citation-double-${messageIndex}-${groupIndex}`} />);
-
-        lastIndex = group.endIndex;
-      }
-    });
-
-    // Add remaining text
-    if (lastIndex < processedText.length) {
-      const remainingText = processedText.slice(lastIndex);
-      parts.push(remainingText);
-    }
-
-    return parts;
-  }, [content, citations, messageIndex]);
-
-  // Render with basic markdown support but without interfering with citations
-  const renderMarkdown = (text: string) => {
-    // Handle basic formatting inline without line breaks
-    const processedText = text
-      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.*?)\*/g, '<em>$1</em>')
-      .replace(/`(.*?)`/g, '<code>$1</code>');
-
-    return (
-      <span dangerouslySetInnerHTML={{ __html: processedText }} />
-    );
-  };
-
-  return (
-    <div className="citation-content">
-      {renderContentWithCitations.map((part: string | React.ReactNode, index: number) => {
-        if (typeof part === 'string') {
-          return (
-            <span key={index} className="inline">
-              {renderMarkdown(part)}
-            </span>
-          );
-        }
-        return <span key={index} className="inline">{part}</span>;
-      })}
-    </div>
-  );
-};
+export function CitationRenderer({ content, citations }: { content: string; citations: Citation[]; messageIndex: number }) {
+  const { processedText, citationGroups } = groupCitations(content, citations);
+  let end = 0;
+  const body = citationGroups.map((group, i) => {
+    const preceding = processedText.slice(end, group.startIndex);
+    end = group.endIndex;
+    return <Fragment key={i}>{format(preceding)}{group.citations.map((citation, j) =>
+      <Fragment key={j}>{j > 0 && ', '}<Source citation={citation} /></Fragment>)}</Fragment>;
+  });
+  return <div className="citation-content whitespace-pre-wrap">{body}{format(processedText.slice(end))}</div>;
+}

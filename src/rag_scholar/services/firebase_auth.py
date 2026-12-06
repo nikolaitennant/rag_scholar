@@ -1,7 +1,8 @@
 """Firebase Auth integration for RAG Scholar."""
 
 import firebase_admin
-from firebase_admin import auth, credentials
+from firebase_admin import auth
+from rag_scholar.config.settings import get_settings
 import structlog
 from typing import Optional
 from fastapi import HTTPException, Depends
@@ -10,20 +11,19 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 logger = structlog.get_logger()
 
 # Security scheme for dependency injection
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
-# Initialize Firebase Admin SDK
-if not firebase_admin._apps:
-    # Use default credentials (from environment)
-    cred = credentials.ApplicationDefault()
-    firebase_admin.initialize_app(cred, {
-        'projectId': 'ragscholarai'
-    })
+def firebase_app():
+    try:
+        return firebase_admin.get_app()
+    except ValueError:
+        return firebase_admin.initialize_app(options={"projectId": get_settings().google_cloud_project})
+
 
 async def verify_firebase_token(id_token: str) -> Optional[dict]:
     """Verify Firebase ID token and return user info."""
     try:
-        decoded_token = auth.verify_id_token(id_token)
+        decoded_token = auth.verify_id_token(id_token, app=firebase_app())
         return {
             "id": decoded_token.get("uid"),
             "email": decoded_token.get("email"),
@@ -31,13 +31,13 @@ async def verify_firebase_token(id_token: str) -> Optional[dict]:
             "firebase_uid": decoded_token.get("uid")
         }
     except Exception as e:
-        logger.error("Failed to verify Firebase token", error=str(e))
+        logger.info("Firebase token rejected", error_type=type(e).__name__)
         return None
 
 async def get_firebase_user(uid: str) -> Optional[dict]:
     """Get Firebase user by UID."""
     try:
-        user = auth.get_user(uid)
+        user = auth.get_user(uid, app=firebase_app())
         return {
             "id": user.uid,
             "email": user.email,
@@ -61,4 +61,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     if not user_info:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
+    members = get_settings().pilot_reader_uids
+    if members is not None and user_info["id"] not in members:
+        raise HTTPException(403, "This account has not been invited to the RAG Scholar pilot.")
     return user_info

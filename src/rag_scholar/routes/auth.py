@@ -1,11 +1,11 @@
 """Authentication routes for RAG Scholar API."""
 
 import structlog
-from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, SecretStr
 from typing import Optional
 
-from ..services.firebase_auth import verify_firebase_token
+from ..services.firebase_auth import get_current_user
 from ..services.user_profile import UserProfileService
 from ..config.settings import get_settings
 
@@ -13,13 +13,22 @@ logger = structlog.get_logger()
 router = APIRouter(tags=["authentication"])
 
 
-class UserAPISettings(BaseModel):
+class ModelPreferences(BaseModel):
     """User API settings model."""
-    api_key: Optional[str] = None
-    preferred_model: str = "gpt-5-mini"
-    temperature: float = 0.0
-    max_tokens: int = 2000
+    preferred_model: str = Field("gpt-4o-mini", max_length=100)
+    temperature: float = Field(0.0, ge=0, le=2)
+    max_tokens: int = Field(1000, ge=100, le=4000)
     timezone: str = "UTC"
+
+
+class UserAPISettings(ModelPreferences):
+    api_key: SecretStr | None = Field(None, max_length=1024)
+
+
+class APISettingsStatus(ModelPreferences):
+    has_api_key: bool = False
+    local_model: bool = False
+    shared_answers_available: bool = False
 
 
 class UserProfileUpdate(BaseModel):
@@ -28,28 +37,6 @@ class UserProfileUpdate(BaseModel):
     research_interests: Optional[list[str]] = None
     preferred_domains: Optional[list[str]] = None
     profile_image: Optional[str] = None
-
-
-async def get_current_user(authorization: str | None = Header(None)) -> dict:
-    """Get current user from token."""
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Authorization header required")
-
-    try:
-        scheme, token = authorization.split()
-        if scheme.lower() != "bearer":
-            raise HTTPException(status_code=401, detail="Invalid authentication scheme")
-    except ValueError:
-        raise HTTPException(
-            status_code=401, detail="Invalid authorization header format"
-        )
-
-    # Verify Firebase ID token
-    user = await verify_firebase_token(token)
-    if not user:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-    return user
 
 
 @router.get("/me")
@@ -71,7 +58,6 @@ async def get_current_user_info(current_user: dict = Depends(get_current_user)):
                 total_points=profile_data.get("total_points", 0),
                 has_profile_image=bool(profile_data.get("profile", {}).get("profile_image")))
 
-    logger.debug("Full profile data", user_id=current_user["id"], profile_data=profile_data)
 
     # Log profile image details if present
     profile_image = profile_data.get("profile", {}).get("profile_image")
@@ -112,61 +98,24 @@ async def grant_early_adopter(current_user: dict = Depends(get_current_user)):
         return {"error": "Failed to grant early adopter status"}
 
 
-@router.get("/api-settings", response_model=UserAPISettings)
+@router.get("/api-settings", response_model=APISettingsStatus)
 async def get_api_settings(current_user: dict = Depends(get_current_user)):
-    """Get user's API settings."""
-    try:
-        settings = get_settings()
-        user_service = UserProfileService(settings)
-
-        # Get API settings from user profile
-        api_settings = await user_service.get_user_api_settings(current_user["id"])
-
-        return UserAPISettings(
-            api_key=api_settings.get("api_key"),
-            preferred_model=api_settings.get("preferred_model", "gpt-5-mini"),
-            temperature=api_settings.get("temperature", 0.0),
-            max_tokens=api_settings.get("max_tokens", 2000),
-            timezone=api_settings.get("timezone", "UTC")
-        )
-    except Exception as e:
-        logger.error("Failed to get API settings", error=str(e), user_id=current_user["id"])
-        # Return defaults on error
-        return UserAPISettings()
+    settings = get_settings()
+    values = await UserProfileService(settings).get_user_api_settings(current_user["id"])
+    return APISettingsStatus(**values, local_model=bool(settings.local_model_url),
+                             shared_answers_available=bool(settings.pilot_openai_key))
 
 
 @router.post("/api-settings")
-async def update_api_settings(
-    api_settings: UserAPISettings,
-    current_user: dict = Depends(get_current_user)
-):
-    """Update user's API settings."""
+async def update_api_settings(api_settings: UserAPISettings, current_user: dict = Depends(get_current_user)):
     try:
-        settings = get_settings()
-        user_service = UserProfileService(settings)
-
-        # Update API settings in user profile
-        success = await user_service.update_user_api_settings(
-            current_user["id"],
-            {
-                "api_key": api_settings.api_key,
-                "preferred_model": api_settings.preferred_model,
-                "temperature": api_settings.temperature,
-                "max_tokens": api_settings.max_tokens,
-                "timezone": api_settings.timezone
-            }
-        )
-
-        if success:
-            return {"message": "API settings updated successfully"}
-        else:
-            raise HTTPException(status_code=500, detail="Failed to update API settings")
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Failed to update API settings", error=str(e), user_id=current_user["id"])
-        raise HTTPException(status_code=500, detail="Failed to update API settings")
+        values = api_settings.model_dump(exclude_unset=True)
+        if "api_key" in values and values["api_key"]:
+            values["api_key"] = values["api_key"].get_secret_value().strip()
+        await UserProfileService(get_settings()).update_user_api_settings(current_user["id"], values)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Provider key storage is unavailable.")
+    return {"message": "API settings saved"}
 
 
 @router.put("/profile")

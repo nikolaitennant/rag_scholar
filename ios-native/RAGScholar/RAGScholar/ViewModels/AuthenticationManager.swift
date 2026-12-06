@@ -103,6 +103,7 @@ class AuthenticationManager: ObservableObject {
 
     func signIn(email: String, password: String) async throws {
         isLoading = true
+        defer { isLoading = false }
         error = nil
 
         do {
@@ -115,11 +116,11 @@ class AuthenticationManager: ObservableObject {
             throw error
         }
 
-        isLoading = false
     }
 
     func signUp(email: String, password: String, displayName: String?) async throws {
         isLoading = true
+        defer { isLoading = false }
         error = nil
 
         do {
@@ -140,7 +141,6 @@ class AuthenticationManager: ObservableObject {
             throw error
         }
 
-        isLoading = false
     }
 
     func signOut() throws {

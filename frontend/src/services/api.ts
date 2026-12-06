@@ -2,19 +2,20 @@ import axios from 'axios';
 import { ChatResponse, Document } from '../types';
 import { auth } from '../config/firebase';
 
-const API_BASE = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
+const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '/api/v1' : 'http://localhost:8000/api/v1');
 
 const api = axios.create({
   baseURL: API_BASE,
-  timeout: 30000,
+  timeout: 100000,
 });
 
 // Request interceptor to add Firebase auth token and security headers
 api.interceptors.request.use(
   async (config) => {
-    // Security: Ensure HTTPS in production
-    if (process.env.NODE_ENV === 'production' && config.baseURL && !config.baseURL.startsWith('https://')) {
-      console.warn('🔒 Security Warning: API calls should use HTTPS in production');
+    const origin = new URL(config.baseURL || API_BASE, window.location.origin);
+    if (process.env.NODE_ENV === 'production' && origin.protocol !== 'https:' &&
+        !['localhost', '127.0.0.1'].includes(origin.hostname)) {
+      throw new Error('Sign-in requires a secure API connection.');
     }
 
     const currentUser = auth.currentUser;
@@ -50,27 +51,7 @@ export const apiService = {
     domain_type?: string;
     k?: number;
   }): Promise<ChatResponse> => {
-    // Get user's API settings securely from localStorage
-    const apiKey = localStorage.getItem('api_key');
-    const model = localStorage.getItem('preferred_model');
-    const temperature = localStorage.getItem('temperature');
-    const maxTokens = localStorage.getItem('max_tokens');
-
-    // Security: Don't log API keys
-    if (!apiKey) {
-      throw new Error('API key required. Please configure your API key in Advanced Settings.');
-    }
-
-    // Add API key and model settings to payload securely
-    const securePayload = {
-      ...payload,
-      api_key: apiKey,
-      model: model || 'gpt-5-mini',
-      temperature: temperature ? parseFloat(temperature) : undefined,
-      max_tokens: maxTokens ? parseInt(maxTokens, 10) : undefined
-    };
-
-    const response = await api.post('/chat/chat', securePayload);
+    const response = await api.post('/chat/chat', payload);
     return response.data;
   },
 
@@ -100,27 +81,18 @@ export const apiService = {
     return response.data;
   },
 
-  deleteDocument: async (documentId: string): Promise<void> => {
-    // Add API key from localStorage if available
-    const apiKey = localStorage.getItem('api_key');
-    const queryParams = new URLSearchParams();
-    if (apiKey) {
-      queryParams.append('api_key', apiKey);
-    }
+  getOriginal: async (id: string): Promise<Blob> => {
+    const response = await api.get('/documents/' + encodeURIComponent(id) + '/file', { responseType: 'blob' });
+    return response.data;
+  },
 
-    const response = await api.delete(`/documents/${documentId}?${queryParams.toString()}`);
+  deleteDocument: async (documentId: string): Promise<void> => {
+    const response = await api.delete(`/documents/${documentId}`);
     return response.data;
   },
 
   updateDocument: async (documentId: string, updateData: { filename: string }): Promise<Document> => {
-    // Add API key from localStorage if available
-    const apiKey = localStorage.getItem('api_key');
-    const queryParams = new URLSearchParams();
-    if (apiKey) {
-      queryParams.append('api_key', apiKey);
-    }
-
-    const response = await api.put(`/documents/${documentId}?${queryParams.toString()}`, updateData);
+    const response = await api.put(`/documents/${documentId}`, updateData);
     return response.data;
   },
 
@@ -130,14 +102,7 @@ export const apiService = {
     classId: string,
     operation: 'add' | 'remove' = 'add'
   ): Promise<any> => {
-    // Add API key from localStorage if available
-    const apiKey = localStorage.getItem('api_key');
-    const queryParams = new URLSearchParams();
-    if (apiKey) {
-      queryParams.append('api_key', apiKey);
-    }
-
-    const response = await api.post(`/documents/${documentId}/assign-class?${queryParams.toString()}`, {
+    const response = await api.post(`/documents/${documentId}/assign-class`, {
       document_source: documentSource,
       class_id: classId,
       operation
@@ -231,19 +196,14 @@ export const apiService = {
     return response.data;
   },
 
-  // Feedback - Now uses Firebase directly for reliable delivery
+  // The API records feedback against the signed-in account.
   sendFeedback: async (feedbackData: {
     type: 'bug' | 'feature' | 'general';
     message: string;
     email?: string;
   }): Promise<any> => {
-    // Import Firebase feedback service dynamically to avoid circular imports
-    const { sendFeedback } = await import('./feedback');
-
-    // Use Firebase directly instead of backend endpoint
-    await sendFeedback(feedbackData);
-
-    return { success: true, message: 'Feedback sent successfully!' };
+    const response = await api.post('/feedback', feedbackData);
+    return response.data;
   },
 
   // Debug

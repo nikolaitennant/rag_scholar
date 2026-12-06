@@ -1470,6 +1470,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }`}>
         <div className="flex items-center justify-start gap-4 flex-1 ml-2">
           <button
+            aria-label="Home"
+            title="Home"
             onClick={() => setActiveTab('home')}
             className={`relative px-2 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap outline-none focus:outline-none flex items-center gap-1 ${
               activeTab === 'home'
@@ -1480,6 +1482,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Home className="w-4 h-4" />
           </button>
           <button
+            aria-label="Documents"
+            title="Documents"
             onClick={() => setActiveTab('documents')}
             className={`relative px-2 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap outline-none focus:outline-none flex items-center gap-1 ${
               activeTab === 'documents'
@@ -1490,6 +1494,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <File className="w-4 h-4" />
           </button>
           <button
+            aria-label="Achievements"
+            title="Achievements"
             onClick={() => setActiveTab('achievements')}
             className={`relative px-2 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap outline-none focus:outline-none flex items-center gap-1 ${
               activeTab === 'achievements'
@@ -1500,6 +1506,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Trophy className="w-4 h-4" />
           </button>
           <button
+            aria-label="Store"
+            title="Store"
             onClick={() => setActiveTab('store')}
             className={`relative px-2 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap outline-none focus:outline-none flex items-center gap-1 ${
               activeTab === 'store'
@@ -1510,6 +1518,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Gift className="w-[18px] h-[18px]" />
           </button>
           <button
+            aria-label="Help"
+            title="Help"
             onClick={() => setActiveTab('help')}
             className={`relative px-2 py-1.5 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap outline-none focus:outline-none flex items-center gap-1 ${
               activeTab === 'help'

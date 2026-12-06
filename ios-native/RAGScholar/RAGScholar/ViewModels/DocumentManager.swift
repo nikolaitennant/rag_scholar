@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import FirebaseAuth
 import UniformTypeIdentifiers
 import UIKit
 
@@ -27,8 +28,9 @@ class DocumentManager: ObservableObject {
     private let maxCacheSize: Int64 = 100 * 1024 * 1024 // 100 MB cache limit
 
     private var documentsDirectory: URL {
-        fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("CachedDocuments", isDirectory: true)
+        fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("RAGScholar", isDirectory: true)
+            .appendingPathComponent(Auth.auth().currentUser?.uid ?? "signed-out", isDirectory: true)
     }
 
     private init() {
@@ -68,13 +70,12 @@ class DocumentManager: ObservableObject {
             HapticManager.shared.impact(.light)
 
             // Get API key from UserDefaults
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
             let document = try await apiService.uploadDocument(
                 file: data,
                 filename: filename,
-                collection: "database",
-                apiKey: apiKey
+                collection: "database"
             )
 
             uploadProgress = 1.0
@@ -85,8 +86,7 @@ class DocumentManager: ObservableObject {
                     documentId: document.id,
                     documentSource: document.filename,
                     classId: classId,
-                    operation: "add",
-                    apiKey: apiKey
+                    operation: "add"
                 )
 
                 // Update local document with assigned class
@@ -113,15 +113,14 @@ class DocumentManager: ObservableObject {
     // MARK: - Document Management
 
     func assignDocumentToClass(documentId: String, documentSource: String, classId: String) async {
-        let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
         do {
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "add",
-                apiKey: apiKey
+                operation: "add"
             )
 
             // Refresh documents to get updated assignments
@@ -135,15 +134,14 @@ class DocumentManager: ObservableObject {
     }
 
     func removeDocumentFromClass(documentId: String, documentSource: String, classId: String) async {
-        let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
         do {
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "remove",
-                apiKey: apiKey
+                operation: "remove"
             )
 
             // Refresh documents to get updated assignments
@@ -158,8 +156,8 @@ class DocumentManager: ObservableObject {
 
     func deleteDocument(_ documentId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
-            try await apiService.deleteDocument(id: documentId, apiKey: apiKey)
+
+            try await apiService.deleteDocument(id: documentId)
 
             // Remove from local cache
             if let document = documents.first(where: { $0.id == documentId }),
@@ -179,11 +177,10 @@ class DocumentManager: ObservableObject {
 
     func updateDocument(_ documentId: String, filename: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             let updatedDoc = try await apiService.updateDocument(
                 id: documentId,
-                filename: filename,
-                apiKey: apiKey
+                filename: filename
             )
 
             // Update local state
@@ -200,13 +197,12 @@ class DocumentManager: ObservableObject {
 
     func assignToClass(documentId: String, documentSource: String, classId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "add",
-                apiKey: apiKey
+                operation: "add"
             )
 
             // Update local state
@@ -227,13 +223,12 @@ class DocumentManager: ObservableObject {
 
     func unassignFromClass(documentId: String, documentSource: String, classId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "remove",
-                apiKey: apiKey
+                operation: "remove"
             )
 
             // Update local state
@@ -316,16 +311,17 @@ class DocumentManager: ObservableObject {
     }
 
     func getCachedDocumentURL(for document: Document) -> URL? {
-        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType ?? "pdf")")
+        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? "pdf")")
         return fileManager.fileExists(atPath: cachedURL.path) ? cachedURL : nil
     }
 
     func cacheDocument(data: Data, for document: Document) async throws -> URL {
+        createCacheDirectoryIfNeeded()
         // Check cache size before adding
         await cleanCacheIfNeeded()
 
-        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType ?? "pdf")")
-        try data.write(to: cachedURL)
+        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? "pdf")")
+        try data.write(to: cachedURL, options: [.atomic, .completeFileProtection])
 
         // Update file attributes for cache management
         try fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedURL.path)

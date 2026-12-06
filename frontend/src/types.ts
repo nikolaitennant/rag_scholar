@@ -9,6 +9,7 @@ export interface Message {
 export interface Citation {
   id: string;
   source: string;
+  document_id?: string | null;
   page?: number;
   page_label?: string | null;
   line?: number;

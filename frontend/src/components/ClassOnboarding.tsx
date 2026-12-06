@@ -120,6 +120,7 @@ export const ClassOnboarding: React.FC<ClassOnboardingProps> = ({
               <span>Create Your First Class</span>
               <ArrowRight className="w-5 h-5" />
             </button>
+            {onSkip && <button className="mt-4 w-full underline" onClick={onSkip}>Continue without a class</button>}
           </div>
         ) : (
           /* Create Class Step */

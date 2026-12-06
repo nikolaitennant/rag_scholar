@@ -20,6 +20,9 @@ struct SettingsView: View {
     @State private var isLoading = false
 
     // API Settings
+    @State private var hasSavedKey = false
+    @State private var localModel = false
+    @State private var sharedAnswers = false
     @State private var apiKey: String = ""
     @State private var selectedModel: String = "gpt-5-mini"
     @State private var temperature: Double = 0.0
@@ -46,9 +49,6 @@ struct SettingsView: View {
         .onAppear {
             loadTimezone()
             loadAPISettings()
-        }
-        .onChange(of: apiKey) {
-            debounceAPISettingsSave()
         }
         .onChange(of: selectedModel) {
             debounceAPISettingsSave()
@@ -416,23 +416,29 @@ struct SettingsView: View {
 
     private var apiView: some View {
         VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("API Key")
-                    .font(.system(size: 14))
-                    .foregroundColor(.white.opacity(0.7))
+            if localModel {
+                Text("This installation uses a local model. No API key is needed.")
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    if sharedAnswers { Text("Shared answers are included. A personal provider key is optional.").font(.caption) }
+                    Text("API Key")
+                        .font(.system(size: 14))
+                        .foregroundColor(.white.opacity(0.7))
 
-                SecureField("sk-... (OpenAI) | sk-ant-... (Anthropic)", text: $apiKey)
-                    .padding()
-                    .background(
-                        RoundedRectangle(cornerRadius: 24)
-                            .fill(Color.white.opacity(0.08))
-                    )
-                    .foregroundColor(.white)
+                    SecureField(hasSavedKey ? "Enter a replacement OpenAI key" : "OpenAI API key", text: $apiKey)
+                        .padding()
+                        .background(
+                            RoundedRectangle(cornerRadius: 24)
+                                .fill(Color.white.opacity(0.08))
+                        )
+                        .foregroundColor(.white)
+                }
+
+                secureIntegrationInfo
+
+                Spacer()
+                Button("Save provider key") { saveAPISettings(saveKey: true) }.disabled(apiKey.isEmpty)
             }
-
-            secureIntegrationInfo
-
-            Spacer()
         }
         .padding()
     }
@@ -447,7 +453,7 @@ struct SettingsView: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(.white)
 
-                Text("Your key is encrypted and stored securely in the cloud, providing unlimited usage across all devices")
+                Text("Your account uses this key for OpenAI requests. You can replace it here.")
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.6))
             }
@@ -781,7 +787,9 @@ struct SettingsView: View {
         Task {
             do {
                 let settings = try await APIService.shared.getAPISettings()
-                apiKey = settings.apiKey ?? ""
+                hasSavedKey = settings.hasApiKey ?? false
+                localModel = settings.localModel ?? false
+                sharedAnswers = settings.sharedAnswersAvailable ?? false
                 selectedModel = settings.preferredModel ?? "gpt-5-mini"
                 temperature = settings.temperature ?? 0.0
                 maxTokens = settings.maxTokens.map(Double.init) ?? 2000
@@ -794,21 +802,18 @@ struct SettingsView: View {
         }
     }
 
-    private func saveAPISettings() {
+    private func saveAPISettings(saveKey: Bool = false) {
         Task {
             do {
                 try await APIService.shared.updateAPISettings(
-                    apiKey: apiKey.isEmpty ? nil : apiKey,
+                    apiKey: saveKey && !apiKey.isEmpty ? apiKey : nil,
                     preferredModel: selectedModel,
                     temperature: temperature,
                     maxTokens: Int(maxTokens),
                     timezone: timezone
                 )
 
-                // Also save to UserDefaults for offline access
-                if !apiKey.isEmpty {
-                    UserDefaults.standard.set(apiKey, forKey: "api_key")
-                }
+                if saveKey && !apiKey.isEmpty { hasSavedKey = true; apiKey = "" }
                 UserDefaults.standard.set(selectedModel, forKey: "preferred_model")
                 UserDefaults.standard.set(temperature, forKey: "temperature")
                 UserDefaults.standard.set(Int(maxTokens), forKey: "max_tokens")

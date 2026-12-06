@@ -1,9 +1,11 @@
 """Clean configuration for LangChain-based RAG Scholar with Doppler integration."""
 
 import os
+from functools import lru_cache
+from urllib.parse import urlsplit
 from enum import Enum
 
-from pydantic import Field
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .doppler_config import doppler_config
 
@@ -51,10 +53,10 @@ class Settings(BaseSettings):
 
     # LangChain Model Configuration
     llm_model: str = Field(
-        default="gpt-4-turbo-preview", description="LLM model to use"
+        default="gpt-4o-mini", description="LLM model to use"
     )
     chat_model: str = Field(
-        default="gpt-4-turbo-preview", description="Chat model to use"
+        default="gpt-4o-mini", description="Chat model to use"
     )
     embedding_model: str = Field(
         default="text-embedding-3-small", description="Embedding model to use"
@@ -99,6 +101,31 @@ class Settings(BaseSettings):
         description="Google Cloud Project ID"
     )
 
+    storage_bucket: str | None = None
+    local_model_url: str | None = None
+    # Deliberately distinct from a developer's OPENAI_API_KEY.
+    pilot_openai_key: SecretStr | None = None
+    pilot_invite_only: bool = False
+    pilot_reader_uids: frozenset[str] | None = Field(default=None, max_length=5)
+    pilot_model: str = "gpt-6-luna"
+    pilot_per_reader_daily_answers: int = Field(5, ge=0, le=100)
+    pilot_monthly_answers: int = Field(100, ge=0, le=10000)
+
+    @model_validator(mode="after")
+    def isolate_emulators(self):
+        emulator_names = ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "STORAGE_EMULATOR_HOST")
+        enabled = [name for name in emulator_names if os.getenv(name)]
+        if self.pilot_invite_only and self.pilot_reader_uids is None:
+            self.pilot_reader_uids = frozenset()
+        if self.pilot_openai_key and self.pilot_reader_uids is None:
+            raise ValueError("Set PILOT_READER_UIDS before enabling a shared model key")
+        if enabled or self.local_model_url:
+            if not self.google_cloud_project.startswith("demo-") or len(enabled) != len(emulator_names):
+                raise ValueError("Local mode requires a demo project and all three Firebase emulators")
+        if self.local_model_url and urlsplit(self.local_model_url).hostname not in {"localhost", "127.0.0.1", "ollama"}:
+            raise ValueError("Local inference requires the local model server")
+        return self
+
     # FastAPI Configuration
     api_host: str = Field(default="0.0.0.0", description="API host")  # nosec B104
     api_port: int = Field(
@@ -106,7 +133,7 @@ class Settings(BaseSettings):
         description="API port (defaults to PORT env var for Cloud Run)",
     )
     api_prefix: str = Field(default="/api/v1", description="API prefix")
-    cors_origins: list[str] = Field(default=["*"], description="CORS allowed origins")
+    cors_origins: list[str] = Field(default=["https://ragscholarai.web.app", "https://ragscholarai.firebaseapp.com", "http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:3000"], description="CORS allowed origins")
 
     # Authentication (Secure via Doppler)
     jwt_secret_key: str = Field(
@@ -126,6 +153,7 @@ class Settings(BaseSettings):
     log_format: str = Field(default="json", description="Log format (json or text)")
 
 
+@lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Get cached settings instance."""
     return Settings()

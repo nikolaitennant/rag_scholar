@@ -3,6 +3,41 @@ import XCTest
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testLocalReaderCanOpenEvidenceAndReturnToTheirChat() async throws {
+        guard LocalDevelopment.enabled else { throw XCTSkip("Requires the local demo project") }
+        let probe = URLRequest(url: URL(string: "http://127.0.0.1:8000/api/v1/health/ready")!,
+                               timeoutInterval: 3)
+        guard let (_, response) = try? await URLSession.shared.data(for: probe),
+              (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw XCTSkip("Start the local Firebase, API, and model services to run this test")
+        }
+        let auth = AuthenticationManager.shared
+        let api = APIService.shared
+        let email = "ios-\(UUID().uuidString)@example.test"
+        let password = UUID().uuidString
+        try await auth.signUp(email: email, password: password, displayName: "Native reader")
+        defer { try? auth.signOut() }
+        let source = Data("The Oswin archive has 42 drawers. Each drawer contains an index.".utf8)
+        let doc = try await api.uploadDocument(file: source, filename: "Archive notes.txt")
+        let reply = try await api.sendMessage(query: "How many drawers does the Oswin archive have?",
+                                              sessionId: nil, classId: nil, className: nil, domainType: nil)
+        XCTAssertTrue(reply.response.contains("42"))
+        let cited = try XCTUnwrap(reply.citations?.first)
+        XCTAssertEqual(cited.documentId, doc.id)
+        let download = try await api.getDocumentDownloadURL(id: doc.id)
+        let url = try XCTUnwrap(URL(string: download.downloadUrl))
+        let original = try await api.downloadDocument(from: url)
+        XCTAssertEqual(original, source)
+        try auth.signOut()
+        try await auth.signIn(email: email, password: password)
+        let library = try await api.fetchDocuments()
+        XCTAssertTrue(library.contains { $0.id == doc.id })
+        let saved = try await api.fetchSessionMessages(sessionId: reply.sessionId)
+        XCTAssertEqual(saved.messages.last?.citations?.first?.preview, cited.preview)
+        try await api.deleteDocument(id: doc.id)
+        try await api.deleteSession(id: reply.sessionId)
+    }
+
     func testFirstReplySuppliesTheNextQuestionWithItsSessionID() throws {
         let plain = Data(#"{"response":"Hello","session_id":"s1","sources":[]}"#.utf8)
         let first = try APIService.decodeResponse(ChatResponse.self, from: plain)
@@ -10,8 +45,7 @@ final class APIResponseTests: XCTestCase {
         XCTAssertNil(first.citations)
 
         let followUp = ChatRequest(query: "Which page?", sessionId: first.sessionId,
-                                   classId: nil, className: nil, domainType: nil,
-                                   apiKey: nil, model: nil, temperature: nil, maxTokens: nil)
+                                   classId: nil, className: nil, domainType: nil)
         let body = try JSONEncoder().encode(followUp)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(fields["session_id"] as? String, "s1")

@@ -11,6 +11,37 @@ env:
   NODE_VERSION: "18"
 
 jobs:
+  library:
+    name: Library and citation contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: |
+          pip install -e ".[dev]"
+          npm ci --prefix frontend --legacy-peer-deps
+      - name: Start the Firebase emulators
+        run: |
+          docker compose -f compose.local.yaml up -d --build firebase
+          curl --fail --retry 25 --retry-delay 2 --retry-connrefused http://127.0.0.1:19099/
+      - name: Test reader accounts, storage contracts and answer allowances
+        run: |
+          source dev/local-env.sh
+          pytest -q --no-cov
+      - name: Check the web client and its citation renderer
+        run: |
+          npm --prefix frontend exec -- tsc --project frontend/tsconfig.json --noEmit
+          npm --prefix frontend test -- --watchAll=false --runInBand
+
   test:
     runs-on: ubuntu-latest
     strategy:

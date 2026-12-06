@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from tokenizers import Tokenizer
 
 MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2@1110a243"
-MODEL_DIR = Path("/opt/rag-scholar/minilm")
+MODEL_DIR = Path(os.environ.get("RAG_ENCODER_DIR", "/opt/rag-scholar/minilm"))
 
 
 @lru_cache(maxsize=1)

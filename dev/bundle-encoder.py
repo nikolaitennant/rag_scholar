@@ -1,8 +1,9 @@
-"""Download the licensed, immutable encoder into the production image at build time."""
+"""Download the licensed, immutable encoder for the local reader or production image."""
 
 import hashlib
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 
 ROOT = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/"
@@ -45,7 +46,24 @@ if __name__ == "__main__":
     directory.mkdir(parents=True, exist_ok=True)
     for filename, expected in FILES.items():
         target = directory / ("model.onnx" if filename.endswith(".onnx") else filename)
-        if fetch(ROOT + filename, target) != expected:
-            raise ValueError(f"Checksum mismatch for {filename}")
-    fetch(ROOT + "README.md", directory / "MODEL-CARD.md")
-    fetch("https://www.apache.org/licenses/LICENSE-2.0.txt", directory / "LICENSE")
+        if (
+            target.exists()
+            and hashlib.sha256(target.read_bytes()).hexdigest() == expected
+        ):
+            continue
+        with NamedTemporaryFile(dir=directory, delete=False) as temp_file:
+            temporary = Path(temp_file.name)
+        try:
+            if fetch(ROOT + filename, temporary) != expected:
+                raise ValueError(f"Checksum mismatch for {filename}")
+            temporary.chmod(0o644)
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+    for name, url in {
+        "MODEL-CARD.md": ROOT + "README.md",
+        "LICENSE": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    }.items():
+        path = directory / name
+        if not path.exists() or path.stat().st_size == 0:
+            fetch(url, path)

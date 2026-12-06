@@ -12,15 +12,32 @@
 		6E2B248A2E953A4000F9ECA3 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24892E953A4000F9ECA3 /* FirebaseDatabase */; };
 		6E2B248C2E953A4000F9ECA3 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B248B2E953A4000F9ECA3 /* FirebaseFirestore */; };
 		6E2B24B82E953DBC00F9ECA3 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6E2B24B72E953DBC00F9ECA3 /* FirebaseCore */; };
+		AD4CB25ED9F2250EB6B9EA51 /* APIResponseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */; };
+		C052B94476B1EA1998D79DEA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B9F215BBA041DB30CFFF46D /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		1804E6E127909DBFBBA81B81 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6E2B24082E95389300F9ECA3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6E2B240F2E95389300F9ECA3;
+			remoteInfo = RAGScholar;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		6B9F215BBA041DB30CFFF46D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		6E2B24102E95389300F9ECA3 /* RAGScholar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RAGScholar.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RAGScholarTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = APIResponseTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		6E2B24122E95389300F9ECA3 /* RAGScholar */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = RAGScholar;
 			sourceTree = "<group>";
 		};
@@ -39,14 +56,41 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		806D15067009632F74F54FAE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C052B94476B1EA1998D79DEA /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5A45CAC400125C1C0ACA45E3 /* RAGScholarTests */ = {
+			isa = PBXGroup;
+			children = (
+				D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */,
+			);
+			name = RAGScholarTests;
+			path = RAGScholarTests;
+			sourceTree = "<group>";
+		};
+		672BFCAA6597C97C48D26234 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				6B9F215BBA041DB30CFFF46D /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 		6E2B24072E95389300F9ECA3 = {
 			isa = PBXGroup;
 			children = (
 				6E2B24122E95389300F9ECA3 /* RAGScholar */,
 				6E2B24112E95389300F9ECA3 /* Products */,
+				AA507088B713695AC23ED301 /* Frameworks */,
+				5A45CAC400125C1C0ACA45E3 /* RAGScholarTests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -54,8 +98,17 @@
 			isa = PBXGroup;
 			children = (
 				6E2B24102E95389300F9ECA3 /* RAGScholar.app */,
+				A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		AA507088B713695AC23ED301 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				672BFCAA6597C97C48D26234 /* iOS */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -87,6 +140,24 @@
 			productName = RAGScholar;
 			productReference = 6E2B24102E95389300F9ECA3 /* RAGScholar.app */;
 			productType = "com.apple.product-type.application";
+		};
+		C734AE1F9A3B1B350EAFCA75 /* RAGScholarTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E8FB403C32FDC6CFF03E2BA /* Build configuration list for PBXNativeTarget "RAGScholarTests" */;
+			buildPhases = (
+				6B2FFEE189263F4FE5F7D5A7 /* Sources */,
+				806D15067009632F74F54FAE /* Frameworks */,
+				DE9BF284AD173C5CEA0CBD50 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F3B780C5262AF6119C5BFD68 /* PBXTargetDependency */,
+			);
+			name = RAGScholarTests;
+			productName = RAGScholarTests;
+			productReference = A1791A7117F0D44540A28002 /* RAGScholarTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -121,6 +192,7 @@
 			projectRoot = "";
 			targets = (
 				6E2B240F2E95389300F9ECA3 /* RAGScholar */,
+				C734AE1F9A3B1B350EAFCA75 /* RAGScholarTests */,
 			);
 		};
 /* End PBXProject section */
@@ -133,9 +205,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DE9BF284AD173C5CEA0CBD50 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		6B2FFEE189263F4FE5F7D5A7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD4CB25ED9F2250EB6B9EA51 /* APIResponseTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		6E2B240C2E95389300F9ECA3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -144,6 +231,15 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F3B780C5262AF6119C5BFD68 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = RAGScholar;
+			target = 6E2B240F2E95389300F9ECA3 /* RAGScholar */;
+			targetProxy = 1804E6E127909DBFBBA81B81 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		6E2B24192E95389400F9ECA3 /* Debug */ = {
@@ -331,9 +427,51 @@
 			};
 			name = Release;
 		};
+		9A0A981BAA09EA4448C68BB7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ragscholar.RAGScholarTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RAGScholar.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RAGScholar";
+			};
+			name = Debug;
+		};
+		DC0519668467B7344CEE2CA3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ragscholar.RAGScholarTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/RAGScholar.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/RAGScholar";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		5E8FB403C32FDC6CFF03E2BA /* Build configuration list for PBXNativeTarget "RAGScholarTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC0519668467B7344CEE2CA3 /* Release */,
+				9A0A981BAA09EA4448C68BB7 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		6E2B240B2E95389300F9ECA3 /* Build configuration list for PBXProject "RAGScholar" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

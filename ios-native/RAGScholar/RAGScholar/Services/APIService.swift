@@ -93,23 +93,17 @@ class APIService {
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
         do {
-            return try decoder.decode(T.self, from: data)
+            return try Self.decodeResponse(T.self, from: data)
         } catch {
-            // Log decoding errors for debugging
-            if T.self == UserClass.self || T.self == [UserClass].self || T.self == UserProfile.self {
-                if let responseString = String(data: data, encoding: .utf8) {
-                    print("❌ Decoding error for \(T.self)")
-                    print("❌ Response: \(responseString)")
-                    print("❌ Error: \(error)")
-                }
-            }
             throw APIError.decodingError(error)
         }
+    }
+
+    static func decodeResponse<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: data)
     }
 
     // MARK: - Class Endpoints
@@ -237,9 +231,7 @@ class APIService {
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
 
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Document.self, from: data)
+        return try Self.decodeResponse(Document.self, from: data)
     }
 
     func updateDocument(id: String, filename: String, apiKey: String?) async throws -> Document {
@@ -280,6 +272,28 @@ class APIService {
             queryItems: queryItems,
             responseType: EmptyResponse.self
         )
+    }
+
+    func getDocumentDownloadURL(id: String) async throws -> DocumentDownloadResponse {
+        try await request(endpoint: "/documents/\(id)/download", responseType: DocumentDownloadResponse.self)
+    }
+
+    func getDocumentSummary(id: String) async throws -> DocumentSummaryResponse {
+        try await request(endpoint: "/documents/\(id)/summary", responseType: DocumentSummaryResponse.self)
+    }
+
+    func downloadDocument(from url: URL) async throws -> Data {
+        let (data, response) = try await session.data(from: url)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw APIError.httpError(statusCode: httpResponse.statusCode)
+        }
+
+        return data
     }
 
     // MARK: - User Profile Endpoints
@@ -420,6 +434,40 @@ struct APISettings: Codable {
 
 struct HealthResponse: Codable {
     let status: String
+}
+
+struct DocumentDownloadResponse: Codable {
+    let documentId: String
+    let downloadUrl: String
+    let filename: String
+    let fileType: String
+    let expiresInDays: Int
+
+    enum CodingKeys: String, CodingKey {
+        case documentId = "document_id"
+        case downloadUrl = "download_url"
+        case filename
+        case fileType = "file_type"
+        case expiresInDays = "expires_in_days"
+    }
+}
+
+struct DocumentSummaryResponse: Codable {
+    let documentId: String
+    let filename: String
+    let summary: String
+    let chunksAnalyzed: Int
+    let fileType: String
+    let uploadDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case documentId = "document_id"
+        case filename
+        case summary
+        case chunksAnalyzed = "chunks_analyzed"
+        case fileType = "file_type"
+        case uploadDate = "upload_date"
+    }
 }
 
 // MARK: - API Errors

@@ -4,10 +4,10 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
 import { eraseReaderAccount, importSource, loadLibrary, ReaderSource, removeSource, saveSource } from '../services/passageLibrary';
 import { LoginPage } from './LoginPage';
-import { Extract, Passage, ReaderPage, sampleID } from './ReaderPage';
+import { Passage, ReaderPage, sampleID } from './ReaderPage';
 import './PassageReader.css';
 
-type Reply = { result: Extract | null; related: Passage | null; query: string };
+import { asksForComparison, type ReadingReply as Reply } from '../services/studyEvidence';
 type Turn = Reply & { question: string };
 const questionHint = 'How long did Ingenuity’s first flight last?';
 
@@ -50,6 +50,9 @@ export function PassageReader() {
   const passage = turn?.result || turn?.related;
   const evidence = sources.find(s => s.id === passage?.sourceId);
   const scope = searchAcross ? personal : source ? [source] : [];
+  const comparing = Boolean(turn && searchAcross && asksForComparison(turn.query));
+  const spans = comparing ? turn?.supported || [] : [];
+  const uncovered = scope.filter(file => !spans.some(span => span.sourceId === file.id));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,7 +151,7 @@ export function PassageReader() {
     setBusy(true); setPending(submitted); setStatus('Finding relevant passages…'); setNotice('');
     try {
       const reply = await runWorker({ question: submitted, previous: turn?.query,
-        sources: scope.map(({ id, pages }) => ({ id, pages })) });
+        sources: scope.map(({ id, name, pages }) => ({ id, name, pages })) });
       if (ownerRef.current !== owner) return;
       setThreads(current => ({ ...current, [threadKey]: [{ ...reply, question: submitted }, ...(current[threadKey] || [])].slice(0, 12) }));
       setTurnIndex(0); setQuestion(''); showPassage(reply.result || reply.related);
@@ -213,7 +216,7 @@ export function PassageReader() {
         <ul>{sources.map(s => <li key={s.id}><button aria-current={s.id === selection ? 'true' : undefined} disabled={busy || syncing} onClick={() => choose(s.id)}>
           {s.id === sampleID ? <BookOpen size={16}/> : <FileText size={16}/>}<span>{s.name}<small>{s.id === sampleID ? 'Sample · NASA' : s.slot ? 'Saved to library' : 'On this device'}</small></span>
         </button></li>)}</ul>
-        <p className="passage-device">{user ? 'Your saved documents are available on your other devices.' : 'Sign in to keep up to three documents across devices.'}</p>
+        <p className="passage-device">{user ? 'Your saved documents are available on your other devices.' : 'Sign in to keep up to 12 documents across devices.'}</p>
       </aside>
       <div className="passage-workspace">
         <header className="reader-document-heading">
@@ -227,7 +230,7 @@ export function PassageReader() {
           {confirmRemoval && <div className="passage-confirm">Remove this document from your saved library?
             <button onClick={remove} disabled={syncing}>Remove</button><button onClick={() => setConfirmRemoval(false)}>Cancel</button></div>}
         </header>
-        {shown && <ReaderPage source={shown} page={page} setPage={setPage} textMode={textMode} setTextMode={setTextMode} answer={turn?.result}/>}
+        {shown && <ReaderPage source={shown} page={page} setPage={setPage} textMode={textMode} setTextMode={setTextMode} answer={spans.find(span => span.sourceId === shown.id) || turn?.result}/>}
         <aside className="passage-notes" aria-label="Questions and evidence">
           <form className="passage-question" onSubmit={(e: FormEvent) => { e.preventDefault(); void ask(question); }}>
             <label htmlFor="passage-question">{searchAcross ? 'Ask your documents' : 'Ask this document'}</label>
@@ -246,10 +249,16 @@ export function PassageReader() {
           {pending && <p className="reader-current-question">{pending}</p>}
           {turn && !pending && <article className="passage-answer" aria-label="Answer" aria-live="polite">
             <p className="reader-current-question">{turn.question}</p>
-            <h2>{turn.result ? 'Answer in the source' : 'No supported answer'}</h2>
-            {turn.result ? <p className="passage-result">{turn.result.answer}</p> :
+            <h2>{comparing && spans.length ? 'Evidence by document' : turn.result ? 'Answer in the source' : 'No supported answer'}</h2>
+            {comparing && spans.length > 0 ? <>
+              {spans.map(span => { const file = sources.find(item => item.id === span.sourceId); return file && <section key={file.id} className="passage-evidence">
+                <strong>{file.name}</strong><p>{span.answer}</p><blockquote>{span.quote}</blockquote>
+                <button className="passage-source-link" onClick={() => showPassage(span, true)}><BookOpen size={15}/>{file.mime === 'application/pdf' ? 'Open page ' + span.page : 'Open passage'} <ArrowRight size={14}/></button>
+              </section>; })}
+              {uncovered.length > 0 && <p className="reader-abstention">I couldn’t verify this detail in {uncovered.map(file => file.name).join(', ')}.</p>}
+            </> : turn.result ? <p className="passage-result">{turn.result.answer}</p> :
               <p className="reader-abstention">{turn.related ? 'The closest passage is below. I couldn’t verify an answer from its text.' : 'I couldn’t find a passage that answers this question.'}</p>}
-            {passage && evidence && <section className="passage-evidence" aria-label={turn.result ? 'Source passage' : 'Related passage'}>
+            {(!comparing || !spans.length) && passage && evidence && <section className="passage-evidence" aria-label={turn.result ? 'Source passage' : 'Related passage'}>
               <blockquote>{turn.result ? <>{passage.quote.slice(0,turn.result.offset)}<mark>{turn.result.answer}</mark>{passage.quote.slice(turn.result.offset + turn.result.answer.length)}</> : passage.quote}</blockquote>
               <button className="passage-source-link" onClick={() => showPassage(passage, true)}><BookOpen size={15}/>{evidence.name}{evidence.mime === 'application/pdf' ? ' · p. ' + passage.page : ' · passage'} <ArrowRight size={14}/></button>
             </section>}
@@ -257,7 +266,7 @@ export function PassageReader() {
           {turns.length > 1 && <details className="reader-history"><summary><ClipboardList size={16}/> Earlier questions <span>{turns.length - 1}</span></summary>
             <ul>{turns.map((entry, i) => i !== turnIndex && <li key={i}><button disabled={busy} onClick={() => { setTurnIndex(i); showPassage(entry.result || entry.related); }}>{entry.question}<ChevronRight size={14}/></button></li>)}</ul>
           </details>}
-          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>Answers are quotations from your documents. The first question downloads about 49 MB of reading tools. Longer documents also use a 23 MB search model. Both run on your device. Saving a document adds it to your private library.</p></details>}
+          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>Answers are quotations from your documents. The first question downloads about 49 MB of reading tools. Longer reading lists can also download a 23 MB search model and an 82 MB reading model. Your browser runs the models locally. Saving a document adds it to your private library.</p></details>}
         </aside>
       </div>
     </div>

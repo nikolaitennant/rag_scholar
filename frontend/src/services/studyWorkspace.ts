@@ -2,19 +2,22 @@
 // workspace and the on-device reader. The Python API remains the other transport.
 import { doc, getDoc, getFirestore, runTransaction } from 'firebase/firestore';
 import { auth } from '../config/firebase';
+import { cloudAnswersEnabled, cloudStudyAnswer } from './cloudStudyChat';
 import { answerStudyQuestion } from './deviceStudyChat';
 import {
   loadLibrary,
+  readOriginal,
   removeSource,
   saveSource,
   renameSource,
   importSource,
   ReaderSource,
 } from './passageLibrary';
-import type { ChatResponse, Citation, Message } from '../types';
-import type { Extract } from '../components/ReaderPage';
+import type { ChatResponse, Message } from '../types';
+import { evidenceAnswer, type ReadingReply } from './studyEvidence';
 
 interface Course {
+  kind?: 'class' | 'project';
   id: string;
   name: string;
   description: string;
@@ -79,8 +82,8 @@ function documentInfo(s: ReaderSource, state: State) {
     id: s.id,
     filename: s.name,
     file_type: s.name.split('.').pop() || 'txt',
-    size: s.original?.size,
-    file_size: s.original?.size,
+    size: s.fileSize ?? s.original?.size,
+    file_size: s.fileSize ?? s.original?.size,
     chunks: s.pages.filter(Boolean).length,
     collection: 'database',
     assigned_classes: state.classes.filter((c) => c.documents.includes(s.id)).map((c) => c.id),
@@ -90,13 +93,13 @@ function documentInfo(s: ReaderSource, state: State) {
 }
 async function getDocuments() {
   const owner = uid();
-  const [sources, state] = await Promise.all([loadLibrary(owner), read(owner)]);
+  const [sources, state] = await Promise.all([loadLibrary(owner, false), read(owner)]);
   return sources.map((s) => documentInfo(s, state));
 }
 async function profile() {
   const user = auth.currentUser;
   const owner = uid();
-  const [s, sources] = await Promise.all([read(owner), loadLibrary(owner)]);
+  const [s, sources] = await Promise.all([read(owner), loadLibrary(owner, false)]);
   const questions = s.sessions.reduce(
     (n, chat) => n + chat.messages.filter((m) => m.role === 'user').length,
     0,
@@ -155,16 +158,26 @@ type Request = {
   class_name?: string;
   domain_type?: string;
 };
-async function model(question: string, previous: string | undefined, sources: ReaderSource[]) {
+async function model(
+  question: string,
+  previous: string | undefined,
+  sources: ReaderSource[],
+  contextOnly = false,
+) {
   const worker = new Worker('/passage-worker.js', { type: 'module' });
   try {
-    return await new Promise<{ result: Extract | null; query: string }>((resolve, reject) => {
+    return await new Promise<ReadingReply>((resolve, reject) => {
       worker.onmessage = ({ data }) => {
         if (data.kind === 'result') resolve(data);
         if (data.kind === 'error') reject(new Error(data.message));
       };
       worker.onerror = () => reject(new Error('The on-device model could not read the sources.'));
-      worker.postMessage({ question, previous, sources: sources.map(({ id, pages }) => ({ id, pages })) });
+      worker.postMessage({
+        question,
+        previous,
+        contextOnly,
+        sources: sources.map(({ id, name, pages }) => ({ id, name, pages })),
+      });
     });
   } finally {
     worker.terminate();
@@ -178,7 +191,12 @@ export const studyWorkspace = {
   },
   getDocuments,
   getClasses: async () => (await read()).classes,
-  createClass: async (data: { name: string; domain_type: string; description?: string }) => {
+  createClass: async (data: {
+    kind?: 'class' | 'project';
+    name: string;
+    domain_type: string;
+    description?: string;
+  }) => {
     const course = {
       ...data,
       id: crypto.randomUUID(),
@@ -228,20 +246,20 @@ export const studyWorkspace = {
     return documentInfo(source, await read(owner));
   },
   getOriginal: async (id: string) => {
-    const source = (await loadLibrary(uid())).find((d) => d.id === id);
-    if (!source?.original) throw new Error('This document is no longer in your library.');
-    return source.original;
+    const source = (await loadLibrary(uid(), false)).find((d) => d.id === id);
+    if (!source) throw new Error('This document is no longer in your library.');
+    return readOriginal(uid(), source);
   },
   updateDocument: async (id: string, data: { filename: string }) => {
     const owner = uid(),
-      source = (await loadLibrary(owner)).find((d) => d.id === id);
+      source = (await loadLibrary(owner, false)).find((d) => d.id === id);
     if (!source) throw new Error('Document not found.');
     await renameSource(owner, source, data.filename);
     return documentInfo({ ...source, name: data.filename.trim().slice(0, 180) }, await read(owner));
   },
   deleteDocument: async (id: string) => {
     const owner = uid(),
-      source = (await loadLibrary(owner)).find((d) => d.id === id);
+      source = (await loadLibrary(owner, false)).find((d) => d.id === id);
     if (source) await removeSource(owner, source);
     await change((s) => {
       s.classes.forEach((c) => {
@@ -259,7 +277,9 @@ export const studyWorkspace = {
     }),
   grantEarlyAdopter: async () => profile(),
   getSessions: async () =>
-    (await read()).sessions.map(summary).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)),
+    (await read()).sessions
+      .map(summary)
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)),
   getSessionMessages: async (id: string) => ({
     messages: (await read()).sessions.find((s) => s.id === id)?.messages || [],
   }),
@@ -274,7 +294,7 @@ export const studyWorkspace = {
     }),
   chat: async (data: Request): Promise<ChatResponse> => {
     const owner = uid();
-    const [state, library] = await Promise.all([read(owner), loadLibrary(owner)]);
+    const [state, library] = await Promise.all([read(owner), loadLibrary(owner, false)]);
     const course = state.classes.find((c) => c.id === data.class_id);
     if (data.class_id && !course) throw new Error('Choose a class that is still in your workspace.');
     const sources = course ? library.filter((d) => course.documents.includes(d.id)) : library;
@@ -284,27 +304,22 @@ export const studyWorkspace = {
     const question = data.query.trim();
     if (!question) throw new Error('Enter a question.');
     if (question.length > 640) throw new Error('Keep each question to 640 characters or fewer.');
-    const response = sources.length
-      ? await model(question, old?.query, sources)
+    const currentUser = auth.currentUser;
+    const useCloud = Boolean(currentUser && cloudAnswersEnabled(owner));
+    const response: ReadingReply = sources.length
+      ? await model(question, old?.query, sources, useCloud)
       : { result: null, query: question };
-    const span = response.result,
-      source = sources.find((d) => d.id === span?.sourceId);
-    const citations: Citation[] =
-      span && source
-        ? [
-            {
-              id: '1',
-              source: source.name,
-              document_id: source.id,
-              ...(source.mime === 'application/pdf' ? { page: span.page } : {}),
-              document_type: source.name.split('.').pop(),
-              preview: span.quote,
-            },
-          ]
-        : [];
-    let content = 'I couldn’t verify an answer in the documents for this chat.';
-    if (!sources.length) content = await answerStudyQuestion(question, old?.messages || []);
-    else if (span && citations.length) content = span.answer + ' [CITE:1]';
+    let { content, citations } = evidenceAnswer(response, sources);
+    if (useCloud && currentUser) {
+      ({ content, citations } = await cloudStudyAnswer(
+        currentUser,
+        response.query,
+        response.context || [],
+        sources,
+      ));
+    } else if (!sources.length) {
+      content = await answerStudyQuestion(question, old?.messages || []);
+    }
     const now = new Date().toISOString();
     const chatName = await change((s) => {
       if (course && !s.classes.some((c) => c.id === course.id))

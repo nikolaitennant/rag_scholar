@@ -1,6 +1,7 @@
 """Classes management endpoints for user-defined class organization."""
 
 from datetime import datetime
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,6 +17,8 @@ router = APIRouter()
 
 class ClassCreate(BaseModel):
     """Class creation request."""
+
+    kind: Literal["class", "project"] = "class"
 
     name: str
     domain_type: str
@@ -33,6 +36,8 @@ class ClassUpdate(BaseModel):
 class ClassResponse(BaseModel):
     """Class response model."""
 
+    kind: Literal["class", "project"] = "class"
+
     id: str
     name: str
     domain_type: str
@@ -42,7 +47,9 @@ class ClassResponse(BaseModel):
 
 
 @router.get("/", response_model=list[ClassResponse])
-async def get_user_classes(current_user: dict = Depends(get_current_user)):
+async def get_user_classes(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[ClassResponse]:
     """Get all classes for the current user."""
     try:
         settings = get_settings()
@@ -58,15 +65,16 @@ async def get_user_classes(current_user: dict = Depends(get_current_user)):
 
         classes = []
         for doc in classes_docs:
-            data = doc.to_dict()
+            data = doc.to_dict() or {}
             classes.append(
                 ClassResponse(
                     id=doc.id,
+                    kind=data.get("kind", "class"),
                     name=data.get("name", ""),
                     domain_type=data.get("domain_type", "general"),
                     description=data.get("description", ""),
-                    created_at=data.get("created_at") if "created_at" in data else None,
-                    updated_at=data.get("updated_at") if "updated_at" in data else None,
+                    created_at=data.get("created_at"),
+                    updated_at=data.get("updated_at"),
                 )
             )
 
@@ -95,8 +103,8 @@ async def get_user_classes(current_user: dict = Depends(get_current_user)):
 
 @router.post("/", response_model=ClassResponse)
 async def create_class(
-    class_data: ClassCreate, current_user: dict = Depends(get_current_user)
-):
+    class_data: ClassCreate, current_user: dict[str, Any] = Depends(get_current_user)
+) -> ClassResponse:
     """Create a new class for the current user."""
     try:
         settings = get_settings()
@@ -108,6 +116,7 @@ async def create_class(
         now = datetime.utcnow().isoformat()
         class_doc = {
             "name": class_data.name,
+            "kind": class_data.kind,
             "domain_type": class_data.domain_type,
             "description": class_data.description or "",
             "created_at": now,
@@ -143,6 +152,7 @@ async def create_class(
 
         return ClassResponse(
             id=class_id,
+            kind=class_data.kind,
             name=class_doc["name"],
             domain_type=class_doc["domain_type"],
             description=class_doc["description"],
@@ -159,8 +169,8 @@ async def create_class(
 async def update_class(
     class_id: str,
     class_data: ClassUpdate,
-    current_user: dict = Depends(get_current_user),
-):
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> ClassResponse:
     """Update an existing class."""
     try:
         settings = get_settings()
@@ -191,9 +201,12 @@ async def update_class(
         # Get updated document
         updated_doc = class_ref.get()
         data = updated_doc.to_dict()
+        if data is None:
+            raise HTTPException(status_code=404, detail="Class not found")
 
         return ClassResponse(
             id=class_id,
+            kind=data.get("kind", "class"),
             name=data["name"],
             domain_type=data["domain_type"],
             description=data["description"],
@@ -214,7 +227,9 @@ async def update_class(
 
 
 @router.delete("/{class_id}")
-async def delete_class(class_id: str, current_user: dict = Depends(get_current_user)):
+async def delete_class(
+    class_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, str]:
     """Delete a class."""
     try:
         settings = get_settings()

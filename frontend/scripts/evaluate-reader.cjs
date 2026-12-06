@@ -27,9 +27,10 @@ function f1(guess, reference) {
   return matches ? (2 * matches) / (tokens.length + gold.length) : 0;
 }
 
-function select(papers) {
+function select(papers, seed = 'reader-v1', excluded = new Set()) {
   const groups = { span: [], absent: [] };
   for (const [paperID, paper] of Object.entries(papers)) {
+    if (excluded.has(paperID)) continue;
     // QASPER labels paragraphs, not PDF pages. Keep the full available prose.
     const paragraphs = [paper.abstract, ...paper.full_text.flatMap((section) => section.paragraphs)].filter(
       Boolean,
@@ -47,7 +48,7 @@ function select(papers) {
       if (!absent && (!evidence.length || !references.some((s) => paragraphs.some((p) => p.includes(s)))))
         continue;
       const key = createHash('sha256')
-        .update('reader-v1|' + qa.question_id)
+        .update(seed + '|' + qa.question_id)
         .digest('hex');
       groups[absent ? 'absent' : 'span'].push({
         id: qa.question_id,
@@ -66,7 +67,11 @@ function select(papers) {
 
 async function main() {
   if (!process.argv[2]) throw new Error('Pass the path to qasper-test-v0.3.json.');
-  const cases = select(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+  const papers = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  const diagnostic = select(papers);
+  const cases = process.env.RAG_EVAL_SPLIT === 'holdout'
+    ? select(papers, 'reader-v2-holdout', new Set(diagnostic.map(item => item.paperID)))
+    : diagnostic;
   const browser = await chromium.launch({ channel: process.env.RAG_BROWSER_CHANNEL || 'chrome' });
   const rows = [];
   try {
@@ -76,7 +81,7 @@ async function main() {
     await page.route('**/passage-worker.js', async (route) => {
       const response = await route.fetch();
       const body =
-        (await response.text()) +
+        (process.env.RAG_EVAL_WORKER ? fs.readFileSync(process.env.RAG_EVAL_WORKER, 'utf8') : await response.text()) +
         `
         const appRetrieve = retrieve;
         retrieve = (...args) => {
@@ -86,7 +91,12 @@ async function main() {
         };`;
       await route.fulfill({ response, body });
     });
-    await page.goto(process.env.RAG_READER_URL || 'http://127.0.0.1:3001/reader');
+    // Isolate the evaluation document from hot reload. The worker and all model assets
+    // still come from the requested deployment.
+    await page.route('**/__reader_evaluation__', route => route.fulfill({
+      contentType: 'text/html', body: '<!doctype html><title>Reader evaluation</title>',
+    }));
+    await page.goto(new URL('/__reader_evaluation__', process.env.RAG_READER_URL || 'http://localhost:3000/reader').href);
     await page.evaluate(() => {
       window.qaWorker = new Worker('/passage-worker.js', { type: 'module' });
     });
@@ -144,6 +154,7 @@ async function main() {
     meanTokenF1: +(span.reduce((v, r) => v + r.f1, 0) / span.length).toFixed(3),
     evidenceAt4: span.filter((r) => r.evidenceRetrieved).length,
     selectedEvidence: span.filter((r) => r.evidenceSelected).length,
+    exactWithEvidence: span.filter((r) => r.exact && r.evidenceSelected).length,
     answered: rows.filter((r) => r.answer).length,
     abstainedWhenAbsent: absent.filter((r) => !r.answer).length,
   };

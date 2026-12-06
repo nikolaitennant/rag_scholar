@@ -1,0 +1,11 @@
+{
+  "name": "rag-scholar-study-answers",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Allowance" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Allowance"] }],
+}

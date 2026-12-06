@@ -16,6 +16,7 @@ struct SettingsView: View {
 
     @State private var currentView: SettingsScreen = .main
     @State private var showDocumentReader = false
+    @State private var cloudAnswers = false
     @State private var isResetPasswordMode = false
     @State private var saveMessage: String?
     @State private var isLoading = false
@@ -49,6 +50,7 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showDocumentReader) { NotebookReaderView(canDismiss: true) }
         .onAppear {
+            if let uid = Auth.auth().currentUser?.uid { cloudAnswers = StudyCloudAnswers.enabled(uid) }
             loadTimezone()
             loadAPISettings()
         }
@@ -420,7 +422,14 @@ struct SettingsView: View {
     private var apiView: some View {
         VStack(alignment: .leading, spacing: 24) {
             if localModel {
-                Text("This installation uses a local model. No API key is needed.")
+                if !LocalDevelopment.enabled {
+                    Toggle("Use cloud explanations", isOn: $cloudAnswers).onChange(of: cloudAnswers) {
+                        if let uid = Auth.auth().currentUser?.uid { StudyCloudAnswers.setEnabled(cloudAnswers, uid: uid) }
+                    }
+                    Text("Send your question, source names and selected passages to Cloudflare for a written answer. Five questions a day per reader. Leave this off to read on your device.").font(.footnote)
+                } else {
+                    Text("This installation uses a local model. No API key is needed.")
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     if sharedAnswers { Text("Shared answers are included. A personal provider key is optional.").font(.caption) }

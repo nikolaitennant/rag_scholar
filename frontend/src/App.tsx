@@ -6,6 +6,7 @@ import { LibraryUpload } from './components/LibraryUpload';
 import { ChatInterface } from './components/ChatInterface';
 import { MobileChatInterface } from './components/MobileChatInterface';
 import { Sidebar } from './components/Sidebar';
+import { StudyDesktop } from './components/StudyDesktop';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { PassageReader } from './components/PassageReader';
 import { UserProvider, useUser } from './contexts/UserContext';
@@ -53,6 +54,8 @@ const AppContent: React.FC = () => {
   const [appLoading, setAppLoading] = useState(true);
   const [loadingStatus, setLoadingStatus] = useState('Initializing...');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [libraryToolsOpen, setLibraryToolsOpen] = useState(false);
+  const [workspaceKind, setWorkspaceKind] = useState<'class' | 'project'>('class');
   const [backgroundCommandCount, setBackgroundCommandCount] = useState(1);
   const [mobilePage, setMobilePage] = useState<'chat' | 'home' | 'docs' | 'classes' | 'rewards' | 'settings'>('home');
   const [settingsPage, setSettingsPage] = useState<'main' | 'account' | 'appearance' | 'api' | 'advanced' | 'help' | 'timezone'>('main');
@@ -556,6 +559,7 @@ const AppContent: React.FC = () => {
 
   // Handlers
   const handleSendMessage = async (content: string) => {
+    setMobilePage('chat');
     // Parse for special commands
     const { parseCommand, formatCommandForBackend } = await import('./utils/commandParser');
     const command = parseCommand(content);
@@ -686,6 +690,7 @@ const AppContent: React.FC = () => {
 
   // Create new chat session (ChatGPT style - just clear current chat)
   const handleNewChat = () => {
+    setMobilePage('chat');
     // Generate new session ID but don't create session in UI yet
     const newSessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
 
@@ -703,6 +708,10 @@ const AppContent: React.FC = () => {
   };
 
   const handleSelectSession = (sessionId: string) => {
+    setLibraryToolsOpen(false);
+    setMobilePage('chat');
+    const thread = sessions.find(candidate => candidate.id === sessionId);
+    if (thread) setActiveClass(userClasses.find(course => course.id === thread.class_id) || null);
 
     // Prevent double-clicks by checking if already loading this session
     if (currentSessionId === sessionId && !isNewChatSession) {
@@ -843,12 +852,13 @@ const AppContent: React.FC = () => {
   };
 
   // Class management
-  const handleCreateClass = async (name: string, domainType: DomainType, description?: string, selectedDocuments?: string[]) => {
+  const handleCreateClass = async (name: string, domainType: DomainType, description?: string, selectedDocuments?: string[], kind: 'class' | 'project' = 'class') => {
     try {
       // Create class in cloud
       const newClass = await apiService.createClass({
         name,
         domain_type: domainType,
+        kind,
         description: description || ''
       });
 
@@ -875,7 +885,7 @@ const AppContent: React.FC = () => {
       }
 
       // Auto-select the newly created class
-      handleSelectClass(newClass);
+      handleSelectClass({ ...newClass, kind, domainType: newClass.domain_type, documents: selectedDocuments || [] });
     } catch (error) {
       console.error('Failed to create class in cloud:', error);
       // Show user-friendly error message
@@ -1161,8 +1171,9 @@ const AppContent: React.FC = () => {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'there';
-  const recentChats = sessions.filter(chat => (chat.class_id || null) === (activeClass?.id || null));
-  const startClassForm = () => {
+  const recentChats = activeClass ? sessions.filter(chat => chat.class_id === activeClass.id) : sessions;
+  const startClassForm = (kind: 'class' | 'project' = 'class') => {
+    setWorkspaceKind(kind);
     setShowClassSwitcher(false);
     setMobileClassFormData({ name: '', type: null, description: '' });
     setEditingMobileClass(null);
@@ -1449,10 +1460,10 @@ const AppContent: React.FC = () => {
         );
       case 'classes':
         return <main className="study-mobile-home study-classes">
-          <div className="study-class-heading"><h1>Classes</h1><button onClick={startClassForm}><Plus size={17}/> New class</button></div>
+          <div className="study-class-heading"><h1>Classes &amp; projects</h1><div className="flex gap-3"><button onClick={() => startClassForm('class')}><Plus size={17}/> New class</button><button onClick={() => startClassForm('project')}><Plus size={17}/> New project</button></div></div>
           {userClasses.length ? <ul>{userClasses.map(course => <li key={course.id}>
             <button onClick={() => { if (course.id !== activeClass?.id) handleSelectClass(course); setMobilePage('home'); }}>
-              <BookOpen size={20}/><span><strong>{course.name}</strong><small>{course.documents?.length || 0} documents</small></span><ChevronRight size={17}/>
+              <BookOpen size={20}/><span><strong>{course.name}</strong><small>{course.kind === 'project' ? 'Project' : 'Class'} · {documents.filter(doc => doc.assigned_classes?.includes(course.id)).length} documents</small></span><ChevronRight size={17}/>
             </button>
           </li>)}</ul> : <p>Create a class to keep its documents and chats together.</p>}
         </main>;
@@ -2380,29 +2391,29 @@ const AppContent: React.FC = () => {
         />
       ))}
 
-      {/* Theme Toggle with hover area - Desktop only */}
-      {!isMobile && (
-        <div
-          className="fixed top-0 right-0 w-20 h-20 z-40 flex items-start justify-end p-4"
-          onMouseEnter={handleThemeToggleMouseEnter}
-          onMouseLeave={handleThemeToggleMouseLeave}
-        >
-        <div className={`transition-all duration-300 ${
-          themeToggleVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
-        }`}>
-          <ThemeToggle
-            theme={theme}
-            themeMode={themeMode}
-            onToggle={handleThemeToggleClick}
-          />
-        </div>
-        </div>
-      )}
-
-      {/* Desktop Layout */}
-      <div className="hidden md:flex w-full">
-        {/* Sidebar */}
-        <Sidebar
+      {!isMobile && <StudyDesktop page={mobilePage} navigate={setMobilePage} name={user?.displayName?.trim() || firstName} greeting={greeting}
+        theme={theme} classes={userClasses} active={activeClass} documents={documents} threads={recentChats}
+        points={userProfile?.stats?.total_points || 0} achievements={userProfile?.achievements?.filter(item => item.unlocked_at).length ?? achievements.filter(item => item.unlocked_at).length}
+        onChoose={course => { if (course.id !== activeClass?.id) handleSelectClass(course); setMobilePage('home'); }}
+        onCreate={startClassForm} onSelectThread={handleSelectSession} onAsk={handleSendMessage} onNewChat={handleNewChat}
+        onSearch={() => setShowGlobalSearch(true)} onScope={() => setShowClassSwitcher(true)}
+        onSettings={() => setSettingsOpen(true)} onTools={() => { setSidebarOpen(true); setLibraryToolsOpen(true); }}
+        upload={libraryUpload} detail={['classes','docs','rewards','settings'].includes(mobilePage) ? renderMobilePage() : null}
+        chat={<ChatInterface
+              overview={overview}
+              libraryUpload={libraryUpload}
+              messages={messages}
+              onSendMessage={handleSendMessage}
+              isLoading={isChatLoading}
+              currentDomain={activeClass?.domainType || DomainType.GENERAL}
+              activeCollection="default"
+              userName={user?.displayName || user?.email || 'User'}
+              sidebarOpen={sidebarOpen}
+            />}/>}
+      {!isMobile && libraryToolsOpen && <>
+        <button className="studio-tools-shade" aria-label="Close library tools" onClick={() => setLibraryToolsOpen(false)}/>
+        <div className="studio-tools-sheet" role="dialog" aria-label="Library tools">
+          <Sidebar
           classes={userClasses}
           activeClass={activeClass}
           onCreateClass={handleCreateClass}
@@ -2436,25 +2447,9 @@ const AppContent: React.FC = () => {
           // Pass loading state to sidebar
           appLoading={appLoading}
           loadingStatus={loadingStatus}
-        />
-
-        <div className="flex-1 min-h-0 flex flex-col">
-          {/* Desktop: Always show chat interface */}
-          <div className="hidden md:block flex-1 min-h-0">
-            <ChatInterface
-              overview={overview}
-              libraryUpload={libraryUpload}
-              messages={messages}
-              onSendMessage={handleSendMessage}
-              isLoading={isChatLoading}
-              currentDomain={activeClass?.domainType || DomainType.GENERAL}
-              activeCollection="default"
-              userName={user?.displayName || user?.email || 'User'}
-              sidebarOpen={sidebarOpen}
-            />
-          </div>
+        /><button onClick={() => setLibraryToolsOpen(false)}>Close</button>
         </div>
-      </div>
+      </>}
 
       {/* Mobile Layout */}
       <div className="md:hidden w-full h-screen relative bg-transparent">
@@ -2471,7 +2466,7 @@ const AppContent: React.FC = () => {
           />
         )}
 
-        {renderMobilePage()}
+        {isMobile && renderMobilePage()}
 
         {/* Real WhatsApp-style Bottom Navigation Dock */}
         <div
@@ -2701,8 +2696,8 @@ const AppContent: React.FC = () => {
         }}
       />
 
-      {/* New Navigation Components - Mobile only */}
-      {isMobile && (
+      {/* Shared workspace forms and search */}
+      {(isMobile || showMobileClassForm || showClassSwitcher || showGlobalSearch) && (
         <>
 {showMobileClassForm && createPortal(
                   <>
@@ -2735,14 +2730,14 @@ const AppContent: React.FC = () => {
                         {mobileFormStep === 'class' ? (
                           <div className="space-y-4">
                             <div className="text-center pb-2">
-                              <h3 className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : 'Create New Class'}</h3>
+                              <h3 className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : (workspaceKind === 'project' ? 'Create a project' : 'Create New Class')}</h3>
                               <p className="text-gray-400 text-sm">Choose a name and subject type</p>
                             </div>
                             <input
                               type="text"
                               value={mobileClassFormData.name}
                               onChange={(e) => setMobileClassFormData(prev => ({ ...prev, name: e.target.value }))}
-                              placeholder="Class name (e.g., History 101)"
+                              placeholder={workspaceKind === 'project' ? 'Project name' : 'Class name (e.g., History 101)'}
                               className="w-full px-4 py-3 rounded-full text-sm bg-[#2C2C2E]/70 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/60 caret-purple-500 backdrop-blur-sm transition-all duration-200"
                               autoFocus
                             />
@@ -2909,22 +2904,20 @@ const AppContent: React.FC = () => {
                                     setIsEditingMobileClass(true);
                                     try {
                                       if (editingMobileClass) {
-                                        handleEditClass(
+                                        await handleEditClass(
                                           editingMobileClass.id,
                                           mobileClassFormData.name,
                                           mobileClassFormData.type!,
                                           mobileClassFormData.description
                                         );
-                                        await new Promise(resolve => setTimeout(resolve, 100));
-                                        handleAssignDocuments(editingMobileClass.id, mobileEditingClassDocs);
-                                        await new Promise(resolve => setTimeout(resolve, 2000));
+                                        await handleAssignDocuments(editingMobileClass.id, mobileEditingClassDocs);
                                         setEditingMobileClass(null);
                                         setMobileEditingClassDocs([]);
                                       } else {
-                                        handleCreateClass(
+                                        await handleCreateClass(
                                           mobileClassFormData.name,
                                           mobileClassFormData.type!,
-                                          mobileClassFormData.description
+                                          mobileClassFormData.description, mobileEditingClassDocs, workspaceKind
                                         );
                                       }
                                       setMobileClassFormData({ name: '', type: null, description: '' });

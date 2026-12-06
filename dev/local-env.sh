@@ -5,5 +5,5 @@ export STORAGE_EMULATOR_HOST=http://127.0.0.1:19199 STORAGE_BUCKET=demo-rag-scho
 export LOCAL_MODEL_URL=http://127.0.0.1:11436/v1 CHAT_MODEL=rag-scholar-local
 export EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2@1110a243
 export RAG_ENCODER_DIR="$PWD/.cache/rag-scholar/minilm"
-export REACT_APP_USE_EMULATORS=true REACT_APP_API_URL=http://127.0.0.1:8000/api/v1
-export HOST=127.0.0.1 PORT=3001 BROWSER=none PYTHONPATH=src
+export REACT_APP_USE_EMULATORS=true REACT_APP_API_URL=/api/v1
+export HOST=127.0.0.1 PORT=3000 BROWSER=none PYTHONPATH=src

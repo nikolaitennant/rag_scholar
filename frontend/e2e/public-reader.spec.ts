@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
-const address = process.env.RAG_READER_URL || 'http://localhost:3001/reader';
+const address = process.env.RAG_READER_URL || 'http://localhost:3000/reader';
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL });
 test('a reader checks the exact source, then reads an unfamiliar file on their device', async ({ page }) => {
   test.setTimeout(150000);
@@ -27,11 +27,11 @@ test('a reader checks the exact source, then reads an unfamiliar file on their d
   await expect(page.getByRole('heading', { name: 'No supported answer' })).toBeVisible();
 });
 test('a saved file survives a fresh session and can be removed by its owner', async ({ page }) => {
-  test.skip(!!process.env.RAG_READER_URL, 'Disposable identities are created in the local Auth emulator.');
   test.setTimeout(80000);
   const email = 'notebook-' + randomUUID() + '@example.test';
   const password = randomUUID();
   await page.goto(address);
+  test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'The account test uses the isolated Auth emulator.');
   await page.getByLabel('Open a document', { exact: true }).setInputFiles({
     name: 'Shared reading.txt', mimeType: 'text/plain', buffer: Buffer.from('Each folder contains eight documents.'),
   });

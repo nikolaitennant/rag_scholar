@@ -79,7 +79,7 @@ class ClassManager: ObservableObject {
         isLoading = false
     }
 
-    func createClass(name: String, domainType: DomainType, description: String?) async {
+    func createClass(name: String, domainType: DomainType, description: String?, kind: String = "class") async {
         isLoading = true
         error = nil
 
@@ -87,7 +87,8 @@ class ClassManager: ObservableObject {
             let newClass = try await apiService.createClass(
                 name: name,
                 domainType: domainType,
-                description: description
+                description: description,
+                kind: kind
             )
             classes.append(newClass)
 

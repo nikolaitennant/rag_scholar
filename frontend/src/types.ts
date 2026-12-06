@@ -45,6 +45,7 @@ export interface Document {
 
 // User-created class (instances like "Law 101", "Biology Research")
 export interface UserClass {
+  kind?: 'class' | 'project';
   id: string;
   name: string; // e.g., "Law 101", "Biology Research"
   domainType: DomainType; // The domain type (law, science, etc.)

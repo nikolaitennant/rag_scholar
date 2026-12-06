@@ -121,3 +121,7 @@
   .study-entry .study-preview img { height:150px; object-position:center 16%; }
   .study-demo-link { margin-top:15px; }
 }
+
+.reader-mode{margin-top:12px;font-size:.8rem;color:inherit}.reader-mode summary{cursor:pointer;color:var(--muted,inherit)}
+.reader-mode label{display:flex;align-items:center;gap:8px;margin:.65rem 0;font-weight:600}.reader-mode input{accent-color:#8962b8}
+.reader-mode p{font-size:.78rem;line-height:1.5;max-width:48ch}

@@ -155,8 +155,8 @@ class Settings(BaseSettings):
         default=[
             "https://ragscholarai.web.app",
             "https://ragscholarai.firebaseapp.com",
-            "http://localhost:3001",
-            "http://127.0.0.1:3001",
+            "https://ragscholar.nikolaitennant.com",
+            "http://127.0.0.1:3000",
             "http://localhost:3000",
         ],
         description="CORS allowed origins",

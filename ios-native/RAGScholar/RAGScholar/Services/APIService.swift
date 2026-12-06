@@ -112,8 +112,8 @@ class APIService {
         try await request(endpoint: "/classes/", responseType: [UserClass].self)
     }
 
-    func createClass(name: String, domainType: DomainType, description: String?) async throws -> UserClass {
-        let body = CreateClassRequest(name: name, domainType: domainType, description: description)
+    func createClass(name: String, domainType: DomainType, description: String?, kind: String = "class") async throws -> UserClass {
+        let body = CreateClassRequest(name: name, domainType: domainType, description: description, kind: kind)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode(body)
@@ -322,9 +322,10 @@ struct CreateClassRequest: Codable {
     let name: String
     let domainType: DomainType
     let description: String?
+    let kind: String
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case name, kind
         case domainType = "domain_type"
         case description
     }

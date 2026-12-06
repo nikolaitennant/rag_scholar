@@ -7,6 +7,8 @@ const models = [
     weightHash: 'a59cc2b740b9ad10299e3280bc9e7ef325a3fa98b9e39f1d9a8ebfb9d2384083' },
   { directory: 'sentence-encoder', upstream: 'Xenova/all-MiniLM-L6-v2', revision: '751bff37182d3f1213fa05d7196b954e230abad9',
     weightHash: 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1' },
+  { directory: 'research-reader', upstream: 'onnx-community/tinyroberta-squad2-ONNX', revision: '7c9f69b7e6228375169a4553bcfa6639152e3a69',
+    weightHash: '4db70e7a019e32bf652fb9d30a5c24d18b6949fae2f1dd00d9fe6d43052b77cd' },
 ];
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'public', 'reader-engine');

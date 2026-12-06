@@ -373,7 +373,7 @@ struct ClassRow: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(colorScheme == .dark ? .white : .black)
 
-                Text(userClass.domainType.displayName)
+                Text(userClass.kind == "project" ? "Project · " + userClass.domainType.displayName : userClass.domainType.displayName)
                     .font(.system(size: 13))
                     .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
             }

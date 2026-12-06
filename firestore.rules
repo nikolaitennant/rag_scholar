@@ -1,27 +1,41 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validSlot(slot) { return slot.matches('^([1-9]|1[0-2])$'); }
     match /readerNotebooks/{uid}/sources/{slot} {
-      function owner() {
-        return request.auth != null && request.auth.uid == uid && slot in ['1', '2', '3'];
-      }
+      function owner() { return signedOwner(uid) && validSlot(slot); }
       function validSource() {
         let d = request.resource.data;
-        return d.keys().hasAll(['sourceKey', 'name', 'mime', 'text', 'original', 'savedAt'])
-          && d.keys().hasOnly(['sourceKey', 'name', 'mime', 'text', 'original', 'savedAt'])
+        let base = ['sourceKey','name','mime','text','savedAt'];
+        let inline = d.keys().hasOnly(base.concat(['original'])) && d.original is bytes
+          && d.original.size() > 0 && d.original.size() <= 786432;
+        let split = d.keys().hasOnly(base.concat(['partCount','size'])) && d.partCount is int
+          && d.size is int && d.size > 786432 && d.size <= 4194304
+          && d.partCount > 1 && d.partCount <= 6
+          && d.size > (d.partCount-1) * 786432 && d.size <= d.partCount * 786432;
+        return d.keys().hasAll(base) && (inline || split)
           && d.sourceKey is string && d.sourceKey.size() >= 16 && d.sourceKey.size() <= 64
           && d.name is string && d.name.size() > 0 && d.name.size() <= 180
           && d.mime in ['text/plain', 'text/markdown', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
-          && d.text is string && d.text.size() > 0 && d.text.size() <= 60000
-          && d.original is bytes && d.original.size() > 0 && d.original.size() <= 786432
-          && d.savedAt == request.time;
+          && d.text is string && d.text.size() > 0 && d.text.size() <= 60000 && d.savedAt == request.time;
       }
       allow get, delete: if owner();
+      allow list: if signedOwner(uid) && request.query.limit <= 12;
       allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 180
         && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
-      allow create: if owner() && validSource()
-        && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+      allow create: if owner() && validSource() && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+      match /parts/{part} {
+        function manifest() { return /databases/$(database)/documents/readerNotebooks/$(uid)/sources/$(slot); }
+        allow get: if owner() && exists(manifest()) && get(manifest()).data.sourceKey == resource.data.sourceKey;
+        allow delete: if owner();
+        allow create, update: if owner() && part.matches('^[0-5]$') && request.resource.data.keys().hasOnly(['sourceKey','bytes'])
+          && request.resource.data.sourceKey == getAfter(manifest()).data.sourceKey
+          && int(part) < getAfter(manifest()).data.partCount && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() > 0 && request.resource.data.bytes.size() <= 786432
+          && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+      }
     }
     match /studyWorkspaces/{uid} {
       function owner() { return request.auth != null && request.auth.uid == uid; }

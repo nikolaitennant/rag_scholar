@@ -2,7 +2,7 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
-async function build(project) {
+async function firebaseWebEnv(project) {
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project || '')) {
     throw new Error('Pass the Firebase project ID.');
   }
@@ -20,6 +20,10 @@ async function build(project) {
   for (const [name, field] of Object.entries(fields)) {
     env['REACT_APP_FIREBASE_' + name] = config[field] || '';
   }
+  return env;
+}
+async function build(project) {
+  const env = await firebaseWebEnv(project);
   const result = spawnSync('npm', ['run', 'build'], {
     cwd: path.resolve(__dirname, '..'), env, stdio: 'inherit',
   });
@@ -27,7 +31,8 @@ async function build(project) {
   process.exitCode = result.status ?? 1;
 }
 
-build(process.argv[2]).catch(error => {
+module.exports = { firebaseWebEnv };
+if (require.main === module) build(process.argv[2]).catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

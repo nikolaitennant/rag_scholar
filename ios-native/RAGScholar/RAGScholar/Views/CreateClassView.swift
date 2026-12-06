@@ -14,6 +14,7 @@ struct CreateClassView: View {
     let onDismiss: (() -> Void)?
 
     @State private var className = ""
+    @State private var kind = "class"
     @State private var selectedDomainType: DomainType?
     @State private var currentStep = 1
     @FocusState private var isClassNameFieldFocused: Bool
@@ -56,7 +57,7 @@ struct CreateClassView: View {
                         VStack(spacing: 24) {
                             // Step 1: Class Name and Subject Selection
                             VStack(spacing: 8) {
-                                Text("Create New Class")
+                                Text(kind == "project" ? "Create a project" : "Create a class")
                                     .font(.system(size: 20, weight: .semibold))
                                     .foregroundColor(colorScheme == .dark ? .white : .black)
 
@@ -67,7 +68,13 @@ struct CreateClassView: View {
                             
                             // Class Name Input
                             VStack(alignment: .leading, spacing: 8) {
-                                TextField("Class name (e.g., History 101)", text: $className)
+                                Picker("Workspace type", selection: $kind) {
+                                Text("Class").tag("class")
+                                Text("Project").tag("project")
+                            }
+                            .pickerStyle(.segmented)
+
+                            TextField(kind == "project" ? "Project name" : "Class name (e.g., History 101)", text: $className)
                                     .textFieldStyle(.plain)
                                     .font(.system(size: 16, weight: .regular))
                                     .foregroundColor(colorScheme == .dark ? .white : .black)
@@ -296,7 +303,7 @@ struct CreateClassView: View {
     private func createClass() {
         guard let domainType = selectedDomainType else { return }
         Task {
-            await classManager.createClass(name: className, domainType: domainType, description: nil)
+            await classManager.createClass(name: className, domainType: domainType, description: nil, kind: kind)
             await MainActor.run {
                 withAnimation(.easeInOut(duration: 0.3)) {
                     dismiss()

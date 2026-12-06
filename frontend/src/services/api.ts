@@ -171,7 +171,7 @@ const serverAPI = {
     return response.data;
   },
 
-  createClass: async (classData: { name: string; domain_type: string; description?: string }): Promise<any> => {
+  createClass: async (classData: { kind?: 'class' | 'project'; name: string; domain_type: string; description?: string }): Promise<any> => {
     const response = await api.post('/classes/', classData);
     return response.data;
   },

@@ -8,11 +8,15 @@ I built RAG Scholar as a study workspace for students. Each class has its own re
 
 ## From question to source
 
-The hosted workspace uses device-side inference. In a class with reading material, MobileBERT returns a passage or withholds an answer. The browser combines BM25 and MiniLM embeddings when it ranks longer reading lists. The native app uses its Core ML reader. A class with no documents can take general study questions on a device with an available built-in language model. These answers are labelled separately and carry no source citations. [Reader evaluation](READER_EVALUATION.md)
+The default reader runs on your device. It reads the windows of short documents directly. For a longer reading list the browser combines BM25 keyword matching with MiniLM embeddings, then selects an answer with a quantised reading model. A citation opens the original passage or PDF page. When two files are compared, the answer identifies which file supports each observation. [Reader evaluation](READER_EVALUATION.md)
 
-The free Firebase project hosts the client and saves three private originals per account, up to 768 KiB each. Class names, file assignments and conversations sync between web and iOS. The standalone reader opens local documents up to 4 MB, 24 PDF pages and 60,000 characters. Its questions stay on the device. The website reads PDFs with a text layer, Word (.docx), Markdown and plain text. The iOS file picker accepts PDF, Markdown and plain text.
+For a written explanation, turn on **Use cloud explanations** in Class materials on the web, or in Settings on iOS. A signed-in client sends the question, filenames and up to eight selected passages to the shared Gemma model on Cloudflare. The server checks each generated claim against an actual quotation before returning it. A general question in an empty class is labelled as general study chat. Each reader has five model requests per UTC day. A shared allowance admits up to 35 requests per day and 350 per month, including unsuccessful provider calls. The on-device mode uses no shared allowance.
 
-For longer answers across a collection, the separate Python service indexes passages by source and page, then combines lexical and semantic retrieval before asking a language model to write an answer. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion and original files](src/rag_scholar/services/library.py) · [Retrieval and answer verification](src/rag_scholar/services/grounding.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
+Firebase Authentication provides sign-in. Firestore stores the private classes, projects, reading material and conversations used by the web and SwiftUI apps. Each account has 12 document slots. An original can be up to 4 MB, 24 PDF pages and 60,000 bytes of extracted text. Originals larger than 768 KiB are saved in parts in one database transaction and checked when reopened. The website reads text-based PDFs, Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
+
+## Run the shared workspace
+
+From the project root, run `npm ci --prefix frontend --legacy-peer-deps`, then `npm run dev`. Open [localhost:3000](http://localhost:3000). This preview uses the same private account and library as the published app. The first checkout also needs `node frontend/scripts/bundle-reader.cjs` to install the pinned on-device models.
 
 ## Run locally
 
@@ -22,7 +26,7 @@ With Docker, Node 22 and uv installed, run this from the repository root:
 ./dev/start-local.sh
 ```
 
-Open [RAG Scholar on localhost](http://localhost:3001), create a demo account, add a PDF, Word, Markdown or text file, or choose the included Ingenuity flight note. Both paths use the same indexing and answer service. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
+Open [RAG Scholar on localhost](http://localhost:3000), create a demo account, add a PDF, Word, Markdown or text file, or choose the included Ingenuity flight note. Both paths use the same indexing and answer service. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
 
 The script runs Firebase Authentication, Firestore and Cloud Storage emulators under one demo project. Ollama runs Qwen3 4B Instruct for answers. The API uses the same CPU-based MiniLM encoder locally and in the hosted pilot. The first launch downloads the models. No cloud credentials or paid model key are needed for this setup. Use the same account in the web app and the Debug iPhone simulator to share the library and history.
 
@@ -32,7 +36,7 @@ To check table reading against an independent document, download [NASA’s Ingen
 
 ## Public reader on Firebase Spark
 
-Install the frontend dependencies with `npm --prefix frontend ci`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. The local stack must be running for sign-in tests.
+Install the frontend dependencies with `npm --prefix frontend ci`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. Account-creating tests run only against the isolated Firebase emulators. The published site uses the live project.
 
 Readers can delete their account and notebook in either client. An owner can finish a confirmed deletion from a previous research workspace with `python scripts/finish_reader_erasure.py FIREBASE_UID` after the token-expiry window. Use the matching project and bucket. A failed cleanup leaves the request in Firestore for a retry.
 

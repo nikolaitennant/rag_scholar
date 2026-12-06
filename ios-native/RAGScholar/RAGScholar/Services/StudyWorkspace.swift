@@ -57,7 +57,7 @@ enum StudyWorkspace {
             var row: Row = [
                 "id": file.id, "filename": file.name,
                 "file_type": (file.name as NSString).pathExtension.lowercased(),
-                "chunks": file.pages.count, "collection": "database", "file_size": file.original?.count ?? 0,
+                "chunks": file.pages.count, "collection": "database", "file_size": file.fileSize ?? file.original?.count ?? 0,
                 "assigned_classes": classes.compactMap { $0["id"] as? String },
             ]
             row["upload_date"] = file.savedAt
@@ -72,11 +72,11 @@ enum StudyWorkspace {
         return try JSONDecoder().decode(Document.self, from: JSONSerialization.data(withJSONObject: row))
     }
     static func original(_ id: String) async throws -> Data {
-        let files = try await ReadingNotebook.load(owner())
-        guard let data = files.first(where: { $0.id == id })?.original else {
+        let files = try await ReadingNotebook.load(owner(), withOriginals: false)
+        guard let file = files.first(where: { $0.id == id }) else {
             throw error("The original file is no longer in your library.")
         }
-        return data
+        return try await ReadingNotebook.original(file, owner: owner())
     }
     private static func course(_ uid: String, id: String?, method: String, data: Row) async throws -> Any {
         if method == "GET" { return try await read(uid)["classes"] as? [Row] ?? [] }
@@ -117,7 +117,7 @@ enum StudyWorkspace {
     private static func document(_ uid: String, parts: [String], method: String, data: Row) async throws
         -> Any
     {
-        let files = try await ReadingNotebook.load(uid)
+        let files = try await ReadingNotebook.load(uid, withOriginals: false)
         if parts.count == 1 { return docs(files, try await read(uid)) }
         let id = parts[1]
         guard let file = files.first(where: { $0.id == id }) else {
@@ -155,7 +155,7 @@ enum StudyWorkspace {
                     state["classes"] = courses
                 }
             } else if method == "PUT", let name = data["filename"] as? String, let slot = file.slot,
-                let index = Int(slot), (1...3).contains(index),
+                let index = Int(slot), (1...ReadingNotebook.capacity).contains(index),
                 !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             {
                 let ref = ReadingNotebook.slots(for: uid)[index - 1]
@@ -216,7 +216,7 @@ enum StudyWorkspace {
         let classes = state["classes"] as? [Row] ?? []
         let course = classes.first { $0["id"] as? String == classID }
         if classID != nil && course == nil { throw error("This class was removed.") }
-        let files = try await ReadingNotebook.load(uid).filter { file in
+        let files = try await ReadingNotebook.load(uid, withOriginals: false).filter { file in
             classID == nil || (course?["documents"] as? [String])?.contains(file.id) == true
         }
         let old = (state["sessions"] as? [Row])?.first { $0["id"] as? String == id }
@@ -231,12 +231,14 @@ enum StudyWorkspace {
         let pages = files.flatMap { file in file.pages.enumerated().map { (file, $0.offset + 1, $0.element) }
         }
         let modelQuestion = PassageModelReader.followUp(question, previous: old?["query"] as? String)
-        let answer =
-            pages.isEmpty
-            ? nil : try await PassageModelReader.shared.answer(modelQuestion, pages: pages.map { $0.2 })
+        let compare = files.count > 1 && StudyCloudAnswers.isComparison(modelQuestion)
         var citations = [Row]()
         var content = "I couldn’t verify an answer in the documents for this chat."
-        if pages.isEmpty {
+        if StudyCloudAnswers.enabled(uid) {
+            let reply = try await StudyCloudAnswers.answer(modelQuestion, files: files)
+            content = reply.text
+            citations = reply.citations
+        } else if pages.isEmpty {
             guard #available(iOS 26.0, *), SystemLanguageModel.default.availability == .available else {
                 throw error(
                     "General study chat needs Apple Intelligence on this device. Add a document to ask a source-backed question."
@@ -254,15 +256,21 @@ enum StudyWorkspace {
             let reply = try await session.respond(
                 to: prompt, options: GenerationOptions(maximumResponseTokens: 350))
             content = "General study chat · on-device\n\n" + String(reply.content.prefix(3500))
-        } else if let answer, pages.indices.contains(answer.page - 1) {
-            let (file, page, _) = pages[answer.page - 1]
-            var cite: Row = [
-                "id": "1", "source": file.name, "document_id": file.id, "preview": answer.passage,
-                "document_type": (file.name as NSString).pathExtension,
-            ]
-            if file.mime == "application/pdf" { cite["page"] = page }
-            citations = [cite]
-            content = answer.answer + " [CITE:1]"
+        } else {
+            let groups = compare ? files.map { file in pages.filter { $0.0.id == file.id } } : [pages]
+            var lines = [String]()
+            for group in groups {
+                guard let found = try await PassageModelReader.shared.answer(modelQuestion, pages:group.map { $0.2 }),
+                      group.indices.contains(found.page - 1) else { continue }
+                let (file, page, _) = group[found.page - 1]
+                let number = citations.count + 1
+                citations.append(StudyCloudAnswers.citation(file, page:page, quote:found.passage, number:number))
+                lines.append((compare ? file.name + " — " : "") + found.answer + " [CITE:\(number)]")
+            }
+            if !lines.isEmpty {
+                if compare { StudyCloudAnswers.noteMissing(files, citations:citations, lines:&lines) }
+                content = lines.joined(separator:"\n\n")
+            }
         }
         let now = now()
         let title = old?["name"] as? String ?? String(question.prefix(75))
@@ -310,7 +318,7 @@ enum StudyWorkspace {
         case "health": result = ["status": "ok"]
         case "me":
             let state = try await read(uid)
-            let files = try await ReadingNotebook.load(uid)
+            let files = try await ReadingNotebook.load(uid, withOriginals: false)
             let sessions = state["sessions"] as? [Row] ?? []
             let classes = state["classes"] as? [Row] ?? []
             let milestones: [(String, String, String, Int, [String])] = [

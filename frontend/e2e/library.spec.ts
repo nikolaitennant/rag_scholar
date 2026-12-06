@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL, viewport: { width: 1440, height: 960 } });
 
 async function register(page: Page) {
-  await page.goto(process.env.RAG_WORKSPACE_URL || 'http://localhost:3001');
+  await page.goto(process.env.RAG_WORKSPACE_URL || 'http://localhost:3000');
+  test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'Run the account suite against the isolated Firebase emulators.');
   await page.getByRole('button', { name: /need an account/i }).click();
   await page.getByPlaceholder('Enter your full name').fill('Demo Reader');
   await page.getByPlaceholder('Enter your email').fill('web-' + randomUUID() + '@example.test');

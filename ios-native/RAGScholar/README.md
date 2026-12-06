@@ -2,7 +2,7 @@
 
 From the repository root, run `./ios-native/fetch-reader-model.sh` before opening `ios-native/RAGScholar/RAGScholar.xcodeproj`. The script verifies the SHA-256 of the released Core ML model and vocabulary. Choose the shared **RAGScholar** scheme and an iOS 26 or later simulator. No model key or sign-in is needed to open the included NASA note or ask about a personal document.
 
-The SwiftUI reader uses PDFKit to extract page text, ranks passages, and runs MobileBERT on the device. A matched answer links to the passage and original PDF page. Signed-in readers can save and delete the same three private documents as the web reader. The model and sample ship inside the app.
+The SwiftUI reader uses PDFKit to extract page text, ranks passages, and runs MobileBERT on the device. A matched answer links to the passage and original PDF page. Signed-in readers can save and delete the same 12 private documents as the web reader. The model and sample ship inside the app.
 
 For the integration tests, start the local services with `./dev/start-local.sh` and press **⌘U** in Xcode. The Debug simulator uses the Firebase emulators on the Mac. The account menu also opens the local workspace for multi-document generative answers and saved chats. Release builds use the configured Firebase project. Set the simulator environment variable `RAG_USE_LIVE=1` to check a release-shaped reader against that project.
 

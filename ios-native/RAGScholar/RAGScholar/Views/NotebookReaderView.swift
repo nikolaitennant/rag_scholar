@@ -183,7 +183,7 @@ struct NotebookReaderView: View {
                         }
                     }
                 }
-                Text("Questions run on your device. Sign in to save up to three documents across devices.").font(.footnote).foregroundStyle(.secondary)
+                Text("Questions run on your device. Sign in to save up to 12 documents across devices.").font(.footnote).foregroundStyle(.secondary)
             }.navigationTitle("Documents").toolbar { Button("Done") { showLibrary = false } }
         }.presentationDetents([.medium,.large])
     }

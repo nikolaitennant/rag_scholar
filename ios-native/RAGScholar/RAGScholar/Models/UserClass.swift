@@ -10,6 +10,7 @@ import Foundation
 struct UserClass: Codable, Identifiable, Hashable {
     let id: String
     var name: String
+    var kind: String? = nil
     var domainType: DomainType
     var description: String?
     var documents: [String]?
@@ -17,7 +18,7 @@ struct UserClass: Codable, Identifiable, Hashable {
     let updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, description, documents
+        case id, name, kind, description, documents
         case domainType = "domain_type"
         case createdAt = "created_at"
         case updatedAt = "updated_at"

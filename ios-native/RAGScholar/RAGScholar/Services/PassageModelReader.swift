@@ -14,7 +14,7 @@ enum ReadingError: LocalizedError {
         case .resources: return "The reading model is missing from this build."
         case .unreadable: return "Choose a text document or a PDF with a readable text layer."
         case .tooLarge: return "Choose up to 24 pages and 60,000 characters in a file under 4 MB."
-        case .full: return "Your three library places are full. Remove a saved document to make room."
+        case .full: return "Your 12 library places are full. Remove a saved document to make room."
         case .signInAgain: return "Sign in again to confirm your account."
         }
     }
@@ -94,16 +94,13 @@ actor PassageModelReader {
         return previous + " Specifically, " + focus + "?"
     }
 
-    func answer(_ question: String, pages: [String]) throws -> ReadingAnswer? {
-        try prepare()
-        guard let model else { throw ReadingError.resources }
-        let query = Array(tokens(question).prefix(48))
+    private func rankedWindows(_ question: String, pages: [String], questionLength: Int) -> [Candidate] {
         let terms = searchTerms(question)
         var candidates: [Candidate] = []
         for (index, text) in pages.enumerated() {
             let original = text as NSString
             let all = tokens(text)
-            let size = 192 - query.count - 3
+            let size = 192 - questionLength - 3
             for start in stride(from: 0, to: all.count, by: size - 28) {
                 let window = Array(all[start..<min(all.count, start + size)])
                 guard let first = window.first, let last = window.last else { continue }
@@ -113,8 +110,25 @@ actor PassageModelReader {
                 if start + size >= all.count { break }
             }
         }
+        return candidates.sorted { $0.overlap > $1.overlap }
+    }
+
+    func excerpts(_ question: String, pages: [String]) throws -> [(page: Int, text: String)] {
+        try prepare()
+        let windows = rankedWindows(question, pages: pages, questionLength: min(48,tokens(question).count))
+        return windows.prefix(3).compactMap { candidate in
+            guard let first = candidate.tokens.first, let last = candidate.tokens.last else { return nil }
+            return (candidate.page + 1,(candidate.text as NSString).substring(with: NSUnionRange(first.range,last.range)))
+        }
+    }
+
+    func answer(_ question: String, pages: [String]) throws -> ReadingAnswer? {
+        try prepare()
+        guard let model else { throw ReadingError.resources }
+        let query = Array(tokens(question).prefix(48))
+        let candidates = rankedWindows(question, pages: pages, questionLength: query.count)
         var best: (score: Double, result: ReadingAnswer)?
-        for candidate in candidates.sorted(by: { $0.overlap > $1.overlap }).prefix(4) {
+        for candidate in candidates.prefix(4) {
             try Task.checkCancellation()
             let offset = query.count + 2
             let ids = [101] + query.map(\.id) + [102] + candidate.tokens.map(\.id) + [102]

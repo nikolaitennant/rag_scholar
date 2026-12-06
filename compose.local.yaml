@@ -1,0 +1,27 @@
+name: rag-scholar-local
+services:
+  firebase:
+    build:
+      context: dev
+      dockerfile: Dockerfile.firebase
+    command: ["sh", "/app/start-firebase.sh"]
+    volumes:
+      - ./dev/firebase.json:/app/firebase.json:ro
+      - ./firestore.rules:/app/firestore.rules:ro
+      - ./storage.rules:/app/storage.rules:ro
+      - ./dev/start-firebase.sh:/app/start-firebase.sh:ro
+      - firebase-data:/data
+    ports:
+      - "127.0.0.1:19099:9099"
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:19199:9199"
+    stop_grace_period: 60s
+  ollama:
+    image: ollama/ollama:0.12.11
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - "127.0.0.1:11436:11434"
+volumes:
+  firebase-data:
+  ollama-data:

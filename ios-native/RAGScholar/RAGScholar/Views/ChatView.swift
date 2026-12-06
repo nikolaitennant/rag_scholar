@@ -298,6 +298,11 @@ struct CitationCard: View {
     let isExpanded: Bool
     let onTap: () -> Void
 
+    @State private var originalURL: URL?
+    @State private var showOriginal = false
+    @State private var opening = false
+    @State private var openError: String?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -316,19 +321,6 @@ struct CitationCard: View {
 
                 Spacer()
 
-                // Relevance score
-                if let score = citation.relevanceScore {
-                    Text(String(format: "%.0f%%", score * 100))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.green)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.green.opacity(0.2))
-                        )
-                }
-
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 12))
                     .foregroundColor(.white.opacity(0.5))
@@ -339,6 +331,22 @@ struct CitationCard: View {
                     .font(.system(size: 12))
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.top, 4)
+                if let id = citation.documentId {
+                    Button(opening ? "Opening…" : "Open original file") {
+                        Task {
+                            opening = true
+                            defer { opening = false }
+                            do {
+                                originalURL = try await DocumentManager.shared.downloadAndCacheDocument(documentId: id)
+                                openError = nil
+                                showOriginal = true
+                            } catch { openError = "The original file could not be opened." }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(opening)
+                    if let openError { Text(openError).font(.caption) }
+                }
             }
         }
         .padding(12)
@@ -346,6 +354,9 @@ struct CitationCard: View {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.white.opacity(0.05))
         )
+        .sheet(isPresented: $showOriginal) {
+            if let originalURL { DocumentQuickLookView(url: originalURL) }
+        }
         .onTapGesture(perform: onTap)
     }
 }

@@ -8,11 +8,39 @@ RAG Scholar is a document question-answering app I built for students. Ask about
 
 ## From question to source
 
-The Python service ingests documents, indexes passages with source and page information, and retrieves relevant material for each question. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion](src/rag_scholar/services/langchain_ingestion.py) · [Retrieval and generation](src/rag_scholar/services/langchain_pipeline.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
+The Python service ingests documents, indexes passages with source and page information, and retrieves relevant material for each question. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion and original files](src/rag_scholar/services/library.py) · [Retrieval and answer verification](src/rag_scholar/services/grounding.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
+
+## Run locally
+
+With Docker, Node 22 and uv installed, run this from the repository root:
+
+```sh
+./dev/start-local.sh
+```
+
+Open [RAG Scholar on localhost](http://localhost:3001), create a demo account, add a PDF, Word, Markdown or text file and ask a question about it. Click a citation to read the quotation and open the original. Text-based PDFs carry page numbers. Scans need a text layer.
+
+The script runs Firebase Authentication, Firestore and Cloud Storage emulators under one demo project. Ollama provides both embeddings and answers on your machine. The first launch downloads the models. No cloud credentials or paid model key are needed for this setup. Use the same account in the web app and the Debug iPhone simulator to share the library and history.
+
+To stop the API and web client, press Ctrl-C. Stop the local database with `docker compose -f compose.local.yaml stop` so Firebase can export its state to the named volume for the next launch. Run `.venv/bin/python dev/smoke.py` while the app is up to exercise the workflow with disposable local accounts. For the browser test, run `npx --prefix frontend playwright install chromium` and `npm --prefix frontend run test:connected`, or set `RAG_BROWSER_CHANNEL=chrome` to use an installed Chrome.
+
+## Hosted setup
+
+The API verifies Firebase ID tokens against `GOOGLE_CLOUD_PROJECT` and accesses that project's Firestore and Cloud Storage with the runtime's Google credentials. Set `STORAGE_BUCKET` to the actual bucket name and supply a persistent Fernet `ENCRYPTION_KEY` through the hosting secret manager before enabling user-provided OpenAI keys. Keys are write-only in Settings. The hosted answer path uses the signed-in reader's saved provider key.
+
+For the five-reader pilot, configure `PILOT_READER_UIDS` with a JSON array of invited Firebase Authentication UIDs. An empty list closes access to all readers. The API checks membership before accessing a library. Deploy the root Firebase rules for Firestore and Storage so all client requests go through the authenticated API. A separate server secret, `PILOT_OPENAI_KEY`, enables shared questions and summaries. Readers can upload and ask questions without supplying a personal key.
+
+The pilot allows five shared answer attempts per reader per UTC day and 100 across the project per UTC month. Firestore reserves both allowances before each shared model call, including retries initiated by a reader. Shared answers use GPT-6 Luna with a 500-token output limit. Source retrieval for these readers uses the stored text, so uploads produce no shared embedding charges.
+
+As a sizing example, 100 answers with 4,000 input and 500 output tokens each would cost about US$0.07 for inference at the December 2026 standard prices. Cloud Run, Firebase, storage, builds and network traffic are billed separately. The pilot deployment specifies one CPU, 1 GiB RAM, zero minimum instances, one maximum instance and no GPU. [Model pricing](https://developers.openai.com/api/docs/models/gpt-6-luna) · [Cloud Run pricing](https://cloud.google.com/run/pricing)
+
+The deployment starts with `PILOT_INVITE_ONLY=true`. Until the first UID is enrolled, every sign-in is refused library access. The intended Firebase bucket is `ragscholarai.firebasestorage.app` in the same region as Firestore. Verify that it exists, or create the default Firebase Storage bucket in Belgium on launch.
+
+Before opening the pilot, check the existing project's resources and billing account, configure a £5-equivalent project budget alert and store the pilot secret. Deploy the API, hosting and the database rules, then test one invited account and one uninvited account against the hosted service. A billing alert sends a notification. Clearing the reader list closes library access. [Firebase budget alerts](https://firebase.google.com/docs/projects/billing/budget-alerts)
 
 ## Clients
 
 - The [web client](frontend/) is built with React and TypeScript and uses a FastAPI backend.
-- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. The Xcode project is available here, and the [sidebar development branch](https://github.com/nikolaitennant/rag_scholar/tree/feature/sidebar-navigation/ios-native/RAGScholar) contains the newer interface. I haven’t released it on the App Store.
+- The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. Open the RAGScholar Xcode project and run the Debug scheme on an iPhone simulator to use the local stack. The app has not been released on the App Store.
 
 [Architecture and development notes](RAG_SCHOLAR_ARCHITECTURE.md)

@@ -4,12 +4,16 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List
 
-from .citation_validator import CitationValidator
+
 
 _SOURCE_MARKER = re.compile(
     r"\[(?:#|CITE:)(?P<id>[0-9]+)(?:,[ \t]*(?P<locator>[^#\[\]\r\n]+))?\]"
     r"|\bCITATION_(?P<legacy_id>[0-9]+)\b"
 )
+
+
+def strip_source_markers(text: str) -> str:
+    return _SOURCE_MARKER.sub("", text)
 
 
 def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]], validate_citations: bool = False) -> Dict[str, Any]:
@@ -31,6 +35,7 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
     # Apply citation validation if enabled
     if validate_citations and context_docs:
         try:
+            from .citation_validator import CitationValidator
             validator = CitationValidator()
             validated_result = validator.enhance_citations_with_validation(text, context_docs)
 
@@ -115,6 +120,7 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
             preview_text = _create_preview(content)
             citation = {
                 "id": cite_id,
+                "document_id": metadata.get("document_id"),
                 "source": source_title,  # Frontend expects 'source' field
                 "page": page_num,
                 "page_label": metadata.get("page_label"),

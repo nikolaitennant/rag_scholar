@@ -8,6 +8,7 @@ import { getCommandSuggestions } from '../utils/commandParser';
 import { CitationRenderer } from './citations/CitationRenderer';
 
 interface ChatInterfaceProps {
+  libraryUpload: React.ReactNode;
   messages: Message[];
   onSendMessage: (message: string) => Promise<void>;
   isLoading: boolean;
@@ -19,6 +20,7 @@ interface ChatInterfaceProps {
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = ({
+  libraryUpload,
   messages,
   onSendMessage,
   isLoading,
@@ -111,6 +113,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
               }`}>
                 Ask questions about your documents
               </p>
+              {libraryUpload}
             </div>
 
             {/* Large centered input */}

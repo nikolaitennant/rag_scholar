@@ -1,204 +1,93 @@
-"""RAG Scholar chat endpoints using LangChain."""
+"""Source-grounded conversation over the signed-in reader's documents."""
 
-import re
-import uuid
+from uuid import uuid4
 
-import structlog
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from rag_scholar.config.settings import get_settings
 from rag_scholar.schemas.chat import ChatResponse
-from rag_scholar.services.langchain_citations import (
-    extract_citations_from_response,
-    is_conversational_query,
-    is_meaningful_query,
-)
-from rag_scholar.services.langchain_ingestion import LangChainIngestionPipeline
-from rag_scholar.services.langchain_pipeline import LangChainRAGPipeline
-from rag_scholar.services.langchain_tools import generate_conversational_response
+from rag_scholar.services import conversations, grounding, library
 from rag_scholar.services.user_profile import UserProfileService
 
 from .auth import get_current_user
 
-logger = structlog.get_logger()
 router = APIRouter()
 
 
 class ChatRequest(BaseModel):
-    """RAG Scholar chat request."""
-    query: str
-    session_id: str | None = None
-    class_id: str | None = None
-    class_name: str | None = None  # Human-readable class name for session metadata
-    domain_type: str | None = None  # The actual domain type (law, science, etc.)
-    k: int = 5
-    api_key: str | None = None  # User's API key from frontend
-    model: str | None = None  # User's preferred model
-    temperature: float | None = None  # User's temperature setting (0.0-2.0)
-    max_tokens: int | None = None  # User's max tokens setting
+    query: str = Field(min_length=1, max_length=4000)
+    session_id: str | None = Field(
+        None, max_length=250, min_length=1, pattern=r"^[^/]+$"
+    )
+    class_id: str | None = Field(None, max_length=250, min_length=1, pattern=r"^[^/]+$")
+    class_name: str | None = Field(None, max_length=160)
+    domain_type: str | None = Field(None, max_length=80)
+    k: int = Field(5, ge=1, le=10)
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(
-    request: ChatRequest,
-    current_user: dict = Depends(get_current_user),
-) -> ChatResponse:
-    """Full RAG Scholar chat with document retrieval, citations, and background mode support."""
-
-    logger.info("Processing chat request",
-               user_id=current_user["id"],
-               session_id=request.session_id,
-               class_id=request.class_id,
-               query_length=len(request.query))
-
-    # Initialize services with user's API key if provided
+async def chat(request: ChatRequest, current_user: dict = Depends(get_current_user)):
+    uid = current_user["id"]
+    query = request.query.strip()
+    if not query:
+        raise HTTPException(422, "Enter a question.")
     settings = get_settings()
+    profile = UserProfileService(settings)
+    saved = await grounding.reader_model_settings(profile, uid)
 
-    # Use user's API key if provided, otherwise fall back to environment
-    user_api_key = request.api_key or settings.openai_api_key
-    if not user_api_key:
-        raise HTTPException(
-            status_code=400,
-            detail="API key required. Please configure your API key in settings."
-        )
-
-    # Create custom settings with user's preferences (override Doppler defaults)
-    user_settings = settings.model_copy()
-    user_settings.openai_api_key = user_api_key
-
-    # User settings OVERRIDE system defaults
-    if request.model:
-        user_settings.chat_model = request.model
-        user_settings.llm_model = request.model
-
-    # Temperature and max_tokens come from user's frontend settings
-    if hasattr(request, 'temperature') and request.temperature is not None:
-        user_settings.chat_temperature = request.temperature
-    if hasattr(request, 'max_tokens') and request.max_tokens is not None:
-        user_settings.max_tokens = request.max_tokens
-
-    rag_pipeline = LangChainRAGPipeline(user_settings)
-    ingestion_pipeline = LangChainIngestionPipeline(user_settings)
-
-    # Handle conversational queries (greetings, simple interactions) without citations
-    if is_conversational_query(request.query):
-        conversational_response = generate_conversational_response(request.query)
-        session_id = request.session_id or str(uuid.uuid4())
-
-        # Store session metadata for conversational interactions
-        try:
-            generated_name = await rag_pipeline._store_session_metadata(
-                user_id=current_user["id"],
-                session_id=session_id,
-                class_id=request.class_id,
-                question=request.query,
-                response=conversational_response,
-                class_name=request.class_name,
-                domain_type=request.domain_type
+    def respond():
+        sid = request.session_id or uuid4().hex
+        ref = conversations.session_ref(uid, sid)
+        old = ref.get().to_dict() or {}
+        if old.get("deleting"):
+            raise HTTPException(409, "This chat is being deleted.")
+        class_id = request.class_id or old.get("class_id")
+        if old and old.get("class_id") != class_id:
+            raise HTTPException(409, "Start a new chat for a different class.")
+        class_record = {}
+        if class_id:
+            class_record = (
+                library.user_root(uid)
+                .collection("classes")
+                .document(class_id)
+                .get()
+                .to_dict()
             )
-        except Exception:
-            generated_name = request.query[:40] + "..." if len(request.query) > 40 else request.query
-
-        return {
-            "response": conversational_response,
-            "sources": [],
-            "citations": [],
-            "grouped_sources": [],
-            "session_id": session_id,
-            "chat_name": generated_name
-        }
-
-    # Validate query meaningfulness for research queries
-    if not is_meaningful_query(request.query):
-        return {
-            "response": "I didn't understand your question. Could you rephrase?",
-            "sources": [],
-            "citations": [],
-            "grouped_sources": [],
-            "session_id": request.session_id or str(uuid.uuid4()),
-        }
-
-    # Generate session ID if not provided
-    session_id = request.session_id or str(uuid.uuid4())
-
-    # Retrieve relevant documents using LangChain ingestion pipeline
-    context_docs = []
-    if request.query:
-        logger.info("Searching for relevant documents",
-                   user_id=current_user["id"],
-                   class_id=request.class_id,
-                   k=request.k)
-
-        search_results = await ingestion_pipeline.search_documents(
-            query=request.query,
-            user_id=current_user["id"],
-            class_id=request.class_id,
-            k=request.k,
+            if not class_record:
+                raise HTTPException(404, "Class not found.")
+        history = conversations.recent_messages(ref, old) if old else []
+        # A short follow-up may only name its subject in the preceding question.
+        previous = next(
+            (m["content"] for m in reversed(history) if m["role"] == "user"), ""
         )
-        # Preserve all search result data including score and metadata fields
-        context_docs = search_results
+        search_text = (
+            f"{query} {previous}" if previous and len(query.split()) < 8 else query
+        )
+        client = grounding.model_client(saved.get("api_key"))
+        passages = grounding.retrieve(uid, search_text, class_id, request.k, client)
+        result = grounding.answer_for_reader(
+            uid, saved, client, query, passages, history
+        )
+        reply = ChatResponse(
+            response=result["response"],
+            citations=result["citations"],
+            sources=result["sources"],
+            session_id=sid,
+            chat_name=old.get("name") or query[:72],
+        )
+        conversations.save_turn(
+            ref,
+            old,
+            query,
+            reply,
+            class_id,
+            class_record.get("name"),
+            class_record.get("domain_type"),
+        )
+        return reply
 
-        logger.info("Document search completed",
-                   user_id=current_user["id"],
-                   documents_found=len(context_docs))
-
-    # Chat with RAG pipeline
-    logger.info("Generating chat response",
-               user_id=current_user["id"],
-               session_id=session_id)
-
-    result = await rag_pipeline.chat_with_history(
-        question=request.query,
-        context_docs=context_docs,
-        session_id=session_id,
-        user_id=current_user["id"],
-        class_id=request.class_id,
-        class_name=request.class_name,
-        domain_type=request.domain_type,
-    )
-
-    citations = extract_citations_from_response(
-        result["response"], result.get("context_docs", context_docs)
-    )
-    # Keep the original, readable marker spelling in the public chat API.
-    result["response"] = re.sub(r"\[CITE:([0-9]+)\]", r"[#\1]", citations["response"])
-    result["sources"] = citations["sources"]
-    result["citations"] = citations["citations"]
-
-    # Track citations if sources were returned
-    sources_count = len(result.get("sources", []))
-
-    logger.info("Chat response generated",
-               user_id=current_user["id"],
-               session_id=session_id,
-               sources_count=sources_count,
-               response_length=len(result.get("response", "")))
-
-    # Update user achievements for chat
-    try:
-        user_service = UserProfileService(settings)
-        await user_service.update_user_stats(current_user["id"], "total_chats", 1)
-
-        # Track daily activity for streak
-        await user_service.track_daily_activity(current_user["id"])
-
-        # Track time-based achievements (early bird, night owl)
-        await user_service.track_time_based_achievements(current_user["id"])
-
-        # Track domain exploration if domain_type is provided
-        if request.domain_type:
-            await user_service.track_domain_exploration(current_user["id"], request.domain_type)
-
-        # Track citations if sources were returned
-        if sources_count > 0:
-            await user_service.update_user_stats(current_user["id"], "citations_received", sources_count)
-
-        logger.info("User stats updated successfully", user_id=current_user["id"])
-    except Exception as e:
-        # Don't fail the chat if achievement tracking fails
-        logger.warning("Achievement tracking failed", user_id=current_user["id"], error=str(e))
-
-    return ChatResponse(**result)
-
-
+    reply = await run_in_threadpool(respond)
+    await profile.update_user_stats(uid, "total_chats", 1)
+    return reply

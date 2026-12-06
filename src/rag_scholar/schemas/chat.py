@@ -6,6 +6,7 @@ class ChatCitation(BaseModel):
 
     id: str = Field(coerce_numbers_to_str=True)
     source: str
+    document_id: str | None = None
     preview: str
     page: int | None = None
     page_label: str | None = Field(default=None, coerce_numbers_to_str=True)

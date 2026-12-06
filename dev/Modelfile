@@ -1,0 +1,3 @@
+FROM qwen2.5:1.5b
+# Keep local CPU inference responsive while the browser or iPhone simulator is open.
+PARAMETER num_thread 4

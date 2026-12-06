@@ -1,9 +1,10 @@
 """Health check endpoints."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from rag_scholar.config.settings import get_settings
+from rag_scholar.services.library import database
 
 router = APIRouter()
 settings = get_settings()
@@ -28,7 +29,9 @@ async def health_check() -> HealthResponse:
 
 
 @router.get("/ready")
-async def readiness_check() -> dict:
-    """Check if service is ready to handle requests."""
-    # TODO: Check database, vector store, etc.
+def readiness_check() -> dict:
+    try:
+        database().collection("health").document("readiness").get(retry=None, timeout=3)
+    except Exception as error:
+        raise HTTPException(503, "Cannot reach the library database.") from error
     return {"ready": True}

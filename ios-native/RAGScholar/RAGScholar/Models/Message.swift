@@ -37,6 +37,7 @@ struct Message: Codable, Identifiable, Hashable {
 struct Citation: Codable, Identifiable, Hashable {
     let id: String
     let source: String
+    var documentId: String? = nil
     let page: Int?
     let preview: String
     let relevanceScore: Double?
@@ -44,6 +45,7 @@ struct Citation: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id
         case source
+        case documentId = "document_id"
         case page
         case preview
         case relevanceScore = "relevance_score"

@@ -36,7 +36,7 @@ To check table reading against an independent document, download [NASA’s Ingen
 
 ## Public reader on Firebase Spark
 
-Install the frontend dependencies with `npm --prefix frontend ci`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. Account-creating tests run only against the isolated Firebase emulators. The published site uses the live project.
+Install the frontend dependencies with `npm --prefix frontend ci`. An owner with Firebase CLI access can publish the reader and its Firestore rules with `node frontend/scripts/deploy-reader.cjs PROJECT_ID`. Enable Firebase email/password authentication and add the production hostname to the authorised domains. The build verifies the pinned browser weights and serves them locally. Test the reader with `cd frontend && npx playwright test e2e/public-reader.spec.ts --workers=1`. Use `dev/check-library.sh` for the Python, TypeScript and citation contracts after installing development dependencies. Account-creating tests run only against the isolated Firebase emulators. The published site uses the live project.
 
 Readers can delete their account and notebook in either client. An owner can finish a confirmed deletion from a previous research workspace with `python scripts/finish_reader_erasure.py FIREBASE_UID` after the token-expiry window. Use the matching project and bucket. A failed cleanup leaves the request in Firestore for a retry.
 

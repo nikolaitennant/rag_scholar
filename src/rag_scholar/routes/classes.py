@@ -1,13 +1,13 @@
 """Classes management endpoints for user-defined class organization."""
 
-import structlog
 from datetime import datetime
+
+import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional
 
-from .auth import get_current_user
 from ..config.settings import get_settings
+from .auth import get_current_user
 
 logger = structlog.get_logger()
 
@@ -16,29 +16,32 @@ router = APIRouter()
 
 class ClassCreate(BaseModel):
     """Class creation request."""
+
     name: str
     domain_type: str
-    description: Optional[str] = ""
+    description: str | None = ""
 
 
 class ClassUpdate(BaseModel):
     """Class update request."""
+
     name: str
     domain_type: str
-    description: Optional[str] = ""
+    description: str | None = ""
 
 
 class ClassResponse(BaseModel):
     """Class response model."""
+
     id: str
     name: str
     domain_type: str
     description: str
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    created_at: str | None = None
+    updated_at: str | None = None
 
 
-@router.get("/", response_model=List[ClassResponse])
+@router.get("/", response_model=list[ClassResponse])
 async def get_user_classes(current_user: dict = Depends(get_current_user)):
     """Get all classes for the current user."""
     try:
@@ -56,33 +59,43 @@ async def get_user_classes(current_user: dict = Depends(get_current_user)):
         classes = []
         for doc in classes_docs:
             data = doc.to_dict()
-            classes.append(ClassResponse(
-                id=doc.id,
-                name=data.get("name", ""),
-                domain_type=data.get("domain_type", "general"),
-                description=data.get("description", ""),
-                created_at=data.get("created_at") if "created_at" in data else None,
-                updated_at=data.get("updated_at") if "updated_at" in data else None
-            ))
+            classes.append(
+                ClassResponse(
+                    id=doc.id,
+                    name=data.get("name", ""),
+                    domain_type=data.get("domain_type", "general"),
+                    description=data.get("description", ""),
+                    created_at=data.get("created_at") if "created_at" in data else None,
+                    updated_at=data.get("updated_at") if "updated_at" in data else None,
+                )
+            )
 
-        logger.info("Classes retrieved from database",
-                   user_id=current_user["id"],
-                   class_count=len(classes))
-        logger.debug("Class list details",
-                    user_id=current_user["id"],
-                    classes=[{"id": c.id, "name": c.name, "domain_type": c.domain_type} for c in classes])
+        logger.info(
+            "Classes retrieved from database",
+            user_id=current_user["id"],
+            class_count=len(classes),
+        )
+        logger.debug(
+            "Class list details",
+            user_id=current_user["id"],
+            classes=[
+                {"id": c.id, "name": c.name, "domain_type": c.domain_type}
+                for c in classes
+            ],
+        )
 
         return classes
 
     except Exception as e:
-        logger.error("Failed to get user classes", error=str(e), user_id=current_user["id"])
+        logger.error(
+            "Failed to get user classes", error=str(e), user_id=current_user["id"]
+        )
         raise HTTPException(status_code=500, detail="Failed to get classes")
 
 
 @router.post("/", response_model=ClassResponse)
 async def create_class(
-    class_data: ClassCreate,
-    current_user: dict = Depends(get_current_user)
+    class_data: ClassCreate, current_user: dict = Depends(get_current_user)
 ):
     """Create a new class for the current user."""
     try:
@@ -98,7 +111,7 @@ async def create_class(
             "domain_type": class_data.domain_type,
             "description": class_data.description or "",
             "created_at": now,
-            "updated_at": now
+            "updated_at": now,
         }
 
         # Add to Firestore
@@ -109,17 +122,24 @@ async def create_class(
         # Track class creation for achievements
         try:
             from ..services.user_profile import UserProfileService
+
             user_service = UserProfileService(settings)
-            success = await user_service.update_user_stats(current_user["id"], "classes_created", 1)
-            logger.info("Class creation achievement tracked",
-                       user_id=current_user["id"],
-                       success=success,
-                       class_name=class_data.name)
+            success = await user_service.update_user_stats(
+                current_user["id"], "classes_created", 1
+            )
+            logger.info(
+                "Class creation achievement tracked",
+                user_id=current_user["id"],
+                success=success,
+                class_name=class_data.name,
+            )
         except Exception as e:
-            logger.error("Failed to track class creation achievement",
-                        error=str(e),
-                        user_id=current_user["id"],
-                        class_name=class_data.name)
+            logger.error(
+                "Failed to track class creation achievement",
+                error=str(e),
+                user_id=current_user["id"],
+                class_name=class_data.name,
+            )
 
         return ClassResponse(
             id=class_id,
@@ -127,7 +147,7 @@ async def create_class(
             domain_type=class_doc["domain_type"],
             description=class_doc["description"],
             created_at=class_doc["created_at"],
-            updated_at=class_doc["updated_at"]
+            updated_at=class_doc["updated_at"],
         )
 
     except Exception as e:
@@ -139,7 +159,7 @@ async def create_class(
 async def update_class(
     class_id: str,
     class_data: ClassUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
 ):
     """Update an existing class."""
     try:
@@ -149,7 +169,9 @@ async def update_class(
         db = firestore.Client(project=settings.google_cloud_project)
 
         # Get the class document
-        class_ref = db.collection(f"users/{current_user['id']}/classes").document(class_id)
+        class_ref = db.collection(f"users/{current_user['id']}/classes").document(
+            class_id
+        )
         class_doc = class_ref.get()
 
         if not class_doc.exists:
@@ -161,7 +183,7 @@ async def update_class(
             "name": class_data.name,
             "domain_type": class_data.domain_type,
             "description": class_data.description or "",
-            "updated_at": now
+            "updated_at": now,
         }
 
         class_ref.update(update_data)
@@ -176,21 +198,23 @@ async def update_class(
             domain_type=data["domain_type"],
             description=data["description"],
             created_at=data["created_at"],
-            updated_at=data["updated_at"]
+            updated_at=data["updated_at"],
         )
 
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("Failed to update class", error=str(e), user_id=current_user["id"], class_id=class_id)
+        logger.error(
+            "Failed to update class",
+            error=str(e),
+            user_id=current_user["id"],
+            class_id=class_id,
+        )
         raise HTTPException(status_code=500, detail="Failed to update class")
 
 
 @router.delete("/{class_id}")
-async def delete_class(
-    class_id: str,
-    current_user: dict = Depends(get_current_user)
-):
+async def delete_class(class_id: str, current_user: dict = Depends(get_current_user)):
     """Delete a class."""
     try:
         settings = get_settings()
@@ -199,7 +223,9 @@ async def delete_class(
         db = firestore.Client(project=settings.google_cloud_project)
 
         # Check if class exists
-        class_ref = db.collection(f"users/{current_user['id']}/classes").document(class_id)
+        class_ref = db.collection(f"users/{current_user['id']}/classes").document(
+            class_id
+        )
         class_doc = class_ref.get()
 
         if not class_doc.exists:
@@ -213,5 +239,10 @@ async def delete_class(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("Failed to delete class", error=str(e), user_id=current_user["id"], class_id=class_id)
+        logger.error(
+            "Failed to delete class",
+            error=str(e),
+            user_id=current_user["id"],
+            class_id=class_id,
+        )
         raise HTTPException(status_code=500, detail="Failed to delete class")

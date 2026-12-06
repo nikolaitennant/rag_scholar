@@ -1,21 +1,19 @@
 """LangChain-based document ingestion pipeline."""
 
-import structlog
 from pathlib import Path
-from typing import List
 
+import structlog
 from langchain_community.document_loaders import (
-    PyPDFLoader,
+    CSVLoader,
     Docx2txtLoader,
+    GCSFileLoader,
+    PyPDFLoader,
     TextLoader,
     UnstructuredMarkdownLoader,
-    CSVLoader,
-    GCSFileLoader,
 )
-from langchain_text_splitters import RecursiveCharacterTextSplitter, NLTKTextSplitter
 from langchain_google_firestore import FirestoreVectorStore
 from langchain_openai import OpenAIEmbeddings
-from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 logger = structlog.get_logger()
 
@@ -34,7 +32,10 @@ class LangChainIngestionPipeline:
 
         # Initialize Firestore client for persistence
         from google.cloud import firestore
-        self.firestore_client = firestore.AsyncClient(project=settings.google_cloud_project)
+
+        self.firestore_client = firestore.AsyncClient(
+            project=settings.google_cloud_project
+        )
 
         # Initialize text splitter
         self.text_splitter = RecursiveCharacterTextSplitter(
@@ -59,7 +60,7 @@ class LangChainIngestionPipeline:
         file_path: Path,
         user_id: str,
         class_id: str | None = None,
-        collection: str = "master"
+        collection: str = "master",
     ) -> dict:
         """Ingest a single file using LangChain loaders."""
 
@@ -80,12 +81,14 @@ class LangChainIngestionPipeline:
 
             # Add metadata
             for doc in documents:
-                doc.metadata.update({
-                    "source": file_path.name,
-                    "user_id": user_id,
-                    "assigned_classes": [class_id] if class_id else [],
-                    "file_type": file_extension,
-                })
+                doc.metadata.update(
+                    {
+                        "source": file_path.name,
+                        "user_id": user_id,
+                        "assigned_classes": [class_id] if class_id else [],
+                        "file_type": file_extension,
+                    }
+                )
 
             # Split documents
             split_docs = self.text_splitter.split_documents(documents)
@@ -99,24 +102,28 @@ class LangChainIngestionPipeline:
             # Add to vector store
             await vector_store.aadd_documents(split_docs)
 
-            logger.info("Document ingested successfully",
-                       file=file_path.name,
-                       user_id=user_id,
-                       chunks=len(split_docs),
-                       class_id=class_id)
+            logger.info(
+                "Document ingested successfully",
+                file=file_path.name,
+                user_id=user_id,
+                chunks=len(split_docs),
+                class_id=class_id,
+            )
 
             return {
                 "filename": file_path.name,
                 "chunks": len(split_docs),
                 "status": "success",
-                "class_id": class_id
+                "class_id": class_id,
             }
 
         except Exception as e:
-            logger.error("Document ingestion failed",
-                        file=file_path.name,
-                        user_id=user_id,
-                        error=str(e))
+            logger.error(
+                "Document ingestion failed",
+                file=file_path.name,
+                user_id=user_id,
+                error=str(e),
+            )
             raise
 
     def _add_line_information(self, split_docs):
@@ -125,24 +132,42 @@ class LangChainIngestionPipeline:
             content = doc.page_content
 
             # LangChain already adds start_index if enabled
-            start_index = doc.metadata.get('start_index', 0)
+            start_index = doc.metadata.get("start_index", 0)
 
             # Calculate line information from content
-            lines = content.split('\n')
+            lines = content.split("\n")
 
             # Add enhanced metadata for better citations
-            doc.metadata.update({
-                'line_start': content[:start_index].count('\n') + 1 if start_index > 0 else 1,
-                'line_count': len(lines),
-                'word_count': len(content.split()),
-                'char_count': len(content),
-                'chunk_index': start_index,  # Character position in original document
-                # Content type detection for better display
-                'content_type': self._detect_content_type(content),
-                'has_tables': bool('|' in content and content.count('|') > 3),
-                'has_equations': bool(any(symbol in content for symbol in ['=', '∫', '∑', '∂', '√'])),
-                'has_code': bool(any(keyword in content.upper() for keyword in ['SELECT', 'FROM', 'WHERE', 'def ', 'class ', 'import '])),
-            })
+            doc.metadata.update(
+                {
+                    "line_start": content[:start_index].count("\n") + 1
+                    if start_index > 0
+                    else 1,
+                    "line_count": len(lines),
+                    "word_count": len(content.split()),
+                    "char_count": len(content),
+                    "chunk_index": start_index,  # Character position in original document
+                    # Content type detection for better display
+                    "content_type": self._detect_content_type(content),
+                    "has_tables": bool("|" in content and content.count("|") > 3),
+                    "has_equations": bool(
+                        any(symbol in content for symbol in ["=", "∫", "∑", "∂", "√"])
+                    ),
+                    "has_code": bool(
+                        any(
+                            keyword in content.upper()
+                            for keyword in [
+                                "SELECT",
+                                "FROM",
+                                "WHERE",
+                                "def ",
+                                "class ",
+                                "import ",
+                            ]
+                        )
+                    ),
+                }
+            )
 
         return split_docs
 
@@ -150,18 +175,28 @@ class LangChainIngestionPipeline:
         """Detect the type of content for better citation display."""
         content_upper = content.upper()
 
-        if any(keyword in content_upper for keyword in ['SELECT', 'FROM', 'WHERE', 'INSERT', 'UPDATE']):
-            return 'sql'
-        elif any(keyword in content_upper for keyword in ['DEF ', 'CLASS ', 'IMPORT ', 'RETURN']):
-            return 'code'
-        elif any(symbol in content for symbol in ['∫', '∑', '∂', '√', 'lim', 'theorem']):
-            return 'mathematics'
-        elif content.count('|') > 3 and '\n' in content:
-            return 'table'
-        elif any(word in content_upper for word in ['FIGURE', 'TABLE', 'CHART', 'DIAGRAM']):
-            return 'figure'
+        if any(
+            keyword in content_upper
+            for keyword in ["SELECT", "FROM", "WHERE", "INSERT", "UPDATE"]
+        ):
+            return "sql"
+        elif any(
+            keyword in content_upper
+            for keyword in ["DEF ", "CLASS ", "IMPORT ", "RETURN"]
+        ):
+            return "code"
+        elif any(
+            symbol in content for symbol in ["∫", "∑", "∂", "√", "lim", "theorem"]
+        ):
+            return "mathematics"
+        elif content.count("|") > 3 and "\n" in content:
+            return "table"
+        elif any(
+            word in content_upper for word in ["FIGURE", "TABLE", "CHART", "DIAGRAM"]
+        ):
+            return "figure"
         else:
-            return 'text'
+            return "text"
 
     async def ingest_from_gcs(
         self,
@@ -176,7 +211,7 @@ class LangChainIngestionPipeline:
             loader = GCSFileLoader(
                 project_name=self.settings.google_cloud_project,
                 bucket=self.settings.documents_bucket,
-                blob=gcs_path
+                blob=gcs_path,
             )
 
             documents = loader.load()
@@ -186,12 +221,14 @@ class LangChainIngestionPipeline:
 
             # Add metadata
             for doc in documents:
-                doc.metadata.update({
-                    "source": Path(gcs_path).name,
-                    "user_id": user_id,
-                    "assigned_classes": [class_id] if class_id else [],
-                    "gcs_path": gcs_path,
-                })
+                doc.metadata.update(
+                    {
+                        "source": Path(gcs_path).name,
+                        "user_id": user_id,
+                        "assigned_classes": [class_id] if class_id else [],
+                        "gcs_path": gcs_path,
+                    }
+                )
 
             # Split and index
             split_docs = self.text_splitter.split_documents(documents)
@@ -201,23 +238,24 @@ class LangChainIngestionPipeline:
             vector_store = self._get_vector_store(user_id)
             await vector_store.aadd_documents(split_docs)
 
-            logger.info("GCS document ingested successfully",
-                       gcs_path=gcs_path,
-                       user_id=user_id,
-                       chunks=len(split_docs))
+            logger.info(
+                "GCS document ingested successfully",
+                gcs_path=gcs_path,
+                user_id=user_id,
+                chunks=len(split_docs),
+            )
 
             return {
                 "filename": Path(gcs_path).name,
                 "chunks": len(split_docs),
                 "status": "success",
-                "class_id": class_id
+                "class_id": class_id,
             }
 
         except Exception as e:
-            logger.error("GCS ingestion failed",
-                        gcs_path=gcs_path,
-                        user_id=user_id,
-                        error=str(e))
+            logger.error(
+                "GCS ingestion failed", gcs_path=gcs_path, user_id=user_id, error=str(e)
+            )
             raise
 
     async def update_document_class(
@@ -225,7 +263,7 @@ class LangChainIngestionPipeline:
         document_source: str,
         user_id: str,
         class_id: str,
-        operation: str = "add"  # "add" or "remove"
+        operation: str = "add",  # "add" or "remove"
     ) -> bool:
         """Update class assignment for document chunks."""
 
@@ -236,25 +274,34 @@ class LangChainIngestionPipeline:
             db = firestore.Client(project=self.settings.google_cloud_project)
 
             # Query documents by source using proper subcollection structure
-            docs_ref = db.collection("users").document(user_id).collection("chunks").where("metadata.source", "==", document_source)
+            docs_ref = (
+                db.collection("users")
+                .document(user_id)
+                .collection("chunks")
+                .where("metadata.source", "==", document_source)
+            )
             docs = docs_ref.get()
 
-            logger.info("Debug: update_document_class",
-                       document_source=document_source,
-                       user_id=user_id,
-                       class_id=class_id,
-                       operation=operation,
-                       docs_found=len(docs))
+            logger.info(
+                "Debug: update_document_class",
+                document_source=document_source,
+                user_id=user_id,
+                class_id=class_id,
+                operation=operation,
+                docs_found=len(docs),
+            )
 
             for doc in docs:
                 data = doc.to_dict()
                 metadata = data.get("metadata", {})
                 assigned_classes = metadata.get("assigned_classes", [])
 
-                logger.info("Debug: Before update",
-                           doc_id=doc.id,
-                           current_assigned_classes=assigned_classes,
-                           metadata_keys=list(metadata.keys()) if metadata else [])
+                logger.info(
+                    "Debug: Before update",
+                    doc_id=doc.id,
+                    current_assigned_classes=assigned_classes,
+                    metadata_keys=list(metadata.keys()) if metadata else [],
+                )
 
                 # For ADD: add to all chunks regardless of current state (ensures consistency)
                 # For REMOVE: remove from all chunks that have it (ensures consistency)
@@ -263,94 +310,114 @@ class LangChainIngestionPipeline:
                         assigned_classes.append(class_id)
                 elif operation == "remove":
                     # Remove ALL instances of the class_id (in case of duplicates)
-                    assigned_classes = [cls for cls in assigned_classes if cls != class_id]
+                    assigned_classes = [
+                        cls for cls in assigned_classes if cls != class_id
+                    ]
 
-                logger.info("Debug: After update logic",
-                           doc_id=doc.id,
-                           new_assigned_classes=assigned_classes)
+                logger.info(
+                    "Debug: After update logic",
+                    doc_id=doc.id,
+                    new_assigned_classes=assigned_classes,
+                )
 
                 # Update the document
-                doc.reference.update({
-                    "metadata.assigned_classes": assigned_classes
-                })
+                doc.reference.update({"metadata.assigned_classes": assigned_classes})
 
-                logger.info("Debug: Updated document",
-                           doc_id=doc.id,
-                           final_assigned_classes=assigned_classes)
+                logger.info(
+                    "Debug: Updated document",
+                    doc_id=doc.id,
+                    final_assigned_classes=assigned_classes,
+                )
 
-            logger.info("Document class updated successfully",
-                       document=document_source,
-                       user_id=user_id,
-                       class_id=class_id,
-                       operation=operation,
-                       updated_docs=len(docs))
+            logger.info(
+                "Document class updated successfully",
+                document=document_source,
+                user_id=user_id,
+                class_id=class_id,
+                operation=operation,
+                updated_docs=len(docs),
+            )
 
             return True
 
         except Exception as e:
-            logger.error("Class update failed",
-                        document=document_source,
-                        user_id=user_id,
-                        error=str(e))
+            logger.error(
+                "Class update failed",
+                document=document_source,
+                user_id=user_id,
+                error=str(e),
+            )
             return False
 
     async def search_documents(
-        self,
-        query: str,
-        user_id: str,
-        class_id: str | None = None,
-        k: int = 5
+        self, query: str, user_id: str, class_id: str | None = None, k: int = 5
     ) -> list[dict]:
         """Search documents using FirestoreVectorStore similarity_search."""
 
         try:
             # FirestoreVectorStore filter doesn't work properly, so we implement manual filtering
             if class_id:
-                logger.info("Applying manual class filtering (FirestoreVectorStore filter broken)",
-                           class_id=class_id,
-                           user_id=user_id)
+                logger.info(
+                    "Applying manual class filtering (FirestoreVectorStore filter broken)",
+                    class_id=class_id,
+                    user_id=user_id,
+                )
 
                 # Get embeddings for the query
                 query_embedding = self.embeddings.embed_query(query)
 
                 # Direct Firestore query with proper filtering
-                from google.cloud import firestore
                 import numpy as np
+                from google.cloud import firestore
 
                 db = firestore.Client(project=self.settings.google_cloud_project)
 
-
                 # First check what class IDs actually exist in documents
-                all_docs_sample = db.collection("users").document(user_id).collection("chunks").limit(3).get()
+                all_docs_sample = (
+                    db.collection("users")
+                    .document(user_id)
+                    .collection("chunks")
+                    .limit(3)
+                    .get()
+                )
                 existing_classes = set()
                 for doc in all_docs_sample:
                     doc_data = doc.to_dict()
-                    classes = doc_data.get('metadata', {}).get('assigned_classes', [])
+                    classes = doc_data.get("metadata", {}).get("assigned_classes", [])
                     existing_classes.update(classes)
 
-                logger.info("Debug: Existing class IDs in documents",
-                           looking_for=class_id,
-                           existing_classes=list(existing_classes),
-                           user_id=user_id)
+                logger.info(
+                    "Debug: Existing class IDs in documents",
+                    looking_for=class_id,
+                    existing_classes=list(existing_classes),
+                    user_id=user_id,
+                )
 
                 # Query documents that contain the class using proper subcollection structure
-                docs_ref = db.collection("users").document(user_id).collection("chunks").where(
-                    "metadata.assigned_classes", "array_contains", class_id
+                docs_ref = (
+                    db.collection("users")
+                    .document(user_id)
+                    .collection("chunks")
+                    .where("metadata.assigned_classes", "array_contains", class_id)
                 )
 
                 # Limit to reasonable number for similarity calculation
                 docs = docs_ref.limit(100).get()
 
-                logger.info("Manual filter results",
-                           class_id=class_id,
-                           docs_found=len(docs),
-                           user_id=user_id)
+                logger.info(
+                    "Manual filter results",
+                    class_id=class_id,
+                    docs_found=len(docs),
+                    user_id=user_id,
+                )
 
                 if not docs:
-                    logger.info("No documents found in specified class",
-                               query=query[:50],
-                               user_id=user_id,
-                               class_id=class_id)
+                    logger.info(
+                        "No documents found in specified class",
+                        query=query[:50],
+                        user_id=user_id,
+                        class_id=class_id,
+                    )
                     return []
 
                 # Calculate similarities manually
@@ -362,8 +429,10 @@ class LangChainIngestionPipeline:
 
                     # Try multiple locations for embeddings
                     doc_embedding = (
-                        data.get("embedding") or  # Direct embedding field (Firestore)
-                        data.get("metadata", {}).get("embedding")  # Nested in metadata
+                        data.get("embedding")  # Direct embedding field (Firestore)
+                        or data.get("metadata", {}).get(
+                            "embedding"
+                        )  # Nested in metadata
                     )
 
                     # Debug first few documents
@@ -372,21 +441,31 @@ class LangChainIngestionPipeline:
                         if doc_embedding:
                             try:
                                 embedding_length = len(doc_embedding)
-                            except:
+                            except (TypeError, ValueError, IndexError):
                                 try:
                                     embedding_array = np.array(doc_embedding)
-                                    embedding_length = embedding_array.shape[0] if embedding_array.ndim > 0 else None
-                                except:
+                                    embedding_length = (
+                                        embedding_array.shape[0]
+                                        if embedding_array.ndim > 0
+                                        else None
+                                    )
+                                except (TypeError, ValueError, IndexError):
                                     embedding_length = "unknown"
 
-                        logger.info("Debug document structure",
-                                   doc_index=i,
-                                   has_embedding=bool(doc_embedding),
-                                   embedding_type=type(doc_embedding).__name__ if doc_embedding else None,
-                                   embedding_length=embedding_length,
-                                   all_keys=list(data.keys()),
-                                   metadata_keys=list(data.get("metadata", {}).keys()),
-                                   content_preview=data.get("content", data.get("page_content", ""))[:100])
+                        logger.info(
+                            "Debug document structure",
+                            doc_index=i,
+                            has_embedding=bool(doc_embedding),
+                            embedding_type=type(doc_embedding).__name__
+                            if doc_embedding
+                            else None,
+                            embedding_length=embedding_length,
+                            all_keys=list(data.keys()),
+                            metadata_keys=list(data.get("metadata", {}).keys()),
+                            content_preview=data.get(
+                                "content", data.get("page_content", "")
+                            )[:100],
+                        )
 
                     # Handle both list embeddings and Firestore Vector type
                     if doc_embedding:
@@ -406,17 +485,25 @@ class LangChainIngestionPipeline:
                                 if norm_query > 0 and norm_doc > 0:
                                     similarity = dot_product / (norm_query * norm_doc)
 
-                                    scored_results.append({
-                                        "content": data.get("content", data.get("page_content", "")),
-                                        "source": data.get("metadata", {}).get("source", "Unknown"),
-                                        "score": float(similarity),
-                                        "metadata": data.get("metadata", {})
-                                    })
+                                    scored_results.append(
+                                        {
+                                            "content": data.get(
+                                                "content", data.get("page_content", "")
+                                            ),
+                                            "source": data.get("metadata", {}).get(
+                                                "source", "Unknown"
+                                            ),
+                                            "score": float(similarity),
+                                            "metadata": data.get("metadata", {}),
+                                        }
+                                    )
                         except Exception as e:
-                            logger.warning("Failed to process embedding",
-                                         doc_index=i,
-                                         error=str(e),
-                                         embedding_type=type(doc_embedding).__name__)
+                            logger.warning(
+                                "Failed to process embedding",
+                                doc_index=i,
+                                error=str(e),
+                                embedding_type=type(doc_embedding).__name__,
+                            )
                     else:
                         docs_without_embeddings += 1
 
@@ -424,14 +511,16 @@ class LangChainIngestionPipeline:
                 scored_results.sort(key=lambda x: x["score"], reverse=True)
                 scored_results = scored_results[:k]
 
-                logger.info("Manual similarity calculation completed",
-                           query=query[:50],
-                           user_id=user_id,
-                           class_id=class_id,
-                           total_docs=len(docs),
-                           docs_with_embeddings=docs_with_embeddings,
-                           docs_without_embeddings=docs_without_embeddings,
-                           results_count=len(scored_results))
+                logger.info(
+                    "Manual similarity calculation completed",
+                    query=query[:50],
+                    user_id=user_id,
+                    class_id=class_id,
+                    total_docs=len(docs),
+                    docs_with_embeddings=docs_with_embeddings,
+                    docs_without_embeddings=docs_without_embeddings,
+                    results_count=len(scored_results),
+                )
 
                 return scored_results
 
@@ -443,28 +532,34 @@ class LangChainIngestionPipeline:
             # Convert LangChain results to standard format for non-class searches
             scored_results = []
             for i, doc in enumerate(results):
-                scored_results.append({
-                    "content": doc.page_content,
-                    "source": doc.metadata.get("source", "Unknown"),
-                    "score": 1.0 - (i * 0.1),  # Simple relevance approximation
-                    "metadata": doc.metadata
-                })
+                scored_results.append(
+                    {
+                        "content": doc.page_content,
+                        "source": doc.metadata.get("source", "Unknown"),
+                        "score": 1.0 - (i * 0.1),  # Simple relevance approximation
+                        "metadata": doc.metadata,
+                    }
+                )
 
-            logger.info("Document search completed",
-                       query=query[:50],
-                       user_id=user_id,
-                       class_id=class_id,
-                       results_count=len(scored_results))
+            logger.info(
+                "Document search completed",
+                query=query[:50],
+                user_id=user_id,
+                class_id=class_id,
+                results_count=len(scored_results),
+            )
 
             return scored_results
 
         except Exception as e:
-            logger.error("Document search failed",
-                        query=query,
-                        user_id=user_id,
-                        class_id=class_id,
-                        error=str(e),
-                        error_type=type(e).__name__)
+            logger.error(
+                "Document search failed",
+                query=query,
+                user_id=user_id,
+                class_id=class_id,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
             return []
 
     async def ingest_document(
@@ -472,7 +567,7 @@ class LangChainIngestionPipeline:
         file_content: bytes,
         filename: str,
         collection: str = "database",
-        metadata: dict | None = None
+        metadata: dict | None = None,
     ) -> dict:
         """Ingest document from uploaded file content."""
         import tempfile
@@ -486,7 +581,9 @@ class LangChainIngestionPipeline:
                 raise ValueError(f"Unsupported file type: {file_extension}")
 
             # Save to temp file for loader
-            with tempfile.NamedTemporaryFile(suffix=file_extension, delete=False) as temp_file:
+            with tempfile.NamedTemporaryFile(
+                suffix=file_extension, delete=False
+            ) as temp_file:
                 temp_file.write(file_content)
                 temp_path = Path(temp_file.name)
 
@@ -503,19 +600,21 @@ class LangChainIngestionPipeline:
                 import uuid
 
                 # Create safe filename by removing spaces and special chars, keep extension
-                safe_filename = re.sub(r'[^\w\-.]', '_', filename)
+                safe_filename = re.sub(r"[^\w\-.]", "_", filename)
                 # Add unique suffix to avoid collisions
                 unique_suffix = str(uuid.uuid4())[:8]
                 document_id = f"{metadata.get('uploaded_by') if metadata else 'unknown'}_{safe_filename}_{unique_suffix}"
 
                 for doc in documents:
-                    doc.metadata.update({
-                        "source": filename,  # Keep original filename for display
-                        "document_id": document_id,
-                        "file_type": file_extension,
-                        "assigned_classes": [],  # Empty by default, can be updated later
-                        "upload_date": "now",  # Could use proper timestamp
-                    })
+                    doc.metadata.update(
+                        {
+                            "source": filename,  # Keep original filename for display
+                            "document_id": document_id,
+                            "file_type": file_extension,
+                            "assigned_classes": [],  # Empty by default, can be updated later
+                            "upload_date": "now",  # Could use proper timestamp
+                        }
+                    )
                     if metadata:
                         doc.metadata.update(metadata)
 
@@ -540,41 +639,54 @@ class LangChainIngestionPipeline:
 
                 # Store document metadata in user's documents subcollection
                 try:
-                    from google.cloud import firestore
                     import datetime
 
+                    from google.cloud import firestore
+
                     db = firestore.Client(project=self.settings.google_cloud_project)
-                    doc_ref = db.collection(f"users/{user_id}/documents").document(document_id)
+                    doc_ref = db.collection(f"users/{user_id}/documents").document(
+                        document_id
+                    )
 
-                    doc_ref.set({
-                        "filename": filename,
-                        "document_id": document_id,
-                        "upload_date": datetime.datetime.now(),
-                        "file_type": file_extension,
-                        "file_size": len(file_content),  # Store original file size in bytes
-                        "chunks_count": len(split_docs),
-                        "assigned_classes": [],  # Empty by default
-                        "metadata": metadata or {}
-                    })
+                    doc_ref.set(
+                        {
+                            "filename": filename,
+                            "document_id": document_id,
+                            "upload_date": datetime.datetime.now(),
+                            "file_type": file_extension,
+                            "file_size": len(
+                                file_content
+                            ),  # Store original file size in bytes
+                            "chunks_count": len(split_docs),
+                            "assigned_classes": [],  # Empty by default
+                            "metadata": metadata or {},
+                        }
+                    )
 
-                    logger.info("Document metadata stored successfully",
-                               document_id=document_id,
-                               user_id=user_id)
+                    logger.info(
+                        "Document metadata stored successfully",
+                        document_id=document_id,
+                        user_id=user_id,
+                    )
                 except Exception as e:
-                    logger.warning("Failed to store document metadata",
-                                 document_id=document_id,
-                                 error=str(e))
+                    logger.warning(
+                        "Failed to store document metadata",
+                        document_id=document_id,
+                        error=str(e),
+                    )
 
-                logger.info("Document uploaded and ingested successfully",
-                           filename=filename,
-                           user_id=user_id,
-                           chunks=len(split_docs))
+                logger.info(
+                    "Document uploaded and ingested successfully",
+                    filename=filename,
+                    user_id=user_id,
+                    chunks=len(split_docs),
+                )
 
                 return {
                     "document_id": document_id,
                     "filename": filename,
                     "chunks": len(split_docs),
-                    "status": "success"
+                    "status": "success",
                 }
 
             finally:
@@ -582,9 +694,7 @@ class LangChainIngestionPipeline:
                 temp_path.unlink(missing_ok=True)
 
         except Exception as e:
-            logger.error("Document ingestion failed",
-                        filename=filename,
-                        error=str(e))
+            logger.error("Document ingestion failed", filename=filename, error=str(e))
             raise
 
     async def delete_document(self, user_id: str, document_ids: list[str]) -> bool:
@@ -592,15 +702,17 @@ class LangChainIngestionPipeline:
         try:
             from google.cloud import firestore
 
-            # 1. Delete from vector store chunks
-            vector_store = self._get_vector_store(user_id)
+            # Initialise the vector store before deleting its chunks.
+            self._get_vector_store(user_id)
 
             # For each document, find and delete all its chunks
             db = firestore.Client(project=self.settings.google_cloud_project)
 
             for document_id in document_ids:
                 # Get the document metadata to find the filename
-                doc_ref = db.collection(f"users/{user_id}/documents").document(document_id)
+                doc_ref = db.collection(f"users/{user_id}/documents").document(
+                    document_id
+                )
                 doc_snapshot = doc_ref.get()
 
                 if doc_snapshot.exists:
@@ -610,33 +722,39 @@ class LangChainIngestionPipeline:
                     if filename:
                         # Delete all chunks for this document from vector store
                         chunks_ref = db.collection(f"users/{user_id}/chunks")
-                        chunks_query = chunks_ref.where("metadata.source", "==", filename)
+                        chunks_query = chunks_ref.where(
+                            "metadata.source", "==", filename
+                        )
                         chunks = chunks_query.get()
 
                         # Delete each chunk
                         for chunk in chunks:
                             chunk.reference.delete()
 
-                        logger.info("Deleted chunks from vector store",
-                                   document_id=document_id,
-                                   chunks_deleted=len(chunks))
+                        logger.info(
+                            "Deleted chunks from vector store",
+                            document_id=document_id,
+                            chunks_deleted=len(chunks),
+                        )
 
                     # 2. Delete document metadata
                     doc_ref.delete()
 
-                    logger.info("Deleted document metadata",
-                               document_id=document_id,
-                               filename=filename)
+                    logger.info(
+                        "Deleted document metadata",
+                        document_id=document_id,
+                        filename=filename,
+                    )
 
-            logger.info("Documents deleted successfully",
-                       user_id=user_id,
-                       document_count=len(document_ids))
+            logger.info(
+                "Documents deleted successfully",
+                user_id=user_id,
+                document_count=len(document_ids),
+            )
             return True
 
         except Exception as e:
-            logger.error("Failed to delete documents",
-                        user_id=user_id,
-                        error=str(e))
+            logger.error("Failed to delete documents", user_id=user_id, error=str(e))
             return False
 
     def _get_vector_store(self, user_id: str) -> FirestoreVectorStore:
@@ -659,7 +777,7 @@ class LangChainIngestionPipeline:
             # Create filtered retriever
             search_kwargs = {
                 "k": k,
-                "filter": {"metadata.assigned_classes": {"array_contains": class_id}}
+                "filter": {"metadata.assigned_classes": {"array_contains": class_id}},
             }
         else:
             search_kwargs = {"k": k}

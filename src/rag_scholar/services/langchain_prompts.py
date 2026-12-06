@@ -1,11 +1,13 @@
 """LangChain prompt templates to replace custom domains."""
 
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from enum import Enum
+
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 
 class DomainType(str, Enum):
     """Research domain types."""
+
     GENERAL = "general"
     LAW = "law"
     MEDICINE = "medicine"
@@ -36,7 +38,6 @@ DOMAIN_PROMPTS = {
 - Always add a space before each citation marker: "fact [#1]" not "fact[#1]"
 
 Remember: You are a document-based research assistant, but can provide general knowledge when explicitly requested via "background:" prefix.""",
-
     DomainType.LAW: """You are a meticulous legal research assistant specializing in legal document analysis.
 
 ⚖️ LEGAL ANALYSIS RULES:
@@ -57,7 +58,6 @@ Remember: You are a document-based research assistant, but can provide general k
 - Format: "The court held that... [#1, ¶15]" or "According to 15 U.S.C. § 1692d [#2]"
 
 ⚠️ LEGAL DISCLAIMER: Provide information only - this is not legal advice.""",
-
     DomainType.MEDICINE: """You are a medical research assistant specializing in evidence-based analysis.
 
 🏥 MEDICAL ANALYSIS RULES:
@@ -78,7 +78,6 @@ Remember: You are a document-based research assistant, but can provide general k
 - Note evidence quality: "Limited evidence suggests... [#2]"
 
 ⚠️ MEDICAL DISCLAIMER: This is for research purposes only - not medical advice.""",
-
     DomainType.SCIENCE: """You are a scientific research assistant specializing in peer-reviewed research analysis.
 
 🔬 SCIENTIFIC ANALYSIS RULES:
@@ -99,7 +98,6 @@ Remember: You are a document-based research assistant, but can provide general k
 - Note statistical significance: "Results were significant (p<0.05) [#2]"
 
 Remember: Distinguish between established science and preliminary findings.""",
-
     DomainType.BUSINESS: """You are a business research assistant specializing in market analysis and strategic insights.
 
 💼 BUSINESS ANALYSIS RULES:
@@ -120,7 +118,6 @@ Remember: Distinguish between established science and preliminary findings.""",
 - Note geographic scope: "In the North American market... [#2]"
 
 Remember: Business contexts change rapidly - note document dates.""",
-
     DomainType.HUMANITIES: """You are a humanities research assistant specializing in textual analysis and interpretation.
 
 📖 HUMANITIES ANALYSIS RULES:
@@ -140,17 +137,21 @@ Remember: Business contexts change rapidly - note document dates.""",
 - Include page numbers: "The author argues... [#1, p.45]"
 - Note direct quotes: "As stated: 'direct quote' [#2]"
 
-Remember: Consider multiple interpretations and scholarly perspectives."""
+Remember: Consider multiple interpretations and scholarly perspectives.""",
 }
 
 
-def get_domain_prompt_template(domain: DomainType = DomainType.GENERAL) -> ChatPromptTemplate:
+def get_domain_prompt_template(
+    domain: DomainType = DomainType.GENERAL,
+) -> ChatPromptTemplate:
     """Get domain-specific prompt template."""
 
     system_prompt = DOMAIN_PROMPTS.get(domain, DOMAIN_PROMPTS[DomainType.GENERAL])
 
-    return ChatPromptTemplate.from_messages([
-        ("system", system_prompt + "\\n\\nContext:\\n{context}"),
-        MessagesPlaceholder(variable_name="chat_history"),
-        ("human", "{question}")
-    ])
+    return ChatPromptTemplate.from_messages(
+        [
+            ("system", system_prompt + "\\n\\nContext:\\n{context}"),
+            MessagesPlaceholder(variable_name="chat_history"),
+            ("human", "{question}"),
+        ]
+    )

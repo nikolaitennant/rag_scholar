@@ -1,12 +1,13 @@
 """Clean configuration for LangChain-based RAG Scholar with Doppler integration."""
 
 import os
+from enum import Enum
 from functools import lru_cache
 from urllib.parse import urlsplit
-from enum import Enum
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from .doppler_config import doppler_config
 
 
@@ -33,8 +34,7 @@ class Settings(BaseSettings):
 
     # Users must provide their own API keys - no backend fallback
     openai_api_key: str | None = Field(
-        default=None,
-        description="Users must provide their own OpenAI API key"
+        default=None, description="Users must provide their own OpenAI API key"
     )
 
     # Application
@@ -52,12 +52,8 @@ class Settings(BaseSettings):
     )
 
     # LangChain Model Configuration
-    llm_model: str = Field(
-        default="gpt-4o-mini", description="LLM model to use"
-    )
-    chat_model: str = Field(
-        default="gpt-4o-mini", description="Chat model to use"
-    )
+    llm_model: str = Field(default="gpt-4o-mini", description="LLM model to use")
+    chat_model: str = Field(default="gpt-4o-mini", description="Chat model to use")
     embedding_model: str = Field(
         default="text-embedding-3-small", description="Embedding model to use"
     )
@@ -70,21 +66,29 @@ class Settings(BaseSettings):
 
     # Chat Naming Configuration (ChatGPT-style)
     naming_model: str = Field(
-        default="gpt-3.5-turbo", description="Fast model for generating chat names (cost optimization)"
+        default="gpt-3.5-turbo",
+        description="Fast model for generating chat names (cost optimization)",
     )
     naming_max_tokens: int = Field(
         default=20, description="Max tokens for chat name generation", ge=5, le=50
     )
     naming_temperature: float = Field(
-        default=0.3, description="Temperature for chat naming (slight creativity)", ge=0.0, le=1.0
+        default=0.3,
+        description="Temperature for chat naming (slight creativity)",
+        ge=0.0,
+        le=1.0,
     )
 
     # Memory Management Configuration
     memory_max_token_limit: int = Field(
-        default=2000, description="Token limit before summarizing conversation history", ge=500, le=8000
+        default=2000,
+        description="Token limit before summarizing conversation history",
+        ge=500,
+        le=8000,
     )
     memory_summary_model: str = Field(
-        default="gpt-3.5-turbo", description="Model for conversation summarization (cost optimization)"
+        default="gpt-3.5-turbo",
+        description="Model for conversation summarization (cost optimization)",
     )
 
     # LangChain Document Processing
@@ -97,8 +101,10 @@ class Settings(BaseSettings):
 
     # Google Cloud (for Firebase Auth and Firestore Vector Store)
     google_cloud_project: str = Field(
-        default_factory=lambda: doppler_config.get_secret('GOOGLE_CLOUD_PROJECT', 'ragscholarai'),
-        description="Google Cloud Project ID"
+        default_factory=lambda: doppler_config.get_secret(
+            "GOOGLE_CLOUD_PROJECT", "ragscholarai"
+        ),
+        description="Google Cloud Project ID",
     )
 
     storage_bucket: str | None = None
@@ -113,16 +119,28 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def isolate_emulators(self):
-        emulator_names = ("FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "STORAGE_EMULATOR_HOST")
+        emulator_names = (
+            "FIREBASE_AUTH_EMULATOR_HOST",
+            "FIRESTORE_EMULATOR_HOST",
+            "STORAGE_EMULATOR_HOST",
+        )
         enabled = [name for name in emulator_names if os.getenv(name)]
         if self.pilot_invite_only and self.pilot_reader_uids is None:
             self.pilot_reader_uids = frozenset()
         if self.pilot_openai_key and self.pilot_reader_uids is None:
             raise ValueError("Set PILOT_READER_UIDS before enabling a shared model key")
         if enabled or self.local_model_url:
-            if not self.google_cloud_project.startswith("demo-") or len(enabled) != len(emulator_names):
-                raise ValueError("Local mode requires a demo project and all three Firebase emulators")
-        if self.local_model_url and urlsplit(self.local_model_url).hostname not in {"localhost", "127.0.0.1", "ollama"}:
+            if not self.google_cloud_project.startswith("demo-") or len(enabled) != len(
+                emulator_names
+            ):
+                raise ValueError(
+                    "Local mode requires a demo project and all three Firebase emulators"
+                )
+        if self.local_model_url and urlsplit(self.local_model_url).hostname not in {
+            "localhost",
+            "127.0.0.1",
+            "ollama",
+        }:
             raise ValueError("Local inference requires the local model server")
         return self
 
@@ -133,12 +151,23 @@ class Settings(BaseSettings):
         description="API port (defaults to PORT env var for Cloud Run)",
     )
     api_prefix: str = Field(default="/api/v1", description="API prefix")
-    cors_origins: list[str] = Field(default=["https://ragscholarai.web.app", "https://ragscholarai.firebaseapp.com", "http://localhost:3001", "http://127.0.0.1:3001", "http://localhost:3000"], description="CORS allowed origins")
+    cors_origins: list[str] = Field(
+        default=[
+            "https://ragscholarai.web.app",
+            "https://ragscholarai.firebaseapp.com",
+            "http://localhost:3001",
+            "http://127.0.0.1:3001",
+            "http://localhost:3000",
+        ],
+        description="CORS allowed origins",
+    )
 
     # Authentication (Secure via Doppler)
     jwt_secret_key: str = Field(
-        default_factory=lambda: doppler_config.get_secret('JWT_SECRET_KEY', 'your-super-secret-jwt-key-change-in-production'),
-        description="JWT secret key for token signing (secure via Doppler)"
+        default_factory=lambda: doppler_config.get_secret(
+            "JWT_SECRET_KEY", "your-super-secret-jwt-key-change-in-production"
+        ),
+        description="JWT secret key for token signing (secure via Doppler)",
     )
     jwt_algorithm: str = Field(default="HS256", description="JWT algorithm")
     jwt_access_token_expire_minutes: int = Field(

@@ -1,18 +1,15 @@
 """LangChain built-in retrieval pipeline for RAG Scholar."""
 
 import structlog
-from typing import Dict, Any, List
-
+from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain.chains.retrieval import create_retrieval_chain
-from langchain.agents import create_tool_calling_agent, AgentExecutor
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_google_firestore import FirestoreChatMessageHistory
 from langchain_openai import ChatOpenAI
 
 from .langchain_tools import LANGCHAIN_TOOLS
-from .langchain_prompts import get_domain_prompt_template, DomainType
 
 logger = structlog.get_logger()
 
@@ -44,8 +41,11 @@ class LangChainRAGPipeline:
         """Create tool-calling agent with built-in chains."""
 
         # Create a strict document-only prompt for the agent
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", """You are a strict document-based research assistant. You MUST follow these rules:
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                (
+                    "system",
+                    """You are a strict document-based research assistant. You MUST follow these rules:
 
 STRICT DOCUMENT-ONLY POLICY:
 - NEVER answer questions without provided documents
@@ -67,11 +67,13 @@ DOCUMENT ANALYSIS (REQUIRED):
 - DO NOT just list sources at the end - embed citations directly in the text after each claim
 - If no documents provided, say "No relevant documents found. Please upload documents first or use '/background [your question]' for general knowledge."
 - If documents don't contain information about the topic, say "The uploaded documents do not contain information about [topic]. Please upload relevant documents or use '/background [your question]'."
-"""),
-            MessagesPlaceholder("chat_history"),
-            ("human", "{input}"),
-            MessagesPlaceholder("agent_scratchpad"),
-        ])
+""",
+                ),
+                MessagesPlaceholder("chat_history"),
+                ("human", "{input}"),
+                MessagesPlaceholder("agent_scratchpad"),
+            ]
+        )
 
         # Create agent with tools
         agent = create_tool_calling_agent(self.llm, LANGCHAIN_TOOLS, prompt)
@@ -99,10 +101,15 @@ CRITICAL CITATION REQUIREMENTS:
 
 Context: {context}"""
 
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", system_prompt),
-            ("human", "{input}")  # LangChain retrieval chains expect "input" not "question"
-        ])
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", system_prompt),
+                (
+                    "human",
+                    "{input}",
+                ),  # LangChain retrieval chains expect "input" not "question"
+            ]
+        )
 
         question_answer_chain = create_stuff_documents_chain(self.llm, prompt)
 
@@ -141,13 +148,12 @@ Context: {context}"""
             memory = ConversationSummaryBufferMemory(
                 llm=summary_llm,  # Use cost-optimized model for summaries
                 chat_memory=FirestoreChatMessageHistory(
-                    session_id=session_id,
-                    collection=f"users/{user_id}/chat_sessions"
+                    session_id=session_id, collection=f"users/{user_id}/chat_sessions"
                 ),
                 max_token_limit=self.settings.memory_max_token_limit,  # Configurable
-                return_messages=True,   # Compatible with agent
+                return_messages=True,  # Compatible with agent
                 ai_prefix="Assistant",
-                human_prefix="User"
+                human_prefix="User",
             )
 
             # Check if we have any documents - if not, return strict message
@@ -158,21 +164,29 @@ Context: {context}"""
                 memory.save_context({"input": question}, {"output": no_docs_message})
 
                 # Store session metadata even when no docs found and get generated name
-                generated_name = await self._store_session_metadata(user_id, session_id, class_id, question, no_docs_message, class_name, domain_type)
+                generated_name = await self._store_session_metadata(
+                    user_id,
+                    session_id,
+                    class_id,
+                    question,
+                    no_docs_message,
+                    class_name,
+                    domain_type,
+                )
 
                 return {
                     "response": no_docs_message,
                     "session_id": session_id,
                     "sources": [],
                     "context_count": 0,
-                    "chat_name": generated_name  # Include generated ChatGPT-style name
+                    "chat_name": generated_name,  # Include generated ChatGPT-style name
                 }
 
             # Format context documents for the agent
             formatted_docs = []
             for i, doc in enumerate(context_docs, 1):
-                source = doc.get('source', 'Unknown')
-                content = doc.get('content', '')
+                source = doc.get("source", "Unknown")
+                content = doc.get("content", "")
                 formatted_docs.append(f"[{i}] Source: {source}\n{content}")
             context_text = f"\n\nRelevant documents:\n{chr(10).join(formatted_docs)}"
 
@@ -220,15 +234,25 @@ Context: {context}"""
             #         pass
 
             # Store session metadata with class_id for filtering and get generated name
-            generated_name = await self._store_session_metadata(user_id, session_id, class_id, question, response_content, class_name, domain_type)
+            generated_name = await self._store_session_metadata(
+                user_id,
+                session_id,
+                class_id,
+                question,
+                response_content,
+                class_name,
+                domain_type,
+            )
 
             # Extract sources
             sources = [doc.get("source", "Unknown") for doc in context_docs]
 
-            logger.info("RAG chat completed",
-                       session_id=session_id,
-                       user_id=user_id,
-                       context_count=len(context_docs))
+            logger.info(
+                "RAG chat completed",
+                session_id=session_id,
+                user_id=user_id,
+                context_count=len(context_docs),
+            )
 
             return {
                 "response": response_content,
@@ -236,23 +260,31 @@ Context: {context}"""
                 "sources": sources,
                 "context_docs": context_docs,  # Pass full context docs for citation processing
                 "context_count": len(context_docs),
-                "chat_name": generated_name  # Include generated ChatGPT-style name
+                "chat_name": generated_name,  # Include generated ChatGPT-style name
             }
 
         except Exception as e:
-            logger.error("RAG pipeline failed",
-                        session_id=session_id,
-                        user_id=user_id,
-                        error=str(e))
+            logger.error(
+                "RAG pipeline failed",
+                session_id=session_id,
+                user_id=user_id,
+                error=str(e),
+            )
 
             return {
                 "response": "I'm sorry, I encountered an error processing your message.",
                 "session_id": session_id,
                 "sources": [],
-                "context_count": 0
+                "context_count": 0,
             }
 
-    async def simple_chat(self, question: str, user_id: str = None, class_id: str = None, context_docs: list[dict] = None) -> str:
+    async def simple_chat(
+        self,
+        question: str,
+        user_id: str = None,
+        class_id: str = None,
+        context_docs: list[dict] = None,
+    ) -> str:
         """Simple chat using proper LangChain retrieval chain."""
 
         try:
@@ -264,14 +296,18 @@ Context: {context}"""
             else:
                 # Use document chain with provided context
                 from langchain_core.documents import Document
-                docs = [Document(page_content=doc["content"], metadata=doc.get("metadata", {}))
-                       for doc in (context_docs or [])]
+
+                docs = [
+                    Document(
+                        page_content=doc["content"], metadata=doc.get("metadata", {})
+                    )
+                    for doc in (context_docs or [])
+                ]
 
                 document_chain = self._build_rag_chain()
-                response = await document_chain.ainvoke({
-                    "context": docs,
-                    "input": question
-                })
+                response = await document_chain.ainvoke(
+                    {"context": docs, "input": question}
+                )
                 return response
 
         except Exception as e:
@@ -281,8 +317,8 @@ Context: {context}"""
     async def _generate_chat_name(self, question: str, response: str = None) -> str:
         """Generate a concise, descriptive name for the chat based on the user's question and AI response."""
         try:
-            from langchain_openai import ChatOpenAI
             from langchain.schema import HumanMessage, SystemMessage
+            from langchain_openai import ChatOpenAI
 
             # Use configurable fast, cheap model for naming (ChatGPT-style)
             llm = ChatOpenAI(
@@ -305,12 +341,14 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
             context = f"User's message: {question}"
             if response:
                 # Truncate response to first 200 chars for naming context
-                truncated_response = response[:200] + "..." if len(response) > 200 else response
+                truncated_response = (
+                    response[:200] + "..." if len(response) > 200 else response
+                )
                 context += f"\nAI response: {truncated_response}"
 
             messages = [
                 SystemMessage(content=system_prompt),
-                HumanMessage(content=context)
+                HumanMessage(content=context),
             ]
 
             response = await llm.ainvoke(messages)
@@ -327,14 +365,26 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
             # Fallback to simple truncation
             return question[:40] + "..." if len(question) > 40 else question
 
-    async def _store_session_metadata(self, user_id: str, session_id: str, class_id: str, question: str, response: str = None, class_name: str = None, domain_type: str = None) -> str:
+    async def _store_session_metadata(
+        self,
+        user_id: str,
+        session_id: str,
+        class_id: str,
+        question: str,
+        response: str = None,
+        class_name: str = None,
+        domain_type: str = None,
+    ) -> str:
         """Store session metadata for filtering and organization. Returns the chat name."""
         try:
-            from google.cloud import firestore
             from datetime import datetime, timezone
 
+            from google.cloud import firestore
+
             db = firestore.Client(project=self.settings.google_cloud_project)
-            session_ref = db.collection(f"users/{user_id}/chat_sessions").document(session_id)
+            session_ref = db.collection(f"users/{user_id}/chat_sessions").document(
+                session_id
+            )
 
             # Check if session document exists, if not create it
             session_doc = session_ref.get()
@@ -361,10 +411,10 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
                 # Optionally regenerate name if current name seems generic/incomplete
                 # This helps improve session names as conversations develop
                 should_regenerate = (
-                    current_name == "Chat" or
-                    current_name.endswith("...") or
-                    len(current_name) < 10 or
-                    current_name.startswith("Chat ")
+                    current_name == "Chat"
+                    or current_name.endswith("...")
+                    or len(current_name) < 10
+                    or current_name.startswith("Chat ")
                 )
 
                 update_data = {
@@ -380,12 +430,19 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
                     if new_name and new_name != current_name:
                         update_data["name"] = new_name
                         current_name = new_name
-                        logger.info("Updated session name", session_id=session_id, old_name=existing_data.get("name"), new_name=new_name)
+                        logger.info(
+                            "Updated session name",
+                            session_id=session_id,
+                            old_name=existing_data.get("name"),
+                            new_name=new_name,
+                        )
 
                 session_ref.update(update_data)
                 return current_name
 
         except Exception as e:
-            logger.error("Failed to store session metadata", error=str(e), session_id=session_id)
+            logger.error(
+                "Failed to store session metadata", error=str(e), session_id=session_id
+            )
             # Fallback: return a simple name based on the question
             return question[:40] + "..." if len(question) > 40 else question

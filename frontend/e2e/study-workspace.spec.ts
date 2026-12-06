@@ -61,10 +61,7 @@ test('classes keep source-backed conversations separate and restore across a new
   await answer.getByRole('button', { name: 'Optics lab.docx' }).first().click();
   await expect(page.getByRole('dialog').getByRole('link', { name: 'Open original file' })).toBeVisible();
   await page.getByRole('button', { name: 'Close source' }).click();
-  await createClass(page, 'Botany');
   await choose(page, 'Home');
-  await expect(page.getByText('No chats yet', { exact: true }).filter({ visible: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   const other = await browser.newContext({ viewport: { width: 1400, height: 950 } });
   try {
@@ -81,7 +78,22 @@ test('classes keep source-backed conversations separate and restore across a new
     ).toBeVisible();
     await desktop.getByText(question, { exact: true }).filter({ visible: true }).first().click();
     await expect(desktop.locator('.citation-content:visible').first()).toContainText('37');
+
+    const followUp = 'How many milliseconds is the reference exposure?';
+    const desktopQuestion = desktop.getByLabel('Your question').filter({ visible: true });
+    await desktopQuestion.fill(followUp);
+    await desktopQuestion.press('Enter');
+    await expect(desktop.locator('.citation-content:visible').nth(1)).toContainText('37', { timeout: 60_000 });
+
+    // Reopen the same conversation in the original tab without reloading it.
+    await page.getByText(question, { exact: true }).filter({ visible: true }).first().click();
+    await expect(page.getByText(followUp, { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.locator('.citation-content:visible').nth(1)).toContainText('37');
   } finally {
     await other.close();
   }
+  await createClass(page, 'Botany');
+  await choose(page, 'Home');
+  await expect(page.getByText('No chats yet', { exact: true }).filter({ visible: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

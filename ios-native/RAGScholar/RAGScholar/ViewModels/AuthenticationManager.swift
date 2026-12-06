@@ -76,11 +76,20 @@ class AuthenticationManager: ObservableObject {
                 self?.isAuthenticated = user != nil
                 self?.isLoading = false
 
-                // Fetch profile in background (don't block auth completion)
-                if user != nil {
-                    Task {
-                        await self?.fetchUserProfile()
+                if let user {
+                    do {
+                        try await user.reload()
+                    } catch let error as NSError {
+                        let invalid: [AuthErrorCode] = [.userDisabled, .userNotFound, .invalidUserToken, .userTokenExpired]
+                        if error.domain == AuthErrors.domain,
+                           invalid.contains(where: { $0.rawValue == error.code }),
+                           Auth.auth().currentUser?.uid == user.uid {
+                            try? self?.signOut()
+                        }
+                        return
                     }
+                    guard Auth.auth().currentUser?.uid == user.uid else { return }
+                    await self?.fetchUserProfile()
                 } else {
                     self?.userProfile = nil
                 }

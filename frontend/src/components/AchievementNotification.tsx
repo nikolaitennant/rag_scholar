@@ -11,7 +11,7 @@ interface Achievement {
 
 interface AchievementNotificationProps {
   achievement: Achievement;
-  onClose: () => void;
+  onClose: (id: string) => void;
 }
 
 export const AchievementNotification: React.FC<AchievementNotificationProps> = ({
@@ -21,28 +21,19 @@ export const AchievementNotification: React.FC<AchievementNotificationProps> = (
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
-    // Animate in
     const timer = setTimeout(() => setIsVisible(true), 100);
-
-    // Auto-close after 5 seconds
-    const autoClose = setTimeout(() => {
-      setIsVisible(false);
-      setTimeout(onClose, 300);
-    }, 5000);
+    const fade = setTimeout(() => setIsVisible(false), 5000);
+    const autoClose = setTimeout(() => onClose(achievement.id), 5300);
 
     return () => {
       clearTimeout(timer);
+      clearTimeout(fade);
       clearTimeout(autoClose);
     };
-  }, [onClose]);
-
-  const handleClose = () => {
-    setIsVisible(false);
-    setTimeout(onClose, 300);
-  };
+  }, [achievement.id, onClose]);
 
   return (
-    <div className={`fixed top-4 right-4 z-50 transform transition-all duration-300 ${
+    <div role="status" className={`pointer-events-none fixed top-4 right-4 z-50 transform transition-all duration-300 ${
       isVisible ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0'
     }`}>
       <div className="bg-gradient-to-r from-yellow-400 to-orange-500 dark:from-yellow-500 dark:to-orange-600
@@ -66,8 +57,9 @@ export const AchievementNotification: React.FC<AchievementNotificationProps> = (
             </div>
           </div>
           <button
-            onClick={handleClose}
-            className="text-white/80 hover:text-white p-1 rounded"
+            onClick={() => onClose(achievement.id)}
+            aria-label="Dismiss achievement"
+            className="pointer-events-auto text-white/80 hover:text-white p-1 rounded"
           >
             <X className="w-4 h-4" />
           </button>

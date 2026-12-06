@@ -145,7 +145,13 @@ const AppContent: React.FC = () => {
   const [isResetPasswordMode, setIsResetPasswordMode] = useState(false);
   const [showAdvancedParams, setShowAdvancedParams] = useState(false);
   const [sessions, setSessions] = useState<any[]>([]);
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [currentSessionId, updateCurrentSessionId] = useState<string | null>(null);
+  const threadRevision = useRef(0);
+  const setCurrentSessionId = useCallback((id: string | null) => {
+    threadRevision.current += 1;
+    setIsChatLoading(false);
+    updateCurrentSessionId(id);
+  }, []);
   const [loadingSessions, setLoadingSessions] = useState(false);
 
   // Mobile settings useEffect hooks
@@ -559,9 +565,11 @@ const AppContent: React.FC = () => {
 
   // Handlers
   const handleSendMessage = async (content: string) => {
+    const revision = ++threadRevision.current;
     setMobilePage('chat');
     // Parse for special commands
     const { parseCommand, formatCommandForBackend } = await import('./utils/commandParser');
+    if (revision !== threadRevision.current) return;
     const command = parseCommand(content);
 
     let messageToSend = content;
@@ -587,17 +595,11 @@ const AppContent: React.FC = () => {
     }
 
     const userMessage: Message = { role: 'user', content };
-    setMessages(prev => {
-      const newMessages = [...prev, userMessage];
-      // Cache messages for this session
-      if (currentSessionId) {
-        setSessionChatHistory(prevHistory => ({
-          ...prevHistory,
-          [currentSessionId]: newMessages
-        }));
-      }
-      return newMessages;
-    });
+    const outgoing = [...messages, userMessage];
+    setMessages(outgoing);
+    if (currentSessionId) {
+      setSessionChatHistory(prev => ({ ...prev, [currentSessionId]: outgoing }));
+    }
 
     setIsChatLoading(true);
 
@@ -614,7 +616,8 @@ const AppContent: React.FC = () => {
       // Update current session ID if this was a new session
       // Update sessions list (ChatGPT-style)
       const sessionId = response.session_id;
-      setCurrentSessionId(sessionId);
+      const stillViewing = revision === threadRevision.current;
+      if (stillViewing) updateCurrentSessionId(sessionId);
       const existingSession = sessions.find(s => s.id === sessionId);
 
       if (!existingSession || isNewChatSession) {
@@ -632,7 +635,7 @@ const AppContent: React.FC = () => {
 
         // Add the new session to the top of the list instantly
         setSessions(prev => [newSession, ...prev.filter(s => s.id !== sessionId)]);
-        setIsNewChatSession(false);
+        if (stillViewing) setIsNewChatSession(false);
       } else {
         // Update existing session and move to top (for continuing old chats)
         setSessions(prev => {
@@ -655,17 +658,9 @@ const AppContent: React.FC = () => {
         citations: response.citations ?? [],
       };
 
-      setMessages(prev => {
-        const newMessages = [...prev, assistantMessage];
-        // Cache messages for this session
-        if (currentSessionId) {
-          setSessionChatHistory(prevHistory => ({
-            ...prevHistory,
-            [currentSessionId]: newMessages
-          }));
-        }
-        return newMessages;
-      });
+      const saved = [...outgoing, assistantMessage];
+      setSessionChatHistory(prev => ({ ...prev, [sessionId]: saved }));
+      if (stillViewing) setMessages(saved);
 
       // Check for new achievements and refresh user profile after chat (with small delay)
       setTimeout(async () => {
@@ -682,9 +677,9 @@ const AppContent: React.FC = () => {
       ));
 
       const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
-      setApiError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The answer could not be saved. Check your connection and try again.');
+      if (revision === threadRevision.current) setApiError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The answer could not be saved. Check your connection and try again.');
     } finally {
-      setIsChatLoading(false);
+      if (revision === threadRevision.current) setIsChatLoading(false);
     }
   };
 
@@ -713,53 +708,29 @@ const AppContent: React.FC = () => {
     const thread = sessions.find(candidate => candidate.id === sessionId);
     if (thread) setActiveClass(userClasses.find(course => course.id === thread.class_id) || null);
 
-    // Prevent double-clicks by checking if already loading this session
-    if (currentSessionId === sessionId && !isNewChatSession) {
-      return;
-    }
+    if (currentSessionId === sessionId && isChatLoading) return;
 
-    // Save current messages to cache before switching
-    if (currentSessionId && messages.length > 0) {
-      setSessionChatHistory(prev => ({
-        ...prev,
-        [currentSessionId]: messages
-      }));
-    }
-
-    // Instantly switch UI to new session
+    const cached = currentSessionId === sessionId ? messages : sessionChatHistory[sessionId] || [];
     setCurrentSessionId(sessionId);
+    const revision = threadRevision.current;
     setIsNewChatSession(false);
+    setMessages(cached);
+    setIsChatLoading(true);
 
-    // Check if we have cached messages (instant display like ChatGPT)
-    const cachedMessages = sessionChatHistory[sessionId] || [];
-
-    if (cachedMessages.length > 0) {
-      // Show cached messages instantly (ChatGPT behavior)
-      setMessages(cachedMessages);
-    } else {
-      // No cache - show empty state and load from Firestore (LangChain)
-      setMessages([]);
-      setIsChatLoading(true);
-
-      // Use LangChain's FirestoreChatMessageHistory via our API
-      apiService.getSessionMessages(sessionId)
-        .then(sessionData => {
-          // Remove the race condition check - always update if we get data
-          const freshMessages = sessionData.messages || [];
-          setMessages(freshMessages);
-          // Cache for next time
-          setSessionChatHistory(prev => ({
-            ...prev,
-            [sessionId]: freshMessages
-          }));
-        })
-        .catch(error => console.error('Failed to load session:', error))
-        .finally(() => setIsChatLoading(false));
-    }
-
-    // Note: activeClass is a user class, not a domain type
-    // The caching by sessionId is what matters for fast switching
-
+    // A different device may have continued the conversation since it was last open.
+    apiService.getSessionMessages(sessionId)
+      .then((session) => {
+        if (revision !== threadRevision.current) return;
+        const fresh = session.messages || [];
+        setMessages(fresh);
+        setSessionChatHistory(prev => ({ ...prev, [sessionId]: fresh }));
+      })
+      .catch(() => {
+        if (revision === threadRevision.current) setApiError('Couldn’t refresh this conversation. Please reopen it to try again.');
+      })
+      .finally(() => {
+        if (revision === threadRevision.current) setIsChatLoading(false);
+      });
   };
 
   const handleRenameSession = async (sessionId: string, newName: string) => {
@@ -2377,7 +2348,7 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Achievement Notifications */}
-      {newlyUnlocked.map((achievement) => (
+      {newlyUnlocked.slice(0, 1).map((achievement) => (
         <AchievementNotification
           key={`${achievement.id}-${achievement.unlocked_at}`}
           achievement={{
@@ -2387,7 +2358,7 @@ const AppContent: React.FC = () => {
             points: achievement.points,
             icon: achievement.icon
           }}
-          onClose={() => dismissNotification(achievement.id)}
+          onClose={dismissNotification}
         />
       ))}
 

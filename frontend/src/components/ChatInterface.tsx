@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, MessageSquare, Heart } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { Message } from '../types';
 import ReactMarkdown from 'react-markdown';
 import { useTheme } from '../contexts/ThemeContext';
@@ -24,9 +24,6 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   messages,
   onSendMessage,
   isLoading,
-  currentDomain,
-  activeCollection,
-  userName = 'User',
   sidebarOpen = true,
 }) => {
   const { theme } = useTheme();
@@ -92,38 +89,16 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         /* ChatGPT-style centered layout for empty state */
         <div className="flex-1 flex flex-col items-center justify-center p-4">
           <div className={`mx-auto ${getResponsiveWidth()}`}>
-            <div className={`text-center mb-12 ${
-              theme === 'dark' ? 'text-white/70' : 'text-black/70'
-            }`}>
-              <div className={`text-xl font-semibold text-center mb-4 ${
-                theme === 'dark' ? 'text-white' : 'text-black'
-              }`}>
-                <span>
-                  {(() => {
-                    const hour = new Date().getHours();
-                    if (hour < 12) return `Good morning, ${userName}!`;
-                    if (hour < 17) return `Good afternoon, ${userName}!`;
-                    return `Good evening, ${userName}!`;
-                  })()}
-                </span>
-                <Heart className="w-5 h-5 text-violet-400 animate-pulse inline-block ml-2" style={{ verticalAlign: 'middle', transform: 'translateY(-1.5px)' }} />
-              </div>
-              <p className={`text-sm mb-6 ${
-                theme === 'dark' ? 'text-white/60' : 'text-black/60'
-              }`}>
-                Ask questions about your documents
-              </p>
-              {libraryUpload}
-            </div>
+            <div className="mb-8">{libraryUpload}</div>
 
             {/* Large centered input */}
-            <form onSubmit={handleSubmit} className="w-full max-w-lg mx-auto">
+            <form onSubmit={handleSubmit} className="w-full mx-auto" style={{ maxWidth: "34rem" }}>
               <div className="relative">
                 <input
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask anything..."
+                  placeholder="Ask about your documents…" aria-label="Your question"
                   className={`w-full backdrop-blur-sm border rounded-full px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all duration-200 shadow-lg ${
                     theme === 'dark'
                       ? 'bg-white/10 border-white/20 text-white placeholder-white/50'
@@ -132,7 +107,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   disabled={isLoading}
                 />
                 <button
-                  type="submit"
+                  type="submit" aria-label="Send question"
                   disabled={!input.trim() || isLoading}
                   className={`absolute right-2 top-1/2 transform -translate-y-1/2 p-1.5 rounded-xl transition-all duration-200 ${
                     input.trim() && !isLoading
@@ -281,7 +256,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 setInput(value);
                 setShowCommandSuggestions(value.startsWith('/'));
               }}
-              placeholder="Ask anything..."
+              placeholder="Ask about your documents…" aria-label="Your question"
               className={`w-full backdrop-blur-sm border rounded-full px-4 py-2 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all duration-200 ${
                 theme === 'dark'
                   ? 'bg-white/10 border-white/20 text-white placeholder-white/50'
@@ -290,7 +265,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
               disabled={isLoading}
             />
             <button
-              type="submit"
+              type="submit" aria-label="Send question"
               disabled={!input.trim() || isLoading}
               className={`absolute right-2 top-1/2 transform -translate-y-1/2 p-1.5 rounded-xl transition-all duration-200 ${
                 input.trim() && !isLoading

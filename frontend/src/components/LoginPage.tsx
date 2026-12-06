@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Eye, EyeOff, Mail, Lock, User, Heart, Sparkles, BookOpen, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { ThemeToggle } from './ThemeToggle';
+import './Reader.css';
 
 interface LoginPageProps {
   onLogin: (email: string, password: string) => Promise<void>;
@@ -11,304 +12,94 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onResetPassword }) => {
   const { theme, themeMode, toggleTheme } = useTheme();
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isForgotPassword, setIsForgotPassword] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: ''
-  });
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const nameInputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  // Focus name input and clear form when switching to signup mode
-  useEffect(() => {
-    if (isSignUp && nameInputRef.current) {
-      // Clear form data when switching to signup
-      setFormData({ name: '', email: '', password: '' });
-      setError(null);
-      setTimeout(() => {
-        nameInputRef.current?.focus();
-      }, 100);
-    } else if (!isSignUp) {
-      // Clear form data when switching back to login
-      setFormData({ name: '', email: '', password: '' });
-      setError(null);
-    }
-  }, [isSignUp]);
+  function switchMode(next: typeof mode) {
+    setMode(next);
+    setPassword('');
+    setShowPassword(false);
+    setError('');
+    setNotice('');
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setError(null);
-    setSuccessMessage(null);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
     try {
-      if (isForgotPassword) {
-        if (onResetPassword) {
-          await onResetPassword(formData.email);
-          setSuccessMessage('Password reset email sent! Check your inbox.');
-        }
-      } else if (isSignUp) {
-        await onSignUp(formData.name, formData.email, formData.password);
+      if (mode === 'reset') {
+        await onResetPassword?.(email.trim());
+        setNotice('Check your inbox for a password reset link.');
+      } else if (mode === 'signup') {
+        await onSignUp(name.trim(), email.trim(), password);
       } else {
-        await onLogin(formData.email, formData.password);
+        await onLogin(email.trim(), password);
       }
-    } catch (error) {
-      console.error('Authentication error:', error);
-      setError(
-        error instanceof Error
-          ? error.message
-          : typeof error === 'string'
-            ? error
-            : error && typeof error === 'object' && 'message' in error
-              ? String(error.message)
-              : 'An error occurred during authentication'
-      );
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Please check your details and try again.');
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
-  };
+  }
 
-  return (
-    <div className={`min-h-screen flex relative overflow-hidden ${
-      theme === 'dark'
-        ? 'bg-[#1C1C1E]'
-        : 'bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50'
-    }`}>
-
-      {/* Theme Toggle with hover area */}
-      <div
-        className="fixed top-0 right-0 w-20 h-20 z-10 flex items-start justify-end p-4 group"
-      >
-        <div className="transition-all duration-300 opacity-0 scale-95 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:pointer-events-auto">
-          <ThemeToggle theme={theme} themeMode={themeMode} onToggle={toggleTheme} />
-        </div>
-      </div>
-
-      {/* Left side - Branding */}
-      <div className="hidden lg:flex lg:flex-1 flex-col justify-center px-12 relative">
-        <div className="mx-auto max-w-md">
-          <div className="text-center mb-8">
-            <div className="w-20 h-20 bg-gradient-to-r from-purple-500 to-pink-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-2xl">
-              <BookOpen className="w-10 h-10 text-white" />
+  const action = mode === 'login' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset email';
+  return <main className="reader-entry" data-theme={theme}>
+    <header className="reader-masthead">
+      <span className="reader-wordmark">RAG Scholar</span>
+      <ThemeToggle theme={theme} themeMode={themeMode} onToggle={toggleTheme} />
+    </header>
+    <div className="reader-entry-grid">
+      <section className="reader-intro">
+        <h1>Ask a question.<br /> Find the passage.</h1>
+        <p>Read across your documents and open the words behind each answer.</p>
+        <figure className="reader-photo">
+          <img src="/examples/ingenuity-shadow.jpg" width="640" height="480"
+            alt="Ingenuity’s shadow on the surface of Mars, photographed from the helicopter during its first flight." />
+          <figcaption><span>From the sample library <strong>Ingenuity’s first flight</strong></span>
+            <a href="https://science.nasa.gov/photojournal/ingenuitys-first-black-and-white-image-from-the-air/" target="_blank" rel="noreferrer">NASA/JPL-Caltech ↗</a>
+          </figcaption>
+        </figure>
+      </section>
+      <section className="reader-access" aria-labelledby="reader-access-title">
+        <h2 id="reader-access-title">{mode === 'login' ? 'Open your library' : mode === 'signup' ? 'Create your library' : 'Reset your password'}</h2>
+        <p>{mode === 'login' ? 'Sign in to your documents and conversations.' : mode === 'signup'
+          ? 'Add a document of your own or try the first-flight note.' : 'We’ll email you a link to set a new password.'}</p>
+        <form onSubmit={submit}>
+          {mode === 'signup' && <label>Full name
+            <input required type="text" autoComplete="name" value={name} placeholder="Enter your full name"
+              onChange={event => setName(event.target.value)} /></label>}
+          <label>Email address
+            <input required type="email" autoComplete="email" value={email} placeholder="Enter your email"
+              onChange={event => setEmail(event.target.value)} /></label>
+          {mode !== 'reset' && <div>
+            <label htmlFor="reader-password">Password</label>
+            <div className="reader-password">
+              <input id="reader-password" type={showPassword ? 'text' : 'password'} required
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                value={password} placeholder="Enter your password" onChange={event => setPassword(event.target.value)} />
+              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
             </div>
-            <h1 className={`text-4xl font-bold mb-4 ${
-              theme === 'dark' ? 'text-white' : 'text-black'
-            }`}>
-              RAG Scholar
-            </h1>
-            <p className={`text-lg ${
-              theme === 'dark' ? 'text-white/70' : 'text-black/70'
-            }`}>
-              Your AI-powered study buddy with citation-backed answers
-            </p>
-          </div>
-
-          <div className="space-y-6">
-            <div className={`backdrop-blur-sm rounded-xl p-6 border ${
-              theme === 'dark'
-                ? 'bg-white/5 border-white/10'
-                : 'bg-black/5 border-black/10'
-            }`}>
-              <div className="flex items-center gap-3 mb-3">
-                <Sparkles className="w-5 h-5 text-purple-400" />
-                <h3 className={`font-semibold ${
-                  theme === 'dark' ? 'text-white' : 'text-black'
-                }`}>Smart Citations</h3>
-              </div>
-              <p className={`text-sm ${
-                theme === 'dark' ? 'text-white/70' : 'text-black/70'
-              }`}>
-                Every answer comes with source references and relevance scores
-              </p>
-            </div>
-
-            <div className="backdrop-blur-sm rounded-xl p-6 border bg-white/5 border-white/10">
-              <div className="flex items-center gap-3 mb-3">
-                <Zap className="w-5 h-5 text-yellow-400" />
-                <h3 className="font-semibold text-white">Achievement System</h3>
-              </div>
-              <p className="text-sm text-white/70">
-                Earn points and unlock achievements as you research
-              </p>
-            </div>
-
-            <div className="backdrop-blur-sm rounded-xl p-6 border bg-white/5 border-white/10">
-              <div className="flex items-center gap-3 mb-3">
-                <Heart className="w-5 h-5 text-pink-400" />
-                <h3 className="font-semibold text-white">Personalized Experience</h3>
-              </div>
-              <p className="text-sm text-white/70">
-                Custom classes, personal greetings, and tailored AI responses
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right side - Login Form */}
-      <div className="flex-1 flex flex-col justify-center items-center px-8 sm:px-12 lg:px-16 relative">
-        <div className="w-full max-w-sm">
-          <div className="text-center mb-8">
-            <h2 className="text-3xl font-bold mb-2 text-white">
-              {isForgotPassword ? 'Reset Password' : isSignUp ? 'Create Account' : 'Welcome Back'}
-            </h2>
-            <p className="text-sm text-white/60">
-              {isForgotPassword
-                ? 'Enter your email to receive a password reset link'
-                : isSignUp
-                ? 'Get started with your AI study assistant'
-                : 'Sign in to continue your AI-powered study journey'
-              }
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {isSignUp && !isForgotPassword && (
-              <div>
-                <label className="block text-sm font-medium mb-2 text-white/80">
-                  Full Name
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-white/40" />
-                  <input
-                    ref={nameInputRef}
-                    type="text"
-                    required
-                    value={formData.name}
-                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                    className={`login-input w-full pl-12 pr-4 py-3 rounded-full border-0 focus:ring-2 focus:ring-violet-500 focus:bg-violet-500/10 focus:outline-none transition-colors ${
-                      theme === 'dark'
-                        ? 'bg-white/10 text-white placeholder-white/50'
-                        : 'bg-black/5 text-black placeholder-black/50'
-                    }`}
-                    placeholder="Enter your full name"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium mb-2 text-white/80">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-white/40" />
-                <input
-                  type="email"
-                  required
-                  value={formData.email}
-                  onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                  className={`login-input w-full pl-12 pr-4 py-3 rounded-full border-0 focus:ring-2 focus:ring-violet-500 focus:bg-violet-500/10 focus:outline-none transition-colors ${
-                    theme === 'dark'
-                      ? 'bg-white/10 text-white placeholder-white/50'
-                      : 'bg-black/5 text-black placeholder-black/50'
-                  }`}
-                  placeholder="Enter your email"
-                />
-              </div>
-            </div>
-
-            {!isForgotPassword && (
-              <div className="space-y-2">
-                <label className="block text-sm font-medium mb-2 text-white/80">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-white/40" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={formData.password}
-                    onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                    className={`login-input w-full pl-12 pr-12 py-3 rounded-full border-0 focus:ring-2 focus:ring-violet-500 focus:bg-violet-500/10 focus:outline-none transition-colors ${
-                      theme === 'dark'
-                        ? 'bg-white/10 text-white placeholder-white/50'
-                        : 'bg-black/5 text-black placeholder-black/50'
-                    }`}
-                    placeholder="Enter your password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-white/40 hover:text-white/60"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-                {!isSignUp && onResetPassword && (
-                  <div className="text-right">
-                    <button
-                      type="button"
-                      onClick={() => setIsForgotPassword(true)}
-                      className="text-sm hover:underline text-white/60 hover:text-white"
-                    >
-                      Forgot your password?
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {error && (
-              <div className="p-3 rounded-xl border bg-red-900/20 border-red-500/30 text-red-400">
-                <p className="text-sm text-center">{error}</p>
-              </div>
-            )}
-
-            {successMessage && (
-              <div className="p-3 rounded-xl border bg-green-900/20 border-green-500/30 text-green-400">
-                <p className="text-sm text-center">{successMessage}</p>
-              </div>
-            )}
-
-            <div className="flex justify-center">
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="px-8 py-3 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white font-medium rounded-full transition-all duration-200 shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
-              >
-              {isLoading ? (
-                <div className="flex items-center justify-center">
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></div>
-                  {isForgotPassword ? 'Sending Reset Email...' : isSignUp ? 'Creating Account...' : 'Signing In...'}
-                </div>
-              ) : (
-                isForgotPassword ? 'Send Reset Email' : isSignUp ? 'Create Account' : 'Sign In'
-              )}
-              </button>
-            </div>
-          </form>
-
-          <div className="mt-6 text-center space-y-3">
-            <button
-              onClick={() => {
-                if (isForgotPassword) {
-                  setIsForgotPassword(false);
-                  setSuccessMessage(null);
-                  setError(null);
-                } else {
-                  setIsSignUp(!isSignUp);
-                  setError(null);
-                  setSuccessMessage(null);
-                }
-              }}
-              className="text-sm hover:underline text-white/60 hover:text-white"
-            >
-              {isForgotPassword
-                ? 'Back to sign in'
-                : isSignUp
-                ? 'Already have an account? Sign in'
-                : 'Need an account? Sign up'
-              }
-            </button>
-          </div>
-
-        </div>
-      </div>
+            {mode === 'login' && onResetPassword && <button type="button" className="reader-forgot"
+              onClick={() => switchMode('reset')}>Forgot your password?</button>}
+          </div>}
+          {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+          <button className="reader-submit" disabled={busy} type="submit">{busy ? 'Please wait…' : action}</button>
+        </form>
+        <button type="button" className="reader-switch" disabled={busy}
+          onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>
+          {mode === 'login' ? 'Need an account? Sign up' : mode === 'signup' ? 'Already have an account? Sign in' : 'Back to sign in'}
+        </button>
+      </section>
     </div>
-  );
+  </main>;
 };

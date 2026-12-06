@@ -17,7 +17,6 @@ import { CommandSuggestions } from './components/CommandSuggestions';
 import { TopNavigationBar } from './components/TopNavigationBar';
 import { ClassSwitcherDropdown } from './components/ClassSwitcherDropdown';
 import { GlobalSearchOverlay } from './components/GlobalSearchOverlay';
-import { ClassOnboarding } from './components/ClassOnboarding';
 import { useAchievements } from './hooks/useAchievements';
 import { apiService } from './services/api';
 import { getCommandSuggestions } from './utils/commandParser';
@@ -54,7 +53,7 @@ const AppContent: React.FC = () => {
   const [loadingStatus, setLoadingStatus] = useState('Initializing...');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [backgroundCommandCount, setBackgroundCommandCount] = useState(1);
-  const [mobilePage, setMobilePage] = useState<'chat' | 'home' | 'docs' | 'rewards' | 'settings'>('home');
+  const [mobilePage, setMobilePage] = useState<'chat' | 'home' | 'docs' | 'rewards' | 'settings'>('chat');
   const [settingsPage, setSettingsPage] = useState<'main' | 'account' | 'appearance' | 'api' | 'advanced' | 'help' | 'timezone'>('main');
   const [mobileRewardsTab, setMobileRewardsTab] = useState<'achievements' | 'store'>('achievements');
   const [previousRewardsTab, setPreviousRewardsTab] = useState<'achievements' | 'store'>('achievements');
@@ -108,7 +107,6 @@ const AppContent: React.FC = () => {
   // New navigation components state
   const [showClassSwitcher, setShowClassSwitcher] = useState(false);
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
 
   // Persist document filter to localStorage
   useEffect(() => {
@@ -183,15 +181,6 @@ const AppContent: React.FC = () => {
       setActiveClass(userClasses[0]);
     }
   }, [isAuthenticated, userClasses]);
-
-  // Show onboarding if no classes exist
-  useEffect(() => {
-    if (!isMobile || !isAuthenticated || appLoading) return;
-
-    if (userClasses.length === 0 && !showOnboarding && !localStorage.getItem('skip-onboarding-' + user?.uid)) {
-      setShowOnboarding(true);
-    }
-  }, [isMobile, isAuthenticated, userClasses, appLoading, showOnboarding, user?.uid]);
 
   // Configure Capacitor StatusBar for fullscreen appearance
   useEffect(() => {
@@ -808,7 +797,7 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const libraryUpload = <LibraryUpload busy={isDocumentLoading} onUpload={handleUploadDocument}
+  const libraryUpload = <LibraryUpload busy={isDocumentLoading || isChatLoading} onUpload={handleUploadDocument} onAsk={handleSendMessage}
     filenames={documents.filter(d => !activeClass || d.assigned_classes?.includes(activeClass.id)).map(d => d.filename)} />;
 
   const handleDeleteDocument = async (documentId: string) => {
@@ -1024,11 +1013,6 @@ const AppContent: React.FC = () => {
   };
 
   // Handlers for new navigation components
-  const handleOnboardingCreateClass = async (name: string, type: DomainType, description: string) => {
-    await handleCreateClass(name, type, description);
-    setShowOnboarding(false);
-  };
-
   const handleSearchSelectDocument = (documentId: string) => {
     // Navigate to docs page
     setMobilePage('docs');
@@ -2743,7 +2727,7 @@ const AppContent: React.FC = () => {
       {/* Mobile Layout */}
       <div className="md:hidden w-full h-screen relative bg-transparent">
         {/* Top Navigation Bar - Only on mobile */}
-        {isMobile && !showOnboarding && (
+        {isMobile && mobilePage !== 'chat' && (
           <TopNavigationBar
             activeClass={activeClass}
             onClassSwitcherClick={() => setShowClassSwitcher(true)}
@@ -3017,13 +3001,7 @@ const AppContent: React.FC = () => {
             onSelectChat={handleSearchSelectChat}
           />
 
-          {/* Class Onboarding */}
-          {showOnboarding && (
-            <ClassOnboarding
-              onCreateClass={handleOnboardingCreateClass}
-              onSkip={() => { localStorage.setItem("skip-onboarding-" + user?.uid, "1"); setShowOnboarding(false); }}
-            />
-          )}
+
         </>
       )}
       </div>

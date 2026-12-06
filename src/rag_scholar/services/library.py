@@ -4,6 +4,7 @@ import hashlib
 import io
 import mimetypes
 import re
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import islice
@@ -11,15 +12,19 @@ from pathlib import PurePath
 from uuid import uuid4
 from zipfile import ZipFile
 
+import pdfplumber
 from docx import Document as WordDocument
 from fastapi import HTTPException
 from google.api_core.exceptions import AlreadyExists, NotFound
 from google.cloud import firestore, storage
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.vector import Vector
+from pdfminer.psexceptions import PSException
+from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 from pypdf import PdfReader
 
 from rag_scholar.config.settings import get_settings
+from rag_scholar.services.pdf_tables import extract_sections
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_CHUNKS = 220
@@ -54,18 +59,38 @@ def read_doc(uid, doc_id):
     return data
 
 
+def pdf_sections(raw):
+    reader = PdfReader(io.BytesIO(raw))
+    if reader.is_encrypted:
+        raise HTTPException(422, "Unlock the PDF before uploading it.")
+    layout_errors = (MalformedPDFException, PdfminerException, PSException, ValueError)
+    with ExitStack() as stack:
+        try:
+            pages = stack.enter_context(pdfplumber.open(io.BytesIO(raw))).pages
+        except layout_errors:
+            pages = []
+        for i, original in enumerate(reader.pages):
+            sections = []
+            if i < len(pages):
+                page = pages[i]
+                try:
+                    sections = extract_sections(page)
+                except layout_errors:
+                    # Some accessible PDFs have a malformed drawing layer.
+                    sections = []
+                finally:
+                    page.close()
+            for section in sections or [original.extract_text() or ""]:
+                yield i + 1, section
+
+
 def parse_passages(filename, raw):
     suffix = PurePath(filename).suffix.lower()
     if suffix not in {".pdf", ".docx", ".txt", ".md"}:
         raise HTTPException(415, "Choose a PDF, Word, text or Markdown document.")
     try:
         if suffix == ".pdf":
-            pdf = PdfReader(io.BytesIO(raw))
-            if pdf.is_encrypted:
-                raise HTTPException(422, "Unlock the PDF before uploading it.")
-            pages = (
-                (i, page.extract_text() or "") for i, page in enumerate(pdf.pages, 1)
-            )
+            pages = pdf_sections(raw)
         elif suffix == ".docx":
             with ZipFile(io.BytesIO(raw)) as archive:
                 if sum(item.file_size for item in archive.infolist()) > MAX_BYTES * 4:

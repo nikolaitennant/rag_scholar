@@ -1,5 +1,6 @@
 """Run source-grounded reading checks against a disposable local emulator account."""
 
+import argparse
 import re
 import secrets
 from dataclasses import dataclass
@@ -63,9 +64,15 @@ def passes(case: Case, reply: dict) -> bool:
 
 
 def main() -> None:
-    headers = sign_in(
-        "signUp", f"evaluation-{uuid4().hex}@example.test", secrets.token_urlsafe(20)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--flight-log",
+        type=Path,
+        metavar="PDF",
+        help="Run the numbered-row checks on NASA's four-page Ingenuity flight log.",
     )
+    args = parser.parse_args()
+    cases = CASES
     files = [
         (
             MERIDIAN,
@@ -78,11 +85,33 @@ def main() -> None:
             "text/plain",
         ),
     ]
+    if args.flight_log:
+        filename = "NASA Ingenuity flight log.pdf"
+        files = [(filename, args.flight_log.read_bytes(), "application/pdf")]
+        cases = [
+            Case(
+                "According to the log, on what date did flight 72 take place?",
+                (
+                    (
+                        filename,
+                        4,
+                        r"(?:jan(?:uary)?\.?\s+18,?\s+2024|18\s+jan(?:uary)?\.?\s+2024)",
+                    ),
+                ),
+            ),
+            Case(
+                "How long did Ingenuity's first flight last, in seconds?",
+                ((filename, 1, r"\b39\.1\b"),),
+            ),
+        ]
+    headers = sign_in(
+        "signUp", f"evaluation-{uuid4().hex}@example.test", secrets.token_urlsafe(20)
+    )
     failed = []
     with httpx.Client(base_url=API, headers=headers, timeout=110) as reader:
         for file in files:
             reader.post("/documents/upload", files={"file": file}).raise_for_status()
-        for case in CASES:
+        for case in cases:
             result = reader.post("/chat/chat", json={"query": case.question})
             result.raise_for_status()
             answer = result.json()
@@ -93,7 +122,7 @@ def main() -> None:
             )
             if not ok:
                 failed.append(case.question)
-    print(f"{len(CASES) - len(failed)}/{len(CASES)} passed")
+    print(f"{len(cases) - len(failed)}/{len(cases)} passed")
     if failed:
         raise SystemExit(1)
 

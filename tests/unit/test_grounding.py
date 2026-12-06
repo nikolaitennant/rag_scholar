@@ -6,8 +6,13 @@ from docx import Document
 from fastapi import HTTPException
 
 from rag_scholar.services.conversations import legacy_messages
-from rag_scholar.services.grounding import checked_reply, numbered_excerpts
+from rag_scholar.services.grounding import (
+    checked_reply,
+    numbered_excerpts,
+    referenced_rows,
+)
 from rag_scholar.services.library import parse_passages
+from rag_scholar.services.pdf_tables import labelled_rows
 from rag_scholar.utils.encryption import APIKeyEncryption
 
 
@@ -49,6 +54,67 @@ def test_two_claims_from_one_passage_open_their_own_evidence():
     assert answer["response"] == "It took 21 days. [CITE:1] It cost 80 pounds. [CITE:2]"
     abstention = checked_reply(json.dumps({"claims": []}), excerpts)
     assert abstention["citations"] == [] and "[CITE:" not in abstention["response"]
+
+
+def test_a_table_heading_cannot_substantiate_a_number_in_a_different_row():
+    excerpts = [
+        {"source": "Flight log", "content": "Flight number and duration in seconds"},
+        {"source": "Flight log", "content": "1  39.1 seconds"},
+        {"source": "Flight log", "content": "2  51.9 seconds"},
+    ]
+    unsupported = {"evidence_id": 1, "text": "Flight 1 lasted 51.9 seconds."}
+    assert not checked_reply(json.dumps({"claims": [unsupported]}), excerpts)[
+        "citations"
+    ]
+    correct = {"evidence_id": 2, "text": "Flight 1 lasted 39.1 seconds."}
+    assert (
+        checked_reply(json.dumps({"claims": [correct]}), excerpts)["citations"][0][
+            "preview"
+        ]
+        == "1  39.1 seconds"
+    )
+
+
+def test_table_cells_keep_their_merged_column_heading_and_unit():
+    grid = [
+        ["Trial", "Depth", None, "Elapsed time"],
+        ["", "m", "ft", "seconds"],
+        ["1", "3", "9.8", "39.1"],
+        ["2", "5", "16.4", "51.9"],
+    ]
+    rows = labelled_rows(grid)
+    assert rows == [
+        "Trial: 1 | Depth (m): 3 | Depth (ft): 9.8 | Elapsed time (seconds): 39.1",
+        "Trial: 2 | Depth (m): 5 | Depth (ft): 16.4 | Elapsed time (seconds): 51.9",
+    ]
+    assert "trial: 1" in referenced_rows("How long was the first trial?")
+    assert "trial: 2" in referenced_rows("How long was trial 2?")
+    assert labelled_rows(grid[2:]) == []  # Headerless tables keep their source text.
+
+
+def test_a_correction_can_quote_the_measured_value_without_repeating_the_question():
+    source = "The measured frequency was 713 Hz."
+    excerpts = [{"source": "Sheet", "content": source}]
+    raw = json.dumps(
+        {"claims": [{"evidence_id": 1, "text": "It was 713 Hz, not 311 Hz."}]}
+    )
+    result = checked_reply(raw, excerpts, "Was it 311 Hz?")
+    assert result["response"] == f"“{source}” [CITE:1]"
+    assert not checked_reply(raw, excerpts, "Was it 910 Hz?")["citations"]
+
+
+def test_a_long_source_keeps_the_matching_excerpt_and_remaps_only_visible_ids():
+    passages = [
+        {
+            "source": "Log",
+            "content": ("The building was empty. " * 30) + "A thermometer broke.",
+        }
+    ]
+    excerpts, documents = numbered_excerpts(
+        passages, "What happened to the thermometer?", 70
+    )
+    assert [x["content"] for x in excerpts] == ["A thermometer broke."]
+    assert documents[0]["excerpts"] == [{"id": 1, "text": "A thermometer broke."}]
 
 
 def test_word_table_text_is_searchable():

@@ -24,6 +24,8 @@ The script runs Firebase Authentication, Firestore and Cloud Storage emulators u
 
 To stop the API and web client, press Ctrl-C. Stop the local database with `docker compose -f compose.local.yaml stop` so Firebase can export its state to the named volume for the next launch. Run `.venv/bin/python dev/smoke.py` while the app is up to exercise the workflow with disposable local accounts. Run `.venv/bin/python dev/evaluate.py` to check cited answers, missing facts and a mistaken premise against two example documents. For the browser test, run `npx --prefix frontend playwright install chromium` and `npm --prefix frontend run test:connected`, or set `RAG_BROWSER_CHANNEL=chrome` to use an installed Chrome.
 
+To check table reading against an independent document, download [NASA’s Ingenuity flight log](https://science.nasa.gov/wp-content/uploads/2024/06/ingenuity-helicopter-flight-log.pdf) and run `.venv/bin/python dev/evaluate.py --flight-log /path/to/flight-log.pdf`. It checks the first flight’s duration and the last flight’s date against their cited pages. For a ruled table with readable headings, the reader keeps each cell with its column name and unit. PDFs without recoverable table structure fall back to page text.
+
 ## Hosted setup
 
 The API verifies Firebase ID tokens against `GOOGLE_CLOUD_PROJECT` and accesses that project's Firestore and Cloud Storage with the runtime's Google credentials. Set `STORAGE_BUCKET` to the actual bucket name and supply a persistent Fernet `ENCRYPTION_KEY` through the hosting secret manager before enabling user-provided OpenAI keys. Keys are write-only in Settings. The hosted answer path uses the signed-in reader's saved provider key.

@@ -290,7 +290,7 @@ class DocumentManager: ObservableObject {
     }
 
     func validateFileType(_ url: URL) -> Bool {
-        let allowedTypes: [UTType] = [.pdf, .plainText, .text, .data]
+        let allowedTypes: [UTType] = LocalDevelopment.enabled ? [.pdf, .plainText, .text, .data] : [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText]
         let allowedExtensions = ["pdf", "txt", "md", "doc", "docx"]
 
         if let type = UTType(filenameExtension: url.pathExtension) {
@@ -338,6 +338,10 @@ class DocumentManager: ObservableObject {
             return cachedURL
         }
 
+        if !LocalDevelopment.enabled {
+            guard let document = documents.first(where:{ $0.id == documentId }) else { throw ReadingError.unreadable }
+            return try await cacheDocument(data: StudyWorkspace.original(documentId), for:document)
+        }
         // Get download URL from backend
         let downloadResponse = try await apiService.getDocumentDownloadURL(id: documentId)
 

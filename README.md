@@ -1,14 +1,16 @@
 # RAG Scholar
 
-RAG Scholar is a document question-answering app I built for students. Ask about a collection of papers, open a citation beneath the answer and read the passage it draws on. That last step matters when a plausible answer misrepresents its source.
+I built RAG Scholar as a study workspace for students. Each class has its own reading list and conversations. A student can return to a question, open the passage behind an answer and check it against the original. The web and SwiftUI apps share private classes, files and chat history through Firebase.
 
-[Try the live reader](https://ragscholar.nikolaitennant.com/reader) · [Explore the iPhone example](https://nikolaitennant.com/projects/#rag-scholar)
+[Open the study workspace](https://ragscholar.nikolaitennant.com/) · [Try the document reader without an account](https://ragscholar.nikolaitennant.com/reader) · [Explore the iPhone example](https://nikolaitennant.com/projects/#rag-scholar)
 
-<a href="https://nikolaitennant.com/projects/#rag-scholar"><img src="https://nikolaitennant.com/projects/rag-scholar/ios-citation.webp" width="235" alt="The iOS app showing the source passage behind an answer"></a>
+<a href="https://nikolaitennant.com/projects/#rag-scholar"><img src="https://nikolaitennant.com/projects/rag-scholar/ios-home.webp" width="215" alt="The native home screen with classes, learning progress and recent chats"></a>
 
 ## From question to source
 
-The public reader works without an account. Open a text-based PDF, Markdown or text file, ask a question and follow the highlighted answer back to the original page. MobileBERT selects a quotation from retrieved passages and can abstain. It runs on the reader’s device. A Firebase account lets the web and native clients share three private documents of up to 480 KB each through Google Cloud Firestore. Local files can be up to 4 MB and 24 pages. Firebase Hosting serves the web app on the free Spark plan.
+The hosted workspace uses device-side inference. In a class with reading material, MobileBERT returns a passage or withholds an answer. The browser combines BM25 and MiniLM embeddings when it ranks longer reading lists. The native app uses its Core ML reader. A class with no documents can take general study questions on a device with an available built-in language model. These answers are labelled separately and carry no source citations. [Reader evaluation](READER_EVALUATION.md)
+
+The free Firebase project hosts the client and saves three private originals per account, up to 768 KiB each. Class names, file assignments and conversations sync between web and iOS. The standalone reader opens local documents up to 4 MB, 24 PDF pages and 60,000 characters. Its questions stay on the device. The website reads PDFs with a text layer, Word (.docx), Markdown and plain text. The iOS file picker accepts PDF, Markdown and plain text.
 
 For longer answers across a collection, the separate Python service indexes passages by source and page, then combines lexical and semantic retrieval before asking a language model to write an answer. The answer pipeline builds citations from that material. A student can open the cited passage and judge how well it supports the answer. [Ingestion and original files](src/rag_scholar/services/library.py) · [Retrieval and answer verification](src/rag_scholar/services/grounding.py) · [Citation handling](src/rag_scholar/services/langchain_citations.py)
 
@@ -50,7 +52,7 @@ Before opening the pilot, check the existing project's resources and billing acc
 
 ## Clients
 
-- The [web client](frontend/) is built with React and TypeScript and uses a FastAPI backend.
+- The [web client](frontend/) is built with React and TypeScript. The hosted workspace connects directly to Firebase and the local stack uses FastAPI.
 - The [native iOS client](ios-native/RAGScholar/) is built with SwiftUI. Fetch the pinned native model with `./ios-native/fetch-reader-model.sh` before opening the Xcode project. The Debug simulator also connects to the local stack. The app has not been released on the App Store.
 
 [Architecture and development notes](RAG_SCHOLAR_ARCHITECTURE.md)

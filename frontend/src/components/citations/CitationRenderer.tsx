@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useRef, useState } from 'react';
 import type { Citation } from '../../types';
-import { apiService } from '../../services/api';
+import { apiService, hostedWorkspace } from '../../services/api';
 import { groupCitations } from './groupCitations';
 
 function Source({ citation }: { citation: Citation }) {
@@ -34,6 +34,8 @@ function Source({ citation }: { citation: Citation }) {
       <blockquote className="my-5 border-l-2 pl-4 whitespace-pre-wrap">{citation.preview}</blockquote>
       {original && <a className="underline" target="_blank" rel="noreferrer"
         href={original + (citation.page && citation.document_type?.toLowerCase() === 'pdf' ? '#page=' + citation.page : '')}>Open original file</a>}
+      {hostedWorkspace && original && citation.document_id && <a className="block mt-3 underline" target="_blank" rel="noreferrer"
+        href={'/reader?' + new URLSearchParams({source: citation.document_id, page: String(citation.page || 1)})}>Read in the document reader</a>}
       {!original && open && citation.document_id && <span role="status">{error || 'Loading original…'}</span>}
     </dialog>
   </>;

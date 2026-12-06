@@ -8,6 +8,7 @@ import { getCommandSuggestions } from '../utils/commandParser';
 import { CitationRenderer } from './citations/CitationRenderer';
 
 interface ChatInterfaceProps {
+  overview: React.ReactNode;
   libraryUpload: React.ReactNode;
   messages: Message[];
   onSendMessage: (message: string) => Promise<void>;
@@ -20,6 +21,7 @@ interface ChatInterfaceProps {
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = ({
+  overview,
   libraryUpload,
   messages,
   onSendMessage,
@@ -86,10 +88,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
           </div>
         </div>
       ) : messages.length === 0 ? (
-        /* ChatGPT-style centered layout for empty state */
-        <div className="flex-1 flex flex-col items-center justify-center p-4">
-          <div className={`mx-auto ${getResponsiveWidth()}`}>
-            <div className="mb-8">{libraryUpload}</div>
+        <main className="study-home-panel" data-theme={theme}>
+          <div className="study-home-body">
+            {overview}
+            {libraryUpload}
 
             {/* Large centered input */}
             <form onSubmit={handleSubmit} className="w-full mx-auto" style={{ maxWidth: "34rem" }}>
@@ -98,7 +100,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask about your documents…" aria-label="Your question"
+                  placeholder="Ask a study question…" aria-label="Your question"
                   className={`w-full backdrop-blur-sm border rounded-full px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all duration-200 shadow-lg ${
                     theme === 'dark'
                       ? 'bg-white/10 border-white/20 text-white placeholder-white/50'
@@ -122,7 +124,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
               </div>
             </form>
           </div>
-        </div>
+        </main>
       ) : (
         /* Regular chat layout with messages */
         <>
@@ -256,7 +258,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 setInput(value);
                 setShowCommandSuggestions(value.startsWith('/'));
               }}
-              placeholder="Ask about your documents…" aria-label="Your question"
+              placeholder="Ask a study question…" aria-label="Your question"
               className={`w-full backdrop-blur-sm border rounded-full px-4 py-2 pr-12 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 transition-all duration-200 ${
                 theme === 'dark'
                   ? 'bg-white/10 border-white/20 text-white placeholder-white/50'

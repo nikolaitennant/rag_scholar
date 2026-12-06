@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { hasDeviceStudyChat } from '../services/deviceStudyChat';
+import React, { useState, useEffect } from 'react';
 import { BookOpen, FileUp } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import './Reader.css';
@@ -18,6 +19,8 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
   const [loadingSample, setLoadingSample] = useState(false);
   const [sampleError, setSampleError] = useState('');
   const disabled = busy || loadingSample;
+  const [generalChat, setGeneralChat] = useState(false);
+  useEffect(() => { let mounted = true; void hasDeviceStudyChat().then(ready => { if (mounted) setGeneralChat(ready); }); return () => { mounted = false; }; }, []);
 
   async function addSample() {
     setLoadingSample(true);
@@ -36,12 +39,13 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
   }
 
   let status = 'Start with a PDF, Word document, Markdown or text file.';
+  if (!filenames.length && generalChat) status = 'Ask a general study question, or add a document for answers with citations.';
   if (filenames.length === 1) status = 'Ready to ask about ' + filenames[0];
   if (filenames.length > 1) status = filenames.length + ' documents available';
   if (disabled) status = 'Reading your document…';
 
   return <section className="reader-start" data-theme={theme} aria-label="Document library">
-    <h2>Ask your documents</h2>
+    <h2>Class materials</h2>
     <p role="status">{status}</p>
     <div className="reader-actions">
       <label className="reader-upload">

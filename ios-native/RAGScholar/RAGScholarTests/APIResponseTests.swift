@@ -53,6 +53,37 @@ final class APIResponseTests: XCTestCase {
         } catch { XCTAssertNil(Auth.auth().currentUser) }
     }
 
+    func testStudyWorkspaceRestoresClassAnswerAndProgress() async throws {
+        guard LocalDevelopment.enabled else { throw XCTSkip("Uses isolated Firebase emulators") }
+        let account = AuthenticationManager.shared
+        let email = "study-\(UUID().uuidString)@example.test"
+        let password = UUID().uuidString
+        try await account.signUp(email: email, password: password, displayName: "Reader")
+        defer { try? account.signOut() }
+        let user = try XCTUnwrap(account.user)
+        func call(_ path: String, _ method: String, _ body: [String:Any] = [:]) async throws -> [String:Any] {
+            let data = try await StudyWorkspace.handle(endpoint:path, method:method, body:JSONSerialization.data(withJSONObject:body))
+            return try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
+        }
+        let course = try await call("/classes","POST",["name":"Optics","domain_type":"general","description":""])
+        let courseID = try XCTUnwrap(course["id"] as? String)
+        let text = "The Linden observatory uses a reference exposure of 37 milliseconds. Each camera is checked before sunset."
+        let source = ReadingSource(id:UUID().uuidString,name:"Observatory.txt",mime:"text/plain",pages:[text],original:Data(text.utf8))
+        _ = try await ReadingNotebook.save(source, owner:user.uid)
+        _ = try await call("/documents/\(source.id)/assign-class","POST",["class_id":courseID,"operation":"add"])
+        let reply = try await call("/chat","POST",["query":"What reference exposure does the Linden observatory use?","class_id":courseID])
+        XCTAssertTrue((reply["response"] as? String)?.contains("37") == true)
+        XCTAssertEqual((reply["citations"] as? [[String:Any]])?.first?["document_id"] as? String,source.id)
+        let chatID = try XCTUnwrap(reply["session_id"] as? String)
+        try account.signOut()
+        try await account.signIn(email:email,password:password)
+        let thread = try await call("/sessions/\(chatID)/messages","GET")
+        XCTAssertEqual((thread["messages"] as? [[String:Any]])?.count,2)
+        let profile = try await call("/me","GET")
+        XCTAssertEqual(profile["total_points"] as? Int,45)
+        try await ReadingNotebook.eraseAccount(try XCTUnwrap(account.user),password:password)
+    }
+
     func testLocalReaderCanOpenEvidenceAndReturnToTheirChat() async throws {
         guard LocalDevelopment.enabled else { throw XCTSkip("Requires the local demo project") }
         let probe = URLRequest(url: URL(string: "http://127.0.0.1:8000/api/v1/health/ready")!,

@@ -50,6 +50,10 @@ class APIService {
         queryItems: [URLQueryItem]? = nil,
         responseType: T.Type
     ) async throws -> T {
+        if !LocalDevelopment.enabled {
+            let result = try await StudyWorkspace.handle(endpoint:endpoint, method:method, body:body)
+            return try Self.decodeResponse(T.self, from:result)
+        }
         var urlString = "\(baseURL)\(endpoint)"
 
         // Add query parameters if provided
@@ -170,6 +174,7 @@ class APIService {
     }
 
     func uploadDocument(file: Data, filename: String, collection: String = "database") async throws -> Document {
+        if !LocalDevelopment.enabled { return try await StudyWorkspace.upload(file, filename:filename) }
         guard let url = URL(string: "\(baseURL)/documents/upload") else {
             throw APIError.invalidURL
         }

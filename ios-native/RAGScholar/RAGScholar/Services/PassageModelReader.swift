@@ -83,6 +83,17 @@ actor PassageModelReader {
         Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)).subtracting(stopWords)
     }
 
+    static func followUp(_ question: String, previous: String?) -> String {
+        guard let previous, let match = question.range(of: #"^(and\s+)?(what|how) about\s+"#, options:[.regularExpression,.caseInsensitive]) else { return question }
+        let focus = String(question[match.upperBound...]).trimmingCharacters(in:.punctuationCharacters.union(.whitespacesAndNewlines))
+        guard let last = focus.split(separator:" ").last, last.count > 2 else { return question }
+        let pattern = #"\b(the|a|an|our|their)\s+([\w-]+\s+){0,2}"# + NSRegularExpression.escapedPattern(for:String(last)) + #"\b"#
+        if let range = previous.range(of:pattern, options:[.regularExpression,.caseInsensitive]) {
+            return previous.replacingCharacters(in:range,with:focus)
+        }
+        return previous + " Specifically, " + focus + "?"
+    }
+
     func answer(_ question: String, pages: [String]) throws -> ReadingAnswer? {
         try prepare()
         guard let model else { throw ReadingError.resources }

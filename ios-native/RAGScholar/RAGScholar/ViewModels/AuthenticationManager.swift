@@ -143,6 +143,13 @@ class AuthenticationManager: ObservableObject {
 
     func signOut() throws {
         try Auth.auth().signOut()
+        ClassManager.shared.classes = []
+        ClassManager.shared.activeClass = nil
+        DocumentManager.shared.documents = []
+        ChatManager.shared.currentSession = nil
+        ChatManager.shared.messages = []
+        ChatManager.shared.sessions = []
+        RewardsManager.shared.clearCache()
         user = nil
         userProfile = nil
         isAuthenticated = false

@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 import PDFKit
 
 struct NotebookReaderView: View {
+    @Environment(\.dismiss) private var dismiss
+    var canDismiss = false
     var openWorkspace: (() -> Void)? = nil
     @EnvironmentObject private var authentication: AuthenticationManager
     @State private var documents: [ReadingSource] = []
@@ -75,6 +77,9 @@ struct NotebookReaderView: View {
             }
             .navigationTitle("RAG Scholar").navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if canDismiss {
+                    ToolbarItem(placement:.cancellationAction) { Button("Done") { dismiss() } }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showLibrary = true } label: { Label("Documents", systemImage: "books.vertical") }.disabled(busy)
                 }
@@ -129,7 +134,7 @@ struct NotebookReaderView: View {
                     }
                 }.disabled(deletionPassword.isEmpty)
                 Button("Cancel", role: .cancel) { deletionPassword = "" }
-            } message: { Text("This deletes your sign-in and the files saved in your reader library. Enter your password to confirm.") }
+            } message: { Text("This deletes your sign-in, saved files, classes and chat history. Enter your password to confirm.") }
         }
         .task {
             if documents.isEmpty {

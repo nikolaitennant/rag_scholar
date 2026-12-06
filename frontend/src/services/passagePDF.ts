@@ -1,8 +1,12 @@
-export async function readPDF(file: File): Promise<string[]> {
+export async function openPDF(file: Blob) {
   const library = '/reader-engine/pdf.min.mjs';
   const pdfjs: typeof import('pdfjs-dist') = await import(/* webpackIgnore: true */ library);
   pdfjs.GlobalWorkerOptions.workerSrc = '/reader-engine/pdf.worker.min.mjs';
-  const loading = pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
+  return pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
+}
+
+export async function readPDF(file: File): Promise<string[]> {
+  const loading = await openPDF(file);
   try {
     const pdf = await loading.promise;
     if (pdf.numPages > 24) throw new Error('Choose a PDF with 24 pages or fewer.');

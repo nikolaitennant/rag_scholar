@@ -10,6 +10,7 @@ struct ReadingSource: Identifiable {
     let pages: [String]
     let original: Data?
     var slot: String?
+    var savedAt: String?
 
     static func firstFlight() throws -> Self {
         guard let url = Bundle.main.url(forResource: "ingenuity-flight-note", withExtension: "md") else { throw ReadingError.resources }
@@ -24,8 +25,12 @@ struct ReadingSource: Identifiable {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= 4 * 1024 * 1024 else { throw ReadingError.tooLarge }
         let data = try Data(contentsOf: url)
+        return try open(data, filename: url.lastPathComponent)
+    }
+
+    static func open(_ data: Data, filename: String) throws -> Self {
         guard data.count <= 4 * 1024 * 1024 else { throw ReadingError.tooLarge }
-        let kind = url.pathExtension.lowercased()
+        let kind = (filename as NSString).pathExtension.lowercased()
         let pages: [String], mime: String
         if kind == "pdf" {
             guard let pdf = PDFDocument(data: data), !pdf.isLocked else { throw ReadingError.unreadable }
@@ -40,7 +45,7 @@ struct ReadingSource: Identifiable {
         let text = pages.joined(separator: "\u{c}")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReadingError.unreadable }
         guard text.utf8.count <= 60000 else { throw ReadingError.tooLarge }
-        return Self(id: UUID().uuidString, name: String(url.lastPathComponent.prefix(160)), mime: mime,
+        return Self(id: UUID().uuidString, name: String(filename.prefix(160)), mime: mime,
                     pages: pages, original: data)
     }
 }
@@ -59,14 +64,14 @@ enum ReadingNotebook {
                   let name = d["name"] as? String, let mime = d["mime"] as? String,
                   let text = d["text"] as? String, let original = d["original"] as? Data else { continue }
             result.append(ReadingSource(id: id, name: name, mime: mime, pages: text.components(separatedBy: "\u{c}"),
-                                        original: original, slot: record.documentID))
+                                        original: original, slot: record.documentID, savedAt: (d["savedAt"] as? Timestamp).map { ISO8601DateFormatter().string(from: $0.dateValue()) }))
         }
         return result
     }
 
     static func save(_ source: ReadingSource, owner uid: String) async throws -> String {
-        guard let original = source.original, original.count <= 480 * 1024 else {
-            throw NSError(domain: "ReadingNotebook", code: 1, userInfo: [NSLocalizedDescriptionKey: "For cloud storage, choose a file of 480 KB or less."])
+        guard let original = source.original, original.count <= 768 * 1024 else {
+            throw NSError(domain: "ReadingNotebook", code: 1, userInfo: [NSLocalizedDescriptionKey: "For cloud storage, choose a file of 768 KiB or less."])
         }
         let refs = slots(for: uid)
         let chosen = try await Firestore.firestore().runTransaction { transaction, error -> Any? in
@@ -108,6 +113,7 @@ enum ReadingNotebook {
                 if try !transaction.getDocument(request).exists {
                     transaction.setData(["requestedAt": FieldValue.serverTimestamp()], forDocument: request)
                 }
+                transaction.deleteDocument(database.collection("studyWorkspaces").document(user.uid))
                 for source in sources { transaction.deleteDocument(source) }
             } catch let failure { error?.pointee = failure as NSError }
             return nil

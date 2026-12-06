@@ -326,7 +326,7 @@ export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
                   setMobileInput(value);
                   setShowCommandSuggestions(value.startsWith('/'));
                 }}
-                placeholder="Ask about your documents…" aria-label="Your question"
+                placeholder="Ask a study question…" aria-label="Your question"
                 className="ios-input w-full text-base focus:outline-none transition-all duration-300 ease-in-out"
                 style={{
                   fontFamily:

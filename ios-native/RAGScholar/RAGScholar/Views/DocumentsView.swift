@@ -998,7 +998,7 @@ struct DocumentSummaryView: View {
                         VStack(spacing: 16) {
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Generating summary...")
+                            Text(LocalDevelopment.enabled ? "Generating summary…" : "Opening passage…")
                                 .font(.system(size: 15))
                                 .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
                         }
@@ -1020,7 +1020,7 @@ struct DocumentSummaryView: View {
                         VStack(alignment: .leading, spacing: 24) {
                             // Summary Section
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("Summary")
+                                Text(LocalDevelopment.enabled ? "Summary" : "Source excerpt")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
                                     .textCase(.uppercase)

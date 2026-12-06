@@ -54,7 +54,7 @@ const AppContent: React.FC = () => {
   const [loadingStatus, setLoadingStatus] = useState('Initializing...');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [backgroundCommandCount, setBackgroundCommandCount] = useState(1);
-  const [mobilePage, setMobilePage] = useState<'chat' | 'home' | 'docs' | 'rewards' | 'settings'>('chat');
+  const [mobilePage, setMobilePage] = useState<'chat' | 'home' | 'docs' | 'classes' | 'rewards' | 'settings'>('home');
   const [settingsPage, setSettingsPage] = useState<'main' | 'account' | 'appearance' | 'api' | 'advanced' | 'help' | 'timezone'>('main');
   const [mobileRewardsTab, setMobileRewardsTab] = useState<'achievements' | 'store'>('achievements');
   const [previousRewardsTab, setPreviousRewardsTab] = useState<'achievements' | 'store'>('achievements');
@@ -678,7 +678,7 @@ const AppContent: React.FC = () => {
       ));
 
       const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
-      setApiError(typeof detail === 'string' ? detail : 'The answer could not be saved. Check your connection and try again.');
+      setApiError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The answer could not be saved. Check your connection and try again.');
     } finally {
       setIsChatLoading(false);
     }
@@ -792,7 +792,7 @@ const AppContent: React.FC = () => {
     } catch (error) {
       console.error('Upload failed:', error);
       const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
-      setApiError(typeof detail === 'string' ? detail : 'The upload could not be saved. Please retry.');
+      setApiError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The upload could not be saved. Please retry.');
     } finally {
       setIsDocumentLoading(false);
     }
@@ -1158,6 +1158,32 @@ const AppContent: React.FC = () => {
     return messages.filter(msg => msg.role === 'user').length;
   };
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'there';
+  const recentChats = sessions.filter(chat => (chat.class_id || null) === (activeClass?.id || null));
+  const startClassForm = () => {
+    setShowClassSwitcher(false);
+    setMobileClassFormData({ name: '', type: null, description: '' });
+    setEditingMobileClass(null);
+    setMobileEditingClassDocs([]);
+    setMobileFormStep('class');
+    setShowMobileClassForm(true);
+  };
+  const overview = <div className="study-overview">
+    <div className="study-scope"><BookOpen size={16} aria-hidden="true" />{activeClass?.name || 'All classes'}</div>
+    <h1 className="study-greeting">{greeting}, {firstName} <Heart aria-hidden="true" /></h1>
+    <div className="study-progress">
+      <div><h2>Learning progress</h2><p>{achievements.filter(item => item.unlocked_at).length} achievements unlocked</p></div>
+      <strong><Star size={17} aria-hidden="true" /> {userProfile?.stats?.total_points || 0} pts</strong>
+    </div>
+    <section className="study-recent"><h2>Recent chats</h2>
+      {recentChats.length ? <ul>{recentChats.slice(0,3).map(chat => <li key={chat.id}>
+        <button onClick={() => handleSelectSession(chat.id)}><MessageSquare size={16}/>{chat.name || chat.preview}<ChevronRight size={15}/></button>
+      </li>)}</ul> : <p>Your first conversation will appear here.</p>}
+    </section>
+  </div>;
+
   // Mobile page renderer
   const renderMobilePage = () => {
     switch (mobilePage) {
@@ -1179,56 +1205,11 @@ const AppContent: React.FC = () => {
 
       case 'home':
         return (
-          <div className="relative" style={{
-            height: '100vh',
-            minHeight: '100vh',
-            zIndex: 10,
-            paddingTop: 'calc(56px + env(safe-area-inset-top))' // Account for top navigation bar (56px)
-          }}>
-            {/* Greeting Section */}
+          <div className="study-mobile-home">
             <div className="px-5 pt-4 pb-6">
-              <h1 className="text-[28px] font-semibold tracking-tight text-white" style={{
-                lineHeight: '1.1'
-              }}>
-                {(() => {
-                  const hour = new Date().getHours();
-                  const userName = user?.displayName || user?.email?.split('@')[0] || 'User';
-                  if (hour < 12) return `Good morning, ${userName}`;
-                  if (hour < 17) return `Good afternoon, ${userName}`;
-                  return `Good evening, ${userName}`;
-                })()}&nbsp;
-                <Heart className="w-6 h-6 text-[#AF52DE] animate-pulse inline-block ml-1" style={{ verticalAlign: 'middle', transform: 'translateY(-2px)' }} />
-              </h1>
-              <p className="text-sm text-gray-400/90 mt-1">
-                Ready to explore your documents?
-              </p>
+              <h1 className="study-greeting">{greeting}, {firstName} <Heart size={22} aria-hidden="true" /></h1>
             </div>
-
-            {/* Scrollable Content */}
-            <div className="overflow-y-auto pb-40 relative" style={{
-              height: `calc(100vh - env(safe-area-inset-top) - ${(() => {
-                const userName = user?.displayName || user?.email?.split('@')[0] || 'User';
-                const isLongName = userName.length > 12;
-                return isLongName ? '140px' : '120px';
-              })()})`,
-              minHeight: `calc(100vh - env(safe-area-inset-top) - ${(() => {
-                const userName = user?.displayName || user?.email?.split('@')[0] || 'User';
-                const isLongName = userName.length > 12;
-                return isLongName ? '140px' : '120px';
-              })()})`,
-              marginTop: `calc(env(safe-area-inset-top) + ${(() => {
-                const userName = user?.displayName || user?.email?.split('@')[0] || 'User';
-                const isLongName = userName.length > 12;
-                return isLongName ? '80px' : '60px';
-              })()})`,
-              WebkitOverflowScrolling: 'touch',
-              overscrollBehavior: 'contain',
-              zIndex: 10,
-              paddingTop: '20px',
-              mask: 'linear-gradient(to bottom, transparent 0px, black 15px, black 100%)',
-              WebkitMask: 'linear-gradient(to bottom, transparent 0px, black 15px, black 100%)'
-            }}>
-
+            <div>
               <div className="space-y-4 px-5">
               {/* Learning Progress Card */}
               <button
@@ -1247,7 +1228,7 @@ const AppContent: React.FC = () => {
                   <div className="flex items-center space-x-2">
                     <Star className="w-5 h-5 text-yellow-400 drop-shadow-[0_0_4px_rgba(255,255,0,0.3)]" />
                     <span className="text-lg font-semibold text-white">
-                      {userProfile?.stats?.total_points || 610} pts
+                      {userProfile?.stats?.total_points || 0} pts
                     </span>
                   </div>
                 </div>
@@ -1297,267 +1278,6 @@ const AppContent: React.FC = () => {
                 })()}
               </button>
 
-              {/* Classes section removed - now accessed via top navigation */}
-
-              {/* Create Class Form - Keep this for backward compatibility with existing create class flow */}
-              {showMobileClassForm && createPortal(
-                  <>
-                    {/* Soft overlay behind form - covers entire screen */}
-                    <div className="fixed inset-0 bg-black/40 backdrop-blur-md animate-fade-in" style={{ zIndex: 999 }} />
-
-                    {/* Form container - centered */}
-                    <div
-                      className="fixed inset-0 flex items-center justify-center p-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-6"
-                      style={{
-                        zIndex: 1000,
-                        height: '100vh',
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0
-                      }}>
-                      <div
-                        className="w-full max-w-sm rounded-[20px] border border-white/10 animate-slide-in-bottom duration-500 ease-out"
-                        style={{
-                          background: 'rgba(28, 28, 30, 0.4)',
-                          backdropFilter: 'blur(20px) saturate(120%)',
-                          WebkitBackdropFilter: 'blur(20px) saturate(120%)',
-                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
-                          padding: '20px 24px'
-                        }}
-                      >
-                      <div className="space-y-4">
-                        {mobileFormStep === 'class' ? (
-                          <div className="space-y-4">
-                            <div className="text-center pb-2">
-                              <h3 className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : 'Create New Class'}</h3>
-                              <p className="text-gray-400 text-sm">Choose a name and subject type</p>
-                            </div>
-                            <input
-                              type="text"
-                              value={mobileClassFormData.name}
-                              onChange={(e) => setMobileClassFormData(prev => ({ ...prev, name: e.target.value }))}
-                              placeholder="Class name (e.g., History 101)"
-                              className="w-full px-4 py-3 rounded-full text-sm bg-[#2C2C2E]/70 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/60 caret-purple-500 backdrop-blur-sm transition-all duration-200"
-                              autoFocus
-                            />
-                            <div className="grid grid-cols-3 gap-2">
-                              {Object.entries(DOMAIN_TYPE_INFO).map(([type, info]) => {
-                                const Icon = info.icon;
-                                return (
-                                  <button
-                                    key={type}
-                                    onClick={() => {
-                                      // Use immediate state update for better responsiveness
-                                      setMobileClassFormData(prev => ({ ...prev, type: type as DomainType }));
-                                    }}
-                                    className={`aspect-square p-1.5 rounded-3xl transition-[background-color,transform,box-shadow] duration-100 ease-out flex flex-col items-center justify-center gap-0.5 active:scale-95 focus:outline-none ${
-                                      mobileClassFormData.type === type
-                                        ? 'bg-gradient-to-r from-purple-500/20 to-violet-500/20 shadow-lg text-white'
-                                        : 'bg-[#2C2C2E]/20 text-white/60 backdrop-blur-sm'
-                                    }`}
-                                  >
-                                    <Icon className="w-[20px] h-[20px]" />
-                                    <span className="text-[13px] font-medium text-center leading-tight">{info.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="text-center pb-2">
-                              <h4 className="text-lg font-medium text-white mb-1">Add Documents</h4>
-                              <p className="text-gray-400 text-sm">Upload or select documents for your class</p>
-                            </div>
-
-                            {/* Upload new document button - pill style */}
-                            <div className="flex justify-center">
-                              <button
-                                onClick={() => {
-                                  // Trigger file input (we'll need to add a hidden input)
-                                  const fileInput = document.createElement('input');
-                                  fileInput.type = 'file';
-                                  fileInput.accept = '.pdf,.txt,.md,.doc,.docx';
-                                  fileInput.onchange = (e) => {
-                                    const file = (e.target as HTMLInputElement).files?.[0];
-                                    if (file) {
-                                      // Handle file upload
-                                      console.log('File selected:', file.name);
-                                      // You can implement actual upload logic here
-                                    }
-                                  };
-                                  fileInput.click();
-                                }}
-                                className="py-2.5 px-6 rounded-full transition-all duration-200 active:scale-[0.95] bg-purple-500/10 border border-purple-500/30 backdrop-blur-sm flex items-center justify-center gap-2"
-                                style={{
-                                  WebkitTapHighlightColor: 'transparent'
-                                }}
-                              >
-                                <Plus className="w-4 h-4 text-purple-400" />
-                                <span className="text-sm font-medium text-purple-400">Upload Document</span>
-                              </button>
-                            </div>
-
-                            {/* Existing documents */}
-                            {documents.length > 0 ? (
-                              <div>
-                                <div className="text-sm font-medium text-white mb-3">Existing Documents</div>
-                                <div className="space-y-2 scrollbar-none" style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                                  {documents.map((doc) => (
-                                    <button
-                                      key={doc.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setMobileEditingClassDocs(prev =>
-                                          prev.includes(doc.id)
-                                            ? prev.filter(id => id !== doc.id)
-                                            : [...prev, doc.id]
-                                        );
-                                      }}
-                                      className={`w-full text-left p-3 rounded-xl flex items-center justify-between transition-all duration-200 active:scale-95 ${
-                                        mobileEditingClassDocs.includes(doc.id)
-                                          ? 'bg-gradient-to-br from-purple-500/20 to-purple-600/20 text-white border-2 border-purple-500/60 ring-1 ring-purple-500/30'
-                                          : 'bg-white/8 text-white/90 hover:bg-white/12'
-                                      }`}
-                                      style={{
-                                        WebkitTapHighlightColor: 'transparent'
-                                      }}
-                                    >
-                                      <div className="flex items-center space-x-3 min-w-0">
-                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                                          mobileEditingClassDocs.includes(doc.id)
-                                            ? 'bg-purple-500/30'
-                                            : 'bg-gray-600/50'
-                                        }`}>
-                                          <FileText className={`w-5 h-5 ${
-                                            mobileEditingClassDocs.includes(doc.id)
-                                              ? 'text-purple-400'
-                                              : 'text-gray-400'
-                                          }`} />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                          <div className="text-sm font-medium truncate">{doc.filename}</div>
-                                          <div className="text-xs text-gray-400">Document</div>
-                                        </div>
-                                      </div>
-                                      {mobileEditingClassDocs.includes(doc.id) && (
-                                        <div className="w-3 h-3 rounded-full bg-purple-400 flex-shrink-0"></div>
-                                      )}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="text-center py-4">
-                                <div className="text-gray-400 text-sm">No documents available</div>
-                                <div className="text-gray-500 text-xs mt-1">Upload your first document above</div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="flex space-x-3 pt-2">
-                          {mobileFormStep === 'class' ? (
-                            <>
-                              <button
-                                onClick={() => {
-                                  if (mobileClassFormData.name.trim() && mobileClassFormData.type) {
-                                    setMobileFormStep('docs');
-                                  }
-                                }}
-                                disabled={!mobileClassFormData.name.trim() || !mobileClassFormData.type}
-                                className="flex-1 py-3 px-4 rounded-full font-medium text-sm transition-all duration-200 active:scale-95 text-white"
-                                style={{
-                                  background: (mobileClassFormData.name.trim() && mobileClassFormData.type)
-                                    ? 'linear-gradient(135deg, #007AFF 0%, #AF52DE 100%)'
-                                    : 'rgba(147, 51, 234, 0.3)',
-                                  boxShadow: 'none'
-                                }}
-                              >
-                                Next
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setShowMobileClassForm(false);
-                                  setMobileFormStep('class');
-                                  setMobileClassFormData({ name: '', type: null, description: '' });
-                                  setEditingMobileClass(null);
-                                  setMobileEditingClassDocs([]);
-                                }}
-                                className="px-4 py-3 rounded-full text-white/70 hover:text-white text-sm font-medium transition-all duration-200 active:scale-95 bg-white/5 backdrop-blur-sm"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                onClick={() => setMobileFormStep('class')}
-                                className="px-4 py-3 rounded-full text-white/70 hover:text-white text-sm font-medium transition-all duration-200 active:scale-95 bg-white/5 backdrop-blur-sm"
-                              >
-                                Back
-                              </button>
-                              <button
-                                onClick={async () => {
-                                  if (mobileClassFormData.name.trim() && !isEditingMobileClass) {
-                                    setIsEditingMobileClass(true);
-                                    try {
-                                      if (editingMobileClass) {
-                                        handleEditClass(
-                                          editingMobileClass.id,
-                                          mobileClassFormData.name,
-                                          mobileClassFormData.type!,
-                                          mobileClassFormData.description
-                                        );
-                                        await new Promise(resolve => setTimeout(resolve, 100));
-                                        handleAssignDocuments(editingMobileClass.id, mobileEditingClassDocs);
-                                        await new Promise(resolve => setTimeout(resolve, 2000));
-                                        setEditingMobileClass(null);
-                                        setMobileEditingClassDocs([]);
-                                      } else {
-                                        handleCreateClass(
-                                          mobileClassFormData.name,
-                                          mobileClassFormData.type!,
-                                          mobileClassFormData.description
-                                        );
-                                      }
-                                      setMobileClassFormData({ name: '', type: null, description: '' });
-                                      setShowMobileClassForm(false);
-                                      setMobileFormStep('class');
-                                    } finally {
-                                      setIsEditingMobileClass(false);
-                                    }
-                                  }
-                                }}
-                                disabled={!mobileClassFormData.name.trim() || !mobileClassFormData.type || isEditingMobileClass}
-                                className="flex-1 py-3 px-4 rounded-full font-medium text-sm transition-all duration-200 active:scale-95 text-white flex items-center justify-center gap-1"
-                                style={{
-                                  background: (mobileClassFormData.name.trim() && mobileClassFormData.type && !isEditingMobileClass)
-                                    ? 'linear-gradient(135deg, #007AFF 0%, #AF52DE 100%)'
-                                    : 'rgba(147, 51, 234, 0.3)',
-                                  boxShadow: 'none'
-                                }}
-                              >
-                                {isEditingMobileClass && (
-                                  <div className="animate-spin rounded-full h-3 w-3 border-2 border-white border-t-transparent"></div>
-                                )}
-                                {isEditingMobileClass
-                                  ? (editingMobileClass ? 'Updating...' : 'Creating...')
-                                  : (editingMobileClass ? 'Update' : 'Create')
-                                }
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    </div>
-                  </>,
-                  document.body
-                )}
-
               {/* Recent Chats - Show based on active class selection */}
               {(() => {
                 // Filter sessions based on active class (same logic as desktop)
@@ -1576,14 +1296,14 @@ const AppContent: React.FC = () => {
                         Recent Chats{activeClass ? ` - ${activeClass.name}` : ''}
                       </h3>
                       <button
+                        aria-label="New chat"
                         className="w-9 h-9 min-w-9 rounded-full flex-shrink-0 bg-gradient-to-r from-[#6D5FFD] to-[#9E78FF] shadow-lg shadow-purple-500/30 flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95"
                         style={{
                           WebkitTapHighlightColor: 'transparent',
                           backdropFilter: 'blur(10px)'
                         }}
                         onClick={() => {
-                          setCurrentSessionId(null);
-                          setMessages([]);
+                          handleNewChat();
                           setMobilePage('chat');
                         }}
                       >
@@ -1727,6 +1447,16 @@ const AppContent: React.FC = () => {
           </div>
           </div>
         );
+      case 'classes':
+        return <main className="study-mobile-home study-classes">
+          <div className="study-class-heading"><h1>Classes</h1><button onClick={startClassForm}><Plus size={17}/> New class</button></div>
+          {userClasses.length ? <ul>{userClasses.map(course => <li key={course.id}>
+            <button onClick={() => { if (course.id !== activeClass?.id) handleSelectClass(course); setMobilePage('home'); }}>
+              <BookOpen size={20}/><span><strong>{course.name}</strong><small>{course.documents?.length || 0} documents</small></span><ChevronRight size={17}/>
+            </button>
+          </li>)}</ul> : <p>Create a class to keep its documents and chats together.</p>}
+        </main>;
+
       case 'docs':
         return (
           <div className="relative" style={{
@@ -2712,6 +2442,7 @@ const AppContent: React.FC = () => {
           {/* Desktop: Always show chat interface */}
           <div className="hidden md:block flex-1 min-h-0">
             <ChatInterface
+              overview={overview}
               libraryUpload={libraryUpload}
               messages={messages}
               onSendMessage={handleSendMessage}
@@ -2747,7 +2478,7 @@ const AppContent: React.FC = () => {
           className="fixed left-0 right-0 z-50"
           style={{
             display: isMobile ? 'block' : 'none',
-            bottom: '-10px',
+            bottom: 0,
             background: 'rgba(28, 28, 30, 0.6)',
             backdropFilter: 'blur(22px) saturate(160%)',
             WebkitBackdropFilter: 'blur(22px) saturate(160%)',
@@ -2768,15 +2499,14 @@ const AppContent: React.FC = () => {
           >
             {[
               { page: 'home', icon: Home, label: 'Home' },
+              { page: 'docs', icon: FileText, label: 'Docs' },
+              { page: 'classes', icon: BookOpen, label: 'Classes' },
               { page: 'chat', icon: MessageSquare, label: 'Chat' },
-              { page: 'docs', icon: Upload, label: 'Docs' },
-              { page: 'rewards', icon: Trophy, label: 'Rewards' },
-              { page: 'settings', icon: Settings, label: 'Settings' },
             ].map(({ page, icon: Icon, label }) => {
               const isActive = mobilePage === page;
               return (
                 <button
-                  key={page}
+                  key={page} aria-current={isActive ? "page" : undefined}
                   onClick={() => {
                     // Immediate state update for faster response
                     if (page === 'docs') {
@@ -2974,6 +2704,263 @@ const AppContent: React.FC = () => {
       {/* New Navigation Components - Mobile only */}
       {isMobile && (
         <>
+{showMobileClassForm && createPortal(
+                  <>
+                    {/* Soft overlay behind form - covers entire screen */}
+                    <div className="fixed inset-0 bg-black/40 backdrop-blur-md animate-fade-in" style={{ zIndex: 999 }} />
+
+                    {/* Form container - centered */}
+                    <div
+                      className="fixed inset-0 flex items-center justify-center p-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-6"
+                      style={{
+                        zIndex: 1000,
+                        height: '100vh',
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0
+                      }}>
+                      <div
+                        className="w-full max-w-sm rounded-[20px] border border-white/10 animate-slide-in-bottom duration-500 ease-out"
+                        style={{
+                          background: 'rgba(28, 28, 30, 0.4)',
+                          backdropFilter: 'blur(20px) saturate(120%)',
+                          WebkitBackdropFilter: 'blur(20px) saturate(120%)',
+                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+                          padding: '20px 24px'
+                        }}
+                      >
+                      <div className="space-y-4">
+                        {mobileFormStep === 'class' ? (
+                          <div className="space-y-4">
+                            <div className="text-center pb-2">
+                              <h3 className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : 'Create New Class'}</h3>
+                              <p className="text-gray-400 text-sm">Choose a name and subject type</p>
+                            </div>
+                            <input
+                              type="text"
+                              value={mobileClassFormData.name}
+                              onChange={(e) => setMobileClassFormData(prev => ({ ...prev, name: e.target.value }))}
+                              placeholder="Class name (e.g., History 101)"
+                              className="w-full px-4 py-3 rounded-full text-sm bg-[#2C2C2E]/70 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/60 caret-purple-500 backdrop-blur-sm transition-all duration-200"
+                              autoFocus
+                            />
+                            <div className="grid grid-cols-3 gap-2">
+                              {Object.entries(DOMAIN_TYPE_INFO).map(([type, info]) => {
+                                const Icon = info.icon;
+                                return (
+                                  <button
+                                    key={type}
+                                    onClick={() => {
+                                      // Use immediate state update for better responsiveness
+                                      setMobileClassFormData(prev => ({ ...prev, type: type as DomainType }));
+                                    }}
+                                    className={`aspect-square p-1.5 rounded-3xl transition-[background-color,transform,box-shadow] duration-100 ease-out flex flex-col items-center justify-center gap-0.5 active:scale-95 focus:outline-none ${
+                                      mobileClassFormData.type === type
+                                        ? 'bg-gradient-to-r from-purple-500/20 to-violet-500/20 shadow-lg text-white'
+                                        : 'bg-[#2C2C2E]/20 text-white/60 backdrop-blur-sm'
+                                    }`}
+                                  >
+                                    <Icon className="w-[20px] h-[20px]" />
+                                    <span className="text-[13px] font-medium text-center leading-tight">{info.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="text-center pb-2">
+                              <h4 className="text-lg font-medium text-white mb-1">Add Documents</h4>
+                              <p className="text-gray-400 text-sm">Upload or select documents for your class</p>
+                            </div>
+
+                            {/* Upload new document button - pill style */}
+                            <div className="flex justify-center">
+                              <button
+                                onClick={() => {
+                                  // Trigger file input (we'll need to add a hidden input)
+                                  const fileInput = document.createElement('input');
+                                  fileInput.type = 'file';
+                                  fileInput.accept = '.pdf,.txt,.md,.docx';
+                                  fileInput.onchange = (e) => {
+                                    const file = (e.target as HTMLInputElement).files?.[0];
+                                    if (file) {
+                                      // Handle file upload
+                                      console.log('File selected:', file.name);
+                                      // You can implement actual upload logic here
+                                    }
+                                  };
+                                  fileInput.click();
+                                }}
+                                className="py-2.5 px-6 rounded-full transition-all duration-200 active:scale-[0.95] bg-purple-500/10 border border-purple-500/30 backdrop-blur-sm flex items-center justify-center gap-2"
+                                style={{
+                                  WebkitTapHighlightColor: 'transparent'
+                                }}
+                              >
+                                <Plus className="w-4 h-4 text-purple-400" />
+                                <span className="text-sm font-medium text-purple-400">Upload Document</span>
+                              </button>
+                            </div>
+
+                            {/* Existing documents */}
+                            {documents.length > 0 ? (
+                              <div>
+                                <div className="text-sm font-medium text-white mb-3">Existing Documents</div>
+                                <div className="space-y-2 scrollbar-none" style={{ maxHeight: '200px', overflowY: 'auto' }}>
+                                  {documents.map((doc) => (
+                                    <button
+                                      key={doc.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setMobileEditingClassDocs(prev =>
+                                          prev.includes(doc.id)
+                                            ? prev.filter(id => id !== doc.id)
+                                            : [...prev, doc.id]
+                                        );
+                                      }}
+                                      className={`w-full text-left p-3 rounded-xl flex items-center justify-between transition-all duration-200 active:scale-95 ${
+                                        mobileEditingClassDocs.includes(doc.id)
+                                          ? 'bg-gradient-to-br from-purple-500/20 to-purple-600/20 text-white border-2 border-purple-500/60 ring-1 ring-purple-500/30'
+                                          : 'bg-white/8 text-white/90 hover:bg-white/12'
+                                      }`}
+                                      style={{
+                                        WebkitTapHighlightColor: 'transparent'
+                                      }}
+                                    >
+                                      <div className="flex items-center space-x-3 min-w-0">
+                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                                          mobileEditingClassDocs.includes(doc.id)
+                                            ? 'bg-purple-500/30'
+                                            : 'bg-gray-600/50'
+                                        }`}>
+                                          <FileText className={`w-5 h-5 ${
+                                            mobileEditingClassDocs.includes(doc.id)
+                                              ? 'text-purple-400'
+                                              : 'text-gray-400'
+                                          }`} />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                          <div className="text-sm font-medium truncate">{doc.filename}</div>
+                                          <div className="text-xs text-gray-400">Document</div>
+                                        </div>
+                                      </div>
+                                      {mobileEditingClassDocs.includes(doc.id) && (
+                                        <div className="w-3 h-3 rounded-full bg-purple-400 flex-shrink-0"></div>
+                                      )}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="text-center py-4">
+                                <div className="text-gray-400 text-sm">No documents available</div>
+                                <div className="text-gray-500 text-xs mt-1">Upload your first document above</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex space-x-3 pt-2">
+                          {mobileFormStep === 'class' ? (
+                            <>
+                              <button
+                                onClick={() => {
+                                  if (mobileClassFormData.name.trim() && mobileClassFormData.type) {
+                                    setMobileFormStep('docs');
+                                  }
+                                }}
+                                disabled={!mobileClassFormData.name.trim() || !mobileClassFormData.type}
+                                className="flex-1 py-3 px-4 rounded-full font-medium text-sm transition-all duration-200 active:scale-95 text-white"
+                                style={{
+                                  background: (mobileClassFormData.name.trim() && mobileClassFormData.type)
+                                    ? 'linear-gradient(135deg, #007AFF 0%, #AF52DE 100%)'
+                                    : 'rgba(147, 51, 234, 0.3)',
+                                  boxShadow: 'none'
+                                }}
+                              >
+                                Next
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setShowMobileClassForm(false);
+                                  setMobileFormStep('class');
+                                  setMobileClassFormData({ name: '', type: null, description: '' });
+                                  setEditingMobileClass(null);
+                                  setMobileEditingClassDocs([]);
+                                }}
+                                className="px-4 py-3 rounded-full text-white/70 hover:text-white text-sm font-medium transition-all duration-200 active:scale-95 bg-white/5 backdrop-blur-sm"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                onClick={() => setMobileFormStep('class')}
+                                className="px-4 py-3 rounded-full text-white/70 hover:text-white text-sm font-medium transition-all duration-200 active:scale-95 bg-white/5 backdrop-blur-sm"
+                              >
+                                Back
+                              </button>
+                              <button
+                                onClick={async () => {
+                                  if (mobileClassFormData.name.trim() && !isEditingMobileClass) {
+                                    setIsEditingMobileClass(true);
+                                    try {
+                                      if (editingMobileClass) {
+                                        handleEditClass(
+                                          editingMobileClass.id,
+                                          mobileClassFormData.name,
+                                          mobileClassFormData.type!,
+                                          mobileClassFormData.description
+                                        );
+                                        await new Promise(resolve => setTimeout(resolve, 100));
+                                        handleAssignDocuments(editingMobileClass.id, mobileEditingClassDocs);
+                                        await new Promise(resolve => setTimeout(resolve, 2000));
+                                        setEditingMobileClass(null);
+                                        setMobileEditingClassDocs([]);
+                                      } else {
+                                        handleCreateClass(
+                                          mobileClassFormData.name,
+                                          mobileClassFormData.type!,
+                                          mobileClassFormData.description
+                                        );
+                                      }
+                                      setMobileClassFormData({ name: '', type: null, description: '' });
+                                      setShowMobileClassForm(false);
+                                      setMobileFormStep('class');
+                                    } finally {
+                                      setIsEditingMobileClass(false);
+                                    }
+                                  }
+                                }}
+                                disabled={!mobileClassFormData.name.trim() || !mobileClassFormData.type || isEditingMobileClass}
+                                className="flex-1 py-3 px-4 rounded-full font-medium text-sm transition-all duration-200 active:scale-95 text-white flex items-center justify-center gap-1"
+                                style={{
+                                  background: (mobileClassFormData.name.trim() && mobileClassFormData.type && !isEditingMobileClass)
+                                    ? 'linear-gradient(135deg, #007AFF 0%, #AF52DE 100%)'
+                                    : 'rgba(147, 51, 234, 0.3)',
+                                  boxShadow: 'none'
+                                }}
+                              >
+                                {isEditingMobileClass && (
+                                  <div className="animate-spin rounded-full h-3 w-3 border-2 border-white border-t-transparent"></div>
+                                )}
+                                {isEditingMobileClass
+                                  ? (editingMobileClass ? 'Updating...' : 'Creating...')
+                                  : (editingMobileClass ? 'Update' : 'Create')
+                                }
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    </div>
+                  </>,
+                  document.body
+                )}
           {/* Class Switcher Dropdown */}
           <ClassSwitcherDropdown
             isOpen={showClassSwitcher}
@@ -2981,14 +2968,7 @@ const AppContent: React.FC = () => {
             activeClass={activeClass}
             userClasses={userClasses}
             onSelectClass={handleSelectClass}
-            onCreateClass={() => {
-              setShowClassSwitcher(false);
-              setMobileClassFormData({ name: '', type: null, description: '' });
-              setEditingMobileClass(null);
-              setMobileEditingClassDocs([]);
-              setMobileFormStep('class');
-              setShowMobileClassForm(true);
-            }}
+            onCreateClass={startClassForm}
           />
 
           {/* Global Search Overlay */}
@@ -3016,7 +2996,7 @@ const AccountApp = () => {
 };
 
 const App: React.FC = () => {
-  const publicReader = process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || /^\/reader\/?$/.test(window.location.pathname);
+  const publicReader = /^\/reader\/?$/.test(window.location.pathname);
   return (
     <ThemeProvider>
       <UserProvider fetchProfile={!publicReader}>

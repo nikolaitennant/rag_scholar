@@ -11,13 +11,24 @@ service cloud.firestore {
           && d.keys().hasOnly(['sourceKey', 'name', 'mime', 'text', 'original', 'savedAt'])
           && d.sourceKey is string && d.sourceKey.size() >= 16 && d.sourceKey.size() <= 64
           && d.name is string && d.name.size() > 0 && d.name.size() <= 180
-          && d.mime in ['text/plain', 'text/markdown', 'application/pdf']
+          && d.mime in ['text/plain', 'text/markdown', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
           && d.text is string && d.text.size() > 0 && d.text.size() <= 60000
-          && d.original is bytes && d.original.size() > 0 && d.original.size() <= 491520
+          && d.original is bytes && d.original.size() > 0 && d.original.size() <= 786432
           && d.savedAt == request.time;
       }
       allow get, delete: if owner();
+      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 180
+        && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
       allow create: if owner() && validSource()
+        && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+    }
+    match /studyWorkspaces/{uid} {
+      function owner() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if owner();
+      allow create, update: if owner() && request.resource.data.keys().hasOnly(['version', 'state'])
+        && request.resource.data.version == 1 && request.resource.data.state is string
+        && request.resource.data.state.size() <= 491520
         && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
     }
     match /readerErasures/{uid} {

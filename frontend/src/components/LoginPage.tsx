@@ -61,27 +61,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
   }
 
   const action = mode === 'login' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset email';
-  return <main className="reader-entry" data-theme={theme}>
+  return <main className="reader-entry study-entry" data-theme={theme}>
     <header className="reader-masthead">
-      <span className="reader-wordmark">RAG Scholar</span>
+      <span className="reader-wordmark"><img src="/study/icon.png" width="36" height="36" alt="" /> RAG Scholar</span>
       <ThemeToggle theme={theme} themeMode={themeMode} onToggle={toggleTheme} />
     </header>
     <div className="reader-entry-grid">
       <section className="reader-intro">
-        <h1>Ask your documents.<br /> Check the source.</h1>
-        <p>Read across your documents and open the words behind each answer.</p>
-        <figure className="reader-photo">
-          <img src="/examples/ingenuity-shadow.jpg" width="640" height="480"
-            alt="Ingenuity’s shadow on the surface of Mars, photographed from the helicopter during its first flight." />
-          <figcaption><span>From the sample library <strong>Ingenuity’s first flight</strong></span>
-            <a href="https://science.nasa.gov/photojournal/ingenuitys-first-black-and-white-image-from-the-air/" target="_blank" rel="noreferrer">NASA/JPL-Caltech ↗</a>
-          </figcaption>
+        <h1>Your study workspace.</h1>
+        <p>Keep a library for each class. Ask a question, check the passage behind the answer and come back to the conversation.</p>
+        <figure className="study-preview">
+          <img src="/study/ios-home.webp" width="390" height="844" alt="RAG Scholar’s iPhone home screen, showing the class selector, learning progress and recent chats." />
+          <figcaption>RAG Scholar on iPhone</figcaption>
         </figure>
       </section>
       <section className="reader-access" aria-labelledby="reader-access-title">
-        <h2 id="reader-access-title">{mode === 'login' ? 'Open your library' : mode === 'signup' ? 'Create your library' : 'Reset your password'}</h2>
-        <p>{mode === 'login' ? 'Sign in to your documents and conversations.' : mode === 'signup'
-          ? 'Add a document of your own or try the first-flight note.' : 'We’ll email you a link to set a new password.'}</p>
+        <h2 id="reader-access-title">{mode === 'login' ? 'Welcome back' : mode === 'signup' ? 'Create your workspace' : 'Reset your password'}</h2>
+        <p>{mode === 'login' ? 'Sign in to your classes and conversations.' : mode === 'signup'
+          ? 'Your classes and saved chats follow you between devices.' : 'We’ll email you a link to set a new password.'}</p>
         <form onSubmit={submit}>
           {mode === 'signup' && <label>Full name
             <input required type="text" autoComplete="name" value={name} placeholder="Enter your full name"
@@ -109,6 +106,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
           onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>
           {mode === 'login' ? 'Need an account? Sign up' : mode === 'signup' ? 'Already have an account? Sign in' : 'Back to sign in'}
         </button>
+        <a className="study-demo-link" href="/reader">Try the document reader without an account <span aria-hidden="true">↗</span></a>
       </section>
     </div>
   </main>;

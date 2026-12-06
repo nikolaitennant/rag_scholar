@@ -14,11 +14,13 @@ struct ContentView: View {
     @EnvironmentObject var rewardsManager: RewardsManager
     @State private var hasInitiallyFetched = false
 
-    @State private var showWorkspace = false
+    @State private var showReader = false
 
     var body: some View {
-        NotebookReaderView(openWorkspace: LocalDevelopment.enabled ? { showWorkspace = true } : nil)
-            .sheet(isPresented: $showWorkspace) { connectedWorkspace }
+        connectedWorkspace
+            .sheet(isPresented: $showReader) {
+                NotebookReaderView(canDismiss: true)
+            }
     }
 
     private var connectedWorkspace: some View {
@@ -28,7 +30,10 @@ struct ContentView: View {
             } else if authManager.isAuthenticated {
                 MainTabView()
             } else {
-                LoginView()
+                VStack(spacing: 0) {
+                    LoginView()
+                    Button("Try the document reader") { showReader = true }.padding(.bottom, 12)
+                }
             }
         }
         .animation(.easeInOut, value: authManager.isAuthenticated)

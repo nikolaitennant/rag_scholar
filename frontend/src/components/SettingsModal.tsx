@@ -379,6 +379,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   const renderAccountView = () => (
     <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-4">
+        <a className="block underline text-sm" href="/reader">Document reader and account deletion</a>
+
 
         <div>
           <p className="ios-body text-white font-medium mb-2">Email</p>

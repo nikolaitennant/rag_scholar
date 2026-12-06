@@ -1,3 +1,4 @@
+import { studyWorkspace } from './studyWorkspace';
 import axios from 'axios';
 import { ChatResponse, Document } from '../types';
 import { auth } from '../config/firebase';
@@ -35,7 +36,7 @@ api.interceptors.request.use(
   }
 );
 
-export const apiService = {
+const serverAPI = {
   // Health check
   health: async () => {
     const response = await api.get('/health/');
@@ -212,6 +213,9 @@ export const apiService = {
     return { debug: 'Sessions handled by LangChain' };
   },
 };
+
+export const hostedWorkspace = process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true';
+export const apiService = hostedWorkspace ? { ...serverAPI, ...studyWorkspace } : serverAPI;
 
 // Error interceptor
 api.interceptors.response.use(

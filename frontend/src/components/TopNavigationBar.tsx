@@ -42,7 +42,7 @@ export const TopNavigationBar: React.FC<TopNavigationBarProps> = ({
         <div className="flex items-center space-x-3">
           {/* Search Button */}
           <button
-            onClick={onSearchClick}
+            aria-label="Search workspace" onClick={onSearchClick}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 active:bg-white/20 transition-colors"
           >
             <Search className="w-5 h-5 text-white/80" />
@@ -50,7 +50,7 @@ export const TopNavigationBar: React.FC<TopNavigationBarProps> = ({
 
           {/* Settings Button */}
           <button
-            onClick={onSettingsClick}
+            aria-label="Settings" onClick={onSettingsClick}
             className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 active:bg-white/20 transition-colors"
           >
             <Settings className="w-5 h-5 text-white/80" />

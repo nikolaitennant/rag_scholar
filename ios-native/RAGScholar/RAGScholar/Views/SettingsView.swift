@@ -15,6 +15,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
 
     @State private var currentView: SettingsScreen = .main
+    @State private var showDocumentReader = false
     @State private var isResetPasswordMode = false
     @State private var saveMessage: String?
     @State private var isLoading = false
@@ -46,6 +47,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showDocumentReader) { NotebookReaderView(canDismiss: true) }
         .onAppear {
             loadTimezone()
             loadAPISettings()
@@ -187,6 +189,7 @@ struct SettingsView: View {
     private var settingsList: some View {
         VStack(spacing: 0) {
             settingsRow(icon: "key", title: "Account", action: { currentView = .account })
+            settingsRow(icon: "text.book.closed", title: "Document reader and account deletion", action: { showDocumentReader = true })
             settingsRow(icon: "paintpalette", title: "Appearance", action: { currentView = .appearance })
             settingsRow(icon: "cpu", title: "AI Configuration", action: { currentView = .api })
             settingsRow(icon: "clock", title: "Timezone", action: { currentView = .timezone })

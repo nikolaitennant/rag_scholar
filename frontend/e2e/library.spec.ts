@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL, viewport: { width: 1440, height: 960 } });
 
 async function register(page: Page) {
-  await page.goto('http://localhost:3001');
+  await page.goto(process.env.RAG_WORKSPACE_URL || 'http://localhost:3001');
   await page.getByRole('button', { name: /need an account/i }).click();
   await page.getByPlaceholder('Enter your full name').fill('Demo Reader');
   await page.getByPlaceholder('Enter your email').fill('web-' + randomUUID() + '@example.test');
@@ -47,6 +47,8 @@ test('a phone reader can try a real sample and open its evidence', async ({ page
   test.setTimeout(160_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await register(page);
+  await expect(page.getByRole('heading', { name: /learning progress/i }).filter({visible:true})).toBeVisible();
+  await page.getByRole('button', { name: 'Chat', exact: true }).filter({visible:true}).click();
   await page.getByRole('button', { name: 'Try a sample document' }).click();
   const question = page.getByRole('button', { name: 'How long was Ingenuity airborne on its first flight?' });
   await expect(question).toBeVisible({ timeout: 30_000 });

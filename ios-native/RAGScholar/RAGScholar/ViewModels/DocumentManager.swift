@@ -330,6 +330,9 @@ class DocumentManager: ObservableObject {
     }
 
     func downloadAndCacheDocument(documentId: String) async throws -> URL {
+        guard let uid = Auth.auth().currentUser?.uid else { throw ReadingError.unreadable }
+        if !documents.contains(where: { $0.id == documentId }) { await fetchDocuments() }
+        guard Auth.auth().currentUser?.uid == uid else { throw ReadingError.unreadable }
         // First check if already cached
         if let document = documents.first(where: { $0.id == documentId }),
            let cachedURL = getCachedDocumentURL(for: document) {
@@ -340,7 +343,9 @@ class DocumentManager: ObservableObject {
 
         if !LocalDevelopment.enabled {
             guard let document = documents.first(where:{ $0.id == documentId }) else { throw ReadingError.unreadable }
-            return try await cacheDocument(data: StudyWorkspace.original(documentId), for:document)
+            let original = try await StudyWorkspace.original(documentId)
+            guard Auth.auth().currentUser?.uid == uid else { throw ReadingError.unreadable }
+            return try await cacheDocument(data: original, for: document)
         }
         // Get download URL from backend
         let downloadResponse = try await apiService.getDocumentDownloadURL(id: documentId)
@@ -355,6 +360,7 @@ class DocumentManager: ObservableObject {
 
         // Download the document
         let data = try await apiService.downloadDocument(from: url)
+        guard Auth.auth().currentUser?.uid == uid else { throw ReadingError.unreadable }
 
         // Cache it
         guard let document = documents.first(where: { $0.id == documentId }) else {

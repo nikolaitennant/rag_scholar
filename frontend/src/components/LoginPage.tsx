@@ -72,7 +72,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
         <p>Keep a library for each class. Ask a question, check the passage behind the answer and come back to the conversation.</p>
         <figure className="study-preview">
           <img src="/study/ios-home.webp" width="390" height="844" alt="RAG Scholar’s iPhone home screen, showing the class selector, learning progress and recent chats." />
-          <figcaption>RAG Scholar on iPhone</figcaption>
+          <figcaption><a href="/study/ios-study-demo.mp4">Watch the iPhone walkthrough <span aria-hidden="true">↗</span></a></figcaption>
         </figure>
       </section>
       <section className="reader-access" aria-labelledby="reader-access-title">

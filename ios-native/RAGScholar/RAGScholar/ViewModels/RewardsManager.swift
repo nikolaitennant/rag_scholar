@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import FirebaseAuth
 import UserNotifications
 
 @MainActor
@@ -20,8 +21,16 @@ class RewardsManager: ObservableObject {
 
     private let apiService = APIService.shared
 
-    private init() {
-        // Load from local storage as fallback
+    private var readerID: String?
+
+    private init() {}
+
+    func selectReader(_ uid: String?) {
+        guard uid != readerID else { return }
+        readerID = uid
+        achievements = Achievement.defaultAchievements
+        userStats = nil
+        error = nil
         loadFromStorage()
     }
 
@@ -41,6 +50,11 @@ class RewardsManager: ObservableObject {
         isLoading = true
         error = nil
 
+        if !LocalDevelopment.enabled {
+            await fetchUserStats()
+            isLoading = false
+            return
+        }
         do {
             // Fetch user profile which includes achievements
             _ = try await apiService.refreshAchievements()
@@ -60,9 +74,15 @@ class RewardsManager: ObservableObject {
     }
 
     func fetchUserStats() async {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        selectReader(uid)
         do {
             // Fetch user profile which includes stats
             let userProfile = try await apiService.getCurrentUser()
+            guard Auth.auth().currentUser?.uid == uid else { return }
+            if !LocalDevelopment.enabled, let recorded = userProfile.achievements {
+                achievements = recorded
+            }
 
             // Calculate total possible points from all achievements
             let totalPossiblePoints = achievements.reduce(0) { $0 + $1.points }
@@ -118,6 +138,10 @@ class RewardsManager: ObservableObject {
     // MARK: - Achievement Tracking
 
     private func updateAchievementProgress() async {
+        if !LocalDevelopment.enabled {
+            await fetchUserStats()
+            return
+        }
         // Update progress based on user activity
         // This would be called after various actions in the app
 
@@ -301,26 +325,33 @@ class RewardsManager: ObservableObject {
     // MARK: - Persistence
 
     private func saveToStorage() {
+        guard let readerID, Auth.auth().currentUser?.uid == readerID else { return }
         if let encoded = try? JSONEncoder().encode(achievements) {
-            UserDefaults.standard.set(encoded, forKey: "achievements")
+            UserDefaults.standard.set(encoded, forKey: "achievements.\(readerID)")
         }
         if let stats = userStats, let encoded = try? JSONEncoder().encode(stats) {
-            UserDefaults.standard.set(encoded, forKey: "userStats")
+            UserDefaults.standard.set(encoded, forKey: "userStats.\(readerID)")
         }
     }
 
     private func loadFromStorage() {
-        if let data = UserDefaults.standard.data(forKey: "achievements"),
+        guard let readerID else { return }
+        if let data = UserDefaults.standard.data(forKey: "achievements.\(readerID)"),
            let decoded = try? JSONDecoder().decode([Achievement].self, from: data) {
             achievements = decoded
         }
-        if let data = UserDefaults.standard.data(forKey: "userStats"),
+        if let data = UserDefaults.standard.data(forKey: "userStats.\(readerID)"),
            let decoded = try? JSONDecoder().decode(UserStats.self, from: data) {
             userStats = decoded
         }
     }
 
     func clearCache() {
+        if let readerID {
+            UserDefaults.standard.removeObject(forKey: "achievements.\(readerID)")
+            UserDefaults.standard.removeObject(forKey: "userStats.\(readerID)")
+        }
+        readerID = nil
         UserDefaults.standard.removeObject(forKey: "achievements")
         UserDefaults.standard.removeObject(forKey: "userStats")
         achievements = Achievement.defaultAchievements

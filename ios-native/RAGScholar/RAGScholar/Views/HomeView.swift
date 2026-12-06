@@ -433,8 +433,8 @@ struct ChatListItem: View {
                             Label("\(count)", systemImage: "message")
                         }
 
-                        if let updatedAt = session.updatedAt {
-                            Text(updatedAt)
+                        if let updatedAt = Date.studyTimestamp(session.updatedAt) {
+                            Text(formatTimestamp(updatedAt))
                         }
                     }
                     .font(.system(size: 13))

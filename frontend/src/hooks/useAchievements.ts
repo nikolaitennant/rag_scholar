@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { auth } from '../config/firebase';
 import { apiService } from '../services/api';
 import { useUser } from '../contexts/UserContext';
 
@@ -26,24 +27,24 @@ interface UserProfile {
 }
 
 export const useAchievements = () => {
-  const { isAuthenticated, loading } = useUser();
+  const { user, loading } = useUser();
+  const uid = user?.uid;
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [newlyUnlocked, setNewlyUnlocked] = useState<Achievement[]>([]);
-  const [lastChecked, setLastChecked] = useState<string | null>(null);
   const achievementsRef = useRef<Achievement[]>([]);
 
   const fetchAchievements = useCallback(async (forceRefresh = false) => {
-    // Only fetch if user is authenticated
-    if (!isAuthenticated) {
+    if (!uid) {
       return;
     }
 
     try {
       const profile: UserProfile = await apiService.getUserProfile();
+      if (auth.currentUser?.uid !== uid) return;
       const currentAchievements = profile.achievements || [];
 
       // Check for newly unlocked achievements (only if we have previous state)
-      if (!forceRefresh && lastChecked && achievementsRef.current.length > 0) {
+      if (!forceRefresh && achievementsRef.current.length > 0) {
         const newUnlocked = currentAchievements.filter(achievement => {
           const oldAchievement = achievementsRef.current.find(a => a.id === achievement.id || a.type === achievement.type);
           // Achievement is newly unlocked if it wasn't unlocked before but is now
@@ -61,11 +62,10 @@ export const useAchievements = () => {
 
       achievementsRef.current = currentAchievements;
       setAchievements(currentAchievements);
-      setLastChecked(new Date().toISOString());
     } catch (error) {
       console.error('Failed to fetch achievements:', error);
     }
-  }, [isAuthenticated]);
+  }, [uid]);
 
   const dismissNotification = useCallback((achievementId: string) => {
     setNewlyUnlocked(prev => prev.filter(a => a.id !== achievementId));
@@ -76,15 +76,17 @@ export const useAchievements = () => {
   }, [fetchAchievements]);
 
   useEffect(() => {
-    // Only fetch achievements if user is authenticated and not loading
-    if (isAuthenticated && !loading) {
+    achievementsRef.current = [];
+    setAchievements([]);
+    setNewlyUnlocked([]);
+    if (uid && !loading) {
       const timer = setTimeout(() => {
         fetchAchievements();
       }, 1000); // Small delay to ensure auth is ready
 
       return () => clearTimeout(timer);
     }
-  }, [isAuthenticated, loading, fetchAchievements]);
+  }, [uid, loading, fetchAchievements]);
 
   return {
     achievements,

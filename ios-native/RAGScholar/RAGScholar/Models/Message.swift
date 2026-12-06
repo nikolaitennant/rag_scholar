@@ -7,12 +7,38 @@
 
 import Foundation
 
+extension Date {
+    static func studyTimestamp(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        return (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(value))
+            ?? (try? Date.ISO8601FormatStyle().parse(value))
+            ?? (try? Date.ISO8601FormatStyle().year().month().day().parse(value))
+    }
+}
+
 struct Message: Codable, Identifiable, Hashable {
     let id = UUID()
     let role: MessageRole
     let content: String
     let timestamp: String?
     let citations: [Citation]?
+
+    var attributedContent: AttributedString {
+        var result = AttributedString(content)
+        guard role == .assistant else { return result }
+        for citation in citations ?? [] {
+            guard let number = Int(citation.id), number > 0,
+                  let link = URL(string: "ragscholar-source://citation/\(number)") else { continue }
+            var label = AttributedString("[\(number)]")
+            label.link = link
+            for marker in ["[CITE:\(number)]", "[#\(number)]"] {
+                while let range = result.range(of: marker) {
+                    result.replaceSubrange(range, with: label)
+                }
+            }
+        }
+        return result
+    }
 
     enum MessageRole: String, Codable {
         case user

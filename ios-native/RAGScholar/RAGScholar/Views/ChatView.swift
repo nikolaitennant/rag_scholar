@@ -200,6 +200,7 @@ struct ChatView: View {
 
 struct MessageBubble: View {
     let message: Message
+    @State private var expandedCitation: String?
     @Environment(\.colorScheme) var colorScheme
 
     private var userGradient: LinearGradient {
@@ -231,7 +232,15 @@ struct MessageBubble: View {
 
             VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 8) {
                 // Message Content
-                Text(message.content)
+                Text(message.attributedContent)
+                    .environment(\.openURL, OpenURLAction { url in
+                        let id = url.lastPathComponent
+                        guard url.scheme == "ragscholar-source",
+                              message.citations?.contains(where: { $0.id == id }) == true else { return .discarded }
+                        withAnimation { expandedCitation = id }
+                        return .handled
+                    })
+                    .textSelection(.enabled)
                     .font(.system(size: 16))
                     .foregroundColor(message.role == .user ? .white : (colorScheme == .dark ? .white : .black))
                     .padding(16)
@@ -242,15 +251,15 @@ struct MessageBubble: View {
                     .frame(maxWidth: 300, alignment: message.role == .user ? .trailing : .leading)
 
                 // Timestamp
-                if let timestamp = message.timestamp {
-                    Text(timestamp)
+                if let date = Date.studyTimestamp(message.timestamp) {
+                    Text(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
                         .font(.system(size: 12))
                         .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
                 }
 
                 // Citations (for assistant messages only)
                 if message.role == .assistant, let citations = message.citations, !citations.isEmpty {
-                    CitationsView(citations: citations)
+                    CitationsView(citations: citations, expandedCitation: $expandedCitation)
                 }
             }
 
@@ -268,13 +277,13 @@ struct MessageBubble: View {
 struct CitationsView: View {
     let citations: [Citation]
 
-    @State private var expandedCitation: String?
+    @Binding var expandedCitation: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sources")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(.white.opacity(0.6))
+                .foregroundStyle(.secondary)
 
             ForEach(citations) { citation in
                 CitationCard(
@@ -305,31 +314,35 @@ struct CitationCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(citation.source)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-
-                    if let page = citation.page {
-                        Text("Page \(page)")
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.6))
+            Button(action: onTap) {
+                HStack {
+                    Text("[\(citation.id)]")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(citation.source)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        if let page = citation.page {
+                            Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
+                    Spacer()
+                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-
-                Spacer()
-
-                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.5))
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 Text(citation.preview)
                     .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundStyle(.primary)
                     .padding(.top, 4)
                 if let id = citation.documentId {
                     Button(opening ? "Opening…" : "Open original file") {
@@ -352,12 +365,22 @@ struct CitationCard: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color.white.opacity(0.05))
+                .fill(.secondary.opacity(0.09))
         )
         .sheet(isPresented: $showOriginal) {
-            if let originalURL { DocumentQuickLookView(url: originalURL) }
+            if let originalURL {
+                NavigationStack {
+                    OriginalDocumentPreview(url: originalURL)
+                        .navigationTitle(citation.source)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showOriginal = false }
+                            }
+                        }
+                }
+            }
         }
-        .onTapGesture(perform: onTap)
     }
 }
 

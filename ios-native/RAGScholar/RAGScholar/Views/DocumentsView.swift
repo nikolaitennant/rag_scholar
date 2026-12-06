@@ -518,7 +518,7 @@ struct DocumentCard: View {
                     if let uploadDate = document.uploadDate {
                         Text("•")
                             .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
-                        Text(uploadDate)
+                        Text(Date.studyTimestamp(uploadDate)?.formatted(date: .abbreviated, time: .omitted) ?? uploadDate)
                             .font(.system(size: 13))
                             .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
                     }
@@ -697,7 +697,7 @@ struct DocumentPreviewView: View {
                     }
                 } else if let url = documentURL {
                     // Display document preview
-                    DocumentQuickLookView(url: url)
+                    OriginalDocumentPreview(url: url)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     // Fallback: Show document info
@@ -824,6 +824,44 @@ struct DocumentPreviewView: View {
 // MARK: - Document QuickLook View
 
 import QuickLook
+
+struct OriginalDocumentPreview: View {
+    let url: URL
+    @State private var text: String?
+    @State private var couldRead = true
+
+    var body: some View {
+        if ["txt", "md", "markdown"].contains(url.pathExtension.lowercased()) {
+            Group {
+                if let text {
+                    ScrollView {
+                        Text(verbatim: text)
+                            .font(.body)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    }
+                } else if couldRead {
+                    ProgressView()
+                } else {
+                    ContentUnavailableView("Unable to read the original text", systemImage: "doc.text")
+                }
+            }
+            .task(id: url) {
+                text = nil
+                couldRead = true
+                let contents = await Task.detached(priority: .userInitiated) {
+                    try? String(contentsOf: url, encoding: .utf8)
+                }.value
+                guard !Task.isCancelled else { return }
+                text = contents
+                couldRead = contents != nil
+            }
+        } else {
+            DocumentQuickLookView(url: url)
+        }
+    }
+}
 
 struct DocumentQuickLookView: UIViewControllerRepresentable {
     let url: URL

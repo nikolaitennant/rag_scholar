@@ -145,6 +145,11 @@ final class APIResponseTests: XCTestCase {
         XCTAssertEqual(citation.page, 4)
         XCTAssertEqual(citation.preview, "The library opens in June.")
         XCTAssertEqual(citation.relevanceScore, 0.7)
+        let rendered = Message(role: .assistant, content: "See [#1] and [CITE:1].", citations: [citation]).attributedContent
+        XCTAssertEqual(String(rendered.characters), "See [1] and [1].")
+        XCTAssertEqual(rendered.runs.compactMap { $0.link?.lastPathComponent }, ["1", "1"])
+        let userText = Message(role: .user, content: "What does [CITE:1] mean?").attributedContent
+        XCTAssertEqual(String(userText.characters), "What does [CITE:1] mean?")
     }
 
     func testRowsFromLegacyHistoryHaveDistinctStableIDs() throws {
@@ -164,6 +169,9 @@ final class APIResponseTests: XCTestCase {
         let session = try XCTUnwrap(APIService.decodeResponse([ChatSession].self, from: sessionData).first)
         XCTAssertEqual(session.messageCount, 2)
         XCTAssertEqual(session.updatedAt, "2025-06-01")
+        XCTAssertNotNil(Date.studyTimestamp(session.updatedAt))
+        XCTAssertEqual(Date.studyTimestamp("2026-12-06T19:44:12.000Z"), Date.studyTimestamp("2026-12-06T19:44:12Z"))
+        XCTAssertNotNil(Date.studyTimestamp("2026-12-06T19:44:12Z"))
         XCTAssertEqual(session.classId, "c1")
 
         let file = Data(#"{"id":"d1","filename":"Reading.pdf","file_type":"pdf","file_size":135,"assigned_classes":["c1"]}"#.utf8)

@@ -85,6 +85,7 @@
 .study-preview { margin:0; max-width:420px; }
 .study-preview img { display:block; width:100%; height:clamp(200px,37vh,330px); object-fit:cover; object-position:center 13%; border-radius:12px; border:1px solid var(--reader-line); }
 .study-preview figcaption { margin-top:7px; color:var(--reader-secondary); font-size:12px; }
+.study-preview figcaption a { color:var(--reader-accent); text-decoration:underline; text-underline-offset:3px; }
 .study-entry .reader-access { margin-top:4px; }
 .study-entry .reader-submit { background:#65439a; color:#fff; border-radius:9px; }
 .study-entry .reader-submit:hover { background:#7750ac; }

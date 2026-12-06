@@ -71,6 +71,7 @@ class AuthenticationManager: ObservableObject {
     private func registerAuthStateHandler() {
         authStateHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             Task { @MainActor in
+                RewardsManager.shared.selectReader(user?.uid)
                 self?.user = user
                 self?.isAuthenticated = user != nil
                 self?.isLoading = false
@@ -88,11 +89,12 @@ class AuthenticationManager: ObservableObject {
     }
 
     func fetchUserProfile() async {
-        guard LocalDevelopment.enabled, user != nil else { return }
+        guard let uid = user?.uid else { return }
 
         do {
             // Use APIService instead of manual request
             let profile = try await APIService.shared.getCurrentUser()
+            guard Auth.auth().currentUser?.uid == uid else { return }
             self.userProfile = profile
         } catch {
             // Silent fail - profile not critical for app function

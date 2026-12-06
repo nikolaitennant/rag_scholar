@@ -4,7 +4,9 @@ import io
 from datetime import timedelta
 
 import structlog
-from google.cloud import storage
+from google.cloud.storage import Client as StorageClient
+
+from rag_scholar.config.settings import Settings
 
 logger = structlog.get_logger()
 
@@ -12,9 +14,9 @@ logger = structlog.get_logger()
 class DocumentStorageService:
     """Service for storing documents and generating previews in Firebase Storage."""
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.storage_client = storage.Client(project=settings.google_cloud_project)
+        self.storage_client = StorageClient(project=settings.google_cloud_project)
         self.bucket_name = f"{settings.google_cloud_project}.appspot.com"
         self.bucket = self.storage_client.bucket(self.bucket_name)
 
@@ -221,11 +223,12 @@ class DocumentStorageService:
                 path = storage_url.replace(f"gs://{self.bucket_name}/", "")
                 blob = self.bucket.blob(path)
 
-                return blob.generate_signed_url(
+                url: str = blob.generate_signed_url(
                     version="v4",
                     expiration=timedelta(days=expiration_days),
                     method="GET",
                 )
+                return url
             return ""
 
         except Exception as e:

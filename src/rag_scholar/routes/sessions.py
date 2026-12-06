@@ -1,5 +1,7 @@
 """Durable conversation history, scoped to the authenticated Firebase user."""
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -11,7 +13,9 @@ router = APIRouter()
 
 
 @router.get("/sessions")
-def sessions(current_user: dict = Depends(get_current_user)):
+def sessions(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
     result = []
     for doc in (
         library.user_root(current_user["id"]).collection("chat_sessions").stream()
@@ -42,7 +46,9 @@ def sessions(current_user: dict = Depends(get_current_user)):
 
 
 @router.get("/sessions/{session_id}/messages")
-def messages(session_id: str, current_user: dict = Depends(get_current_user)):
+def messages(
+    session_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, list[dict[str, Any]]]:
     ref = conversations.session_ref(current_user["id"], session_id)
     data = ref.get().to_dict()
     if not data or data.get("deleting"):
@@ -56,8 +62,10 @@ class Rename(BaseModel):
 
 @router.put("/sessions/{session_id}")
 def rename(
-    session_id: str, data: Rename, current_user: dict = Depends(get_current_user)
-):
+    session_id: str,
+    data: Rename,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     ref = conversations.session_ref(current_user["id"], session_id)
     if not ref.get().exists:
         raise HTTPException(404, "Chat not found.")
@@ -66,7 +74,9 @@ def rename(
 
 
 @router.delete("/sessions/{session_id}")
-def delete(session_id: str, current_user: dict = Depends(get_current_user)):
+def delete(
+    session_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, str]:
     ref = conversations.session_ref(current_user["id"], session_id)
     if ref.get().exists:
         ref.update({"deleting": True})

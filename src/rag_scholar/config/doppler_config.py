@@ -1,6 +1,7 @@
 """Doppler configuration for secure secret management."""
 
 import os
+from typing import overload
 
 import structlog
 
@@ -10,12 +11,18 @@ logger = structlog.get_logger()
 class DopplerConfig:
     """Secure configuration management using Doppler or fallback to environment."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.doppler_enabled = self._check_doppler_available()
 
     def _check_doppler_available(self) -> bool:
         """Check if Doppler is configured and available."""
         return bool(os.getenv("DOPPLER_TOKEN") or os.getenv("DOPPLER_PROJECT"))
+
+    @overload
+    def get_secret(self, key: str, default: str) -> str: ...
+
+    @overload
+    def get_secret(self, key: str, default: None = None) -> str | None: ...
 
     def get_secret(self, key: str, default: str | None = None) -> str | None:
         """Get secret securely from Doppler or environment fallback."""

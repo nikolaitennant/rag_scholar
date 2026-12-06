@@ -1,7 +1,7 @@
 """Authenticated library operations. Uploaded originals never need a public URL."""
 
 from pathlib import PurePath
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import (
@@ -28,7 +28,7 @@ from .auth import get_current_user
 router = APIRouter()
 
 
-def safe_name(filename):
+def safe_name(filename: str | None) -> str:
     name = PurePath((filename or "").replace("\\", "/")).name.strip()
     if not name or len(name) > 200 or any(ord(c) < 32 for c in name):
         raise HTTPException(422, "Choose a filename of at most 200 characters.")
@@ -39,8 +39,8 @@ def safe_name(filename):
 async def upload_document(
     file: UploadFile = File(...),
     collection: str = Form("database", max_length=120),
-    current_user: dict = Depends(get_current_user),
-):
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     uid = current_user["id"]
     name = safe_name(file.filename)
     raw = await file.read(library.MAX_BYTES + 1)
@@ -56,7 +56,7 @@ async def upload_document(
         # A document can still be indexed by its text while a user replaces a provider key.
         saved = {}
 
-    def ingest():
+    def ingest() -> tuple[str, bool]:
         doc_id = library.identity(name, raw)
         existing = library.doc_ref(uid, doc_id).get().to_dict()
         if existing and not existing.get("deleting"):
@@ -86,7 +86,9 @@ async def upload_document(
 
 
 @router.get("/")
-def get_documents(current_user: dict = Depends(get_current_user)):
+def get_documents(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
     uid = current_user["id"]
     return [
         library.public_document(uid, d.id, data)
@@ -96,7 +98,9 @@ def get_documents(current_user: dict = Depends(get_current_user)):
 
 
 @router.get("/collections")
-def get_collections(current_user: dict = Depends(get_current_user)):
+def get_collections(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[str]:
     return sorted({doc["collection"] for doc in get_documents(current_user)})
 
 
@@ -106,8 +110,10 @@ class Rename(BaseModel):
 
 @router.put("/{document_id}")
 def rename_document(
-    document_id: str, update: Rename, current_user: dict = Depends(get_current_user)
-):
+    document_id: str,
+    update: Rename,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     uid = current_user["id"]
     data = library.read_doc(uid, document_id)
     name = safe_name(update.filename)
@@ -121,7 +127,9 @@ def rename_document(
 
 
 @router.delete("/{document_id}")
-def remove_document(document_id: str, current_user: dict = Depends(get_current_user)):
+def remove_document(
+    document_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, str]:
     library.delete_document(current_user["id"], document_id)
     return {"message": "Document deleted"}
 
@@ -133,8 +141,10 @@ class Assignment(BaseModel):
 
 @router.post("/{document_id}/assign-class")
 def assign_class(
-    document_id: str, change: Assignment, current_user: dict = Depends(get_current_user)
-):
+    document_id: str,
+    change: Assignment,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     uid = current_user["id"]
     data = library.read_doc(uid, document_id)
     if (
@@ -150,7 +160,7 @@ def assign_class(
     existing = library.class_ids(uid, document_id, data)
 
     @firestore.transactional
-    def assign(txn):
+    def assign(txn: firestore.Transaction) -> None:
         record = ref.get(transaction=txn).to_dict()
         if not record or record.get("deleting"):
             raise HTTPException(404, "Document not found.")
@@ -171,8 +181,10 @@ def assign_class(
 
 @router.get("/{document_id}/download")
 def get_download(
-    document_id: str, request: Request, current_user: dict = Depends(get_current_user)
-):
+    document_id: str,
+    request: Request,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     data = library.read_doc(current_user["id"], document_id)
     return {
         "document_id": document_id,
@@ -183,7 +195,9 @@ def get_download(
 
 
 @router.get("/{document_id}/file", name="read_original")
-def read_original(document_id: str, current_user: dict = Depends(get_current_user)):
+def read_original(
+    document_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> Response:
     uid = current_user["id"]
     data = library.read_doc(uid, document_id)
     try:
@@ -211,12 +225,14 @@ def read_original(document_id: str, current_user: dict = Depends(get_current_use
 
 
 @router.get("/{document_id}/summary")
-async def summary(document_id: str, current_user: dict = Depends(get_current_user)):
+async def summary(
+    document_id: str, current_user: dict[str, Any] = Depends(get_current_user)
+) -> dict[str, Any]:
     uid = current_user["id"]
     settings = get_settings()
     saved = await grounding.reader_model_settings(UserProfileService(settings), uid)
 
-    def generate():
+    def generate() -> dict[str, Any]:
         doc = library.read_doc(uid, document_id)
         client = grounding.model_client(saved.get("api_key"))
         question = "What are the main findings and key points of this document?"

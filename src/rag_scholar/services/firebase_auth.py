@@ -1,6 +1,7 @@
 """Firebase Auth integration for RAG Scholar."""
 
 import asyncio
+from typing import Any
 
 import firebase_admin
 import structlog
@@ -17,7 +18,7 @@ logger = structlog.get_logger()
 security = HTTPBearer(auto_error=False)
 
 
-def firebase_app():
+def firebase_app() -> firebase_admin.App:
     try:
         return firebase_admin.get_app()
     except ValueError:
@@ -26,7 +27,7 @@ def firebase_app():
         )
 
 
-async def verify_firebase_token(id_token: str) -> dict | None:
+async def verify_firebase_token(id_token: str) -> dict[str, Any] | None:
     """Verify Firebase ID token and return user info."""
     try:
         decoded_token = auth.verify_id_token(id_token, app=firebase_app())
@@ -41,7 +42,7 @@ async def verify_firebase_token(id_token: str) -> dict | None:
         return None
 
 
-async def get_firebase_user(uid: str) -> dict | None:
+async def get_firebase_user(uid: str) -> dict[str, Any] | None:
     """Get Firebase user by UID."""
     try:
         user = auth.get_user(uid, app=firebase_app())
@@ -58,7 +59,7 @@ async def get_firebase_user(uid: str) -> dict | None:
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> dict:
+) -> dict[str, Any]:
     """FastAPI dependency to get current authenticated user from Firebase token."""
     if not credentials:
         raise HTTPException(status_code=401, detail="Authorization header required")

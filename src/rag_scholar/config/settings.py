@@ -114,11 +114,11 @@ class Settings(BaseSettings):
     pilot_invite_only: bool = False
     pilot_reader_uids: frozenset[str] | None = Field(default=None, max_length=5)
     pilot_model: str = "gpt-6-luna"
-    pilot_per_reader_daily_answers: int = Field(5, ge=0, le=100)
-    pilot_monthly_answers: int = Field(100, ge=0, le=10000)
+    pilot_per_reader_daily_answers: int = Field(default=5, ge=0, le=100)
+    pilot_monthly_answers: int = Field(default=100, ge=0, le=10000)
 
     @model_validator(mode="after")
-    def isolate_emulators(self):
+    def isolate_emulators(self) -> "Settings":
         emulator_names = (
             "FIREBASE_AUTH_EMULATOR_HOST",
             "FIRESTORE_EMULATOR_HOST",

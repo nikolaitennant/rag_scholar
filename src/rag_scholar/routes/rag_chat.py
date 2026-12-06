@@ -1,5 +1,6 @@
 """Source-grounded conversation over the signed-in reader's documents."""
 
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -28,7 +29,9 @@ class ChatRequest(BaseModel):
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest, current_user: dict = Depends(get_current_user)):
+async def chat(
+    request: ChatRequest, current_user: dict[str, Any] = Depends(get_current_user)
+) -> ChatResponse:
     uid = current_user["id"]
     query = request.query.strip()
     if not query:
@@ -37,7 +40,7 @@ async def chat(request: ChatRequest, current_user: dict = Depends(get_current_us
     profile = UserProfileService(settings)
     saved = await grounding.reader_model_settings(profile, uid)
 
-    def respond():
+    def respond() -> ChatResponse:
         sid = request.session_id or uuid4().hex
         ref = conversations.session_ref(uid, sid)
         old = ref.get().to_dict() or {}

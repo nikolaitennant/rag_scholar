@@ -156,22 +156,9 @@ def extract_citations_from_response(
             sources_map[source_title].append(citation)
 
     # Create grouped sources for display
-    grouped_sources = []
+    grouped_sources: list[dict[str, Any]] = []
     for source_title, source_citations in sources_map.items():
-        # Get all pages for this source
-        pages = []
-        for c in source_citations:
-            if c["page"] is not None:
-                try:
-                    # Convert page to int, handle both string and int types
-                    page_num = (
-                        int(c["page"]) if isinstance(c["page"], str) else c["page"]
-                    )
-                    pages.append(page_num)
-                except (ValueError, TypeError):
-                    # Skip invalid page numbers
-                    continue
-        pages = sorted(set(pages))
+        pages = _citation_pages(source_citations)
 
         # Create page range display
         page_display = _format_page_range(pages) if pages else None
@@ -250,24 +237,9 @@ def _create_grouped_sources(citations: list[dict[str, Any]]) -> list[dict[str, A
         source_title = citation.get("source", "Unknown")
         sources_map[source_title].append(citation)
 
-    grouped_sources = []
+    grouped_sources: list[dict[str, Any]] = []
     for source_title, source_citations in sources_map.items():
-        # Get all pages for this source
-        pages = []
-        for c in source_citations:
-            if c.get("page") is not None:
-                try:
-                    # Convert page to int, handle both string and int types
-                    page_num = (
-                        int(c.get("page"))
-                        if isinstance(c.get("page"), str)
-                        else c.get("page")
-                    )
-                    pages.append(page_num)
-                except (ValueError, TypeError):
-                    # Skip invalid page numbers
-                    continue
-        pages = sorted(set(pages))
+        pages = _citation_pages(source_citations)
 
         # Create page range display
         page_display = _format_page_range(pages) if pages else None
@@ -288,7 +260,19 @@ def _create_grouped_sources(citations: list[dict[str, Any]]) -> list[dict[str, A
     return grouped_sources
 
 
-def _format_page_range(pages) -> str:
+def _citation_pages(citations: list[dict[str, Any]]) -> list[int]:
+    pages: set[int] = set()
+    for citation in citations:
+        value = citation.get("page")
+        if isinstance(value, (str, int)):
+            try:
+                pages.add(int(value))
+            except ValueError:
+                continue
+    return sorted(pages)
+
+
+def _format_page_range(pages: list[int]) -> str:
     """Format page numbers into readable ranges (e.g., '12-14, 16')."""
     if not pages:
         return ""

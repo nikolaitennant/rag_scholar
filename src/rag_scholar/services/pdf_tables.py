@@ -1,14 +1,17 @@
 """Preserve column labels and units on ruled PDF tables that have a readable header."""
 
 import re
+from typing import Any
+
+from pdfplumber.page import Page
 
 
-def cell_text(value):
+def cell_text(value: str | None) -> str:
     # Private-use icons in a cell are usually font glyphs, not part of its value.
     return " ".join(re.sub(r"[\ue000-\uf8ff]", "", value or "").split())
 
 
-def labelled_rows(grid):
+def labelled_rows(grid: list[list[str | None]]) -> list[str]:
     if len(grid) < 2 or len(grid[0]) < 2:
         return []
     headings = [cell_text(cell) for cell in grid[0]]
@@ -48,7 +51,7 @@ def labelled_rows(grid):
     ]
 
 
-def extract_sections(page):
+def extract_sections(page: Page) -> list[str]:
     # Ordinary prose and complex vector drawings do not need grid detection.
     if not 6 <= len(page.edges) <= 2500:
         return []
@@ -61,7 +64,7 @@ def extract_sections(page):
     if not tables:
         return []
 
-    def outside_tables(obj):
+    def outside_tables(obj: dict[str, Any]) -> bool:
         x = (obj["x0"] + obj["x1"]) / 2
         y = (obj["top"] + obj["bottom"]) / 2
         return not any(

@@ -50,6 +50,6 @@ def setup_logging(log_level: str = "INFO") -> None:
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
 
 
-def get_logger(name: str | None = None) -> structlog.BoundLogger:
+def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     """Get a structured logger."""
-    return structlog.get_logger(name)
+    return structlog.stdlib.get_logger(name)

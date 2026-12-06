@@ -6,11 +6,13 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
 import structlog
 from fastapi import HTTPException
 from google.cloud import firestore
 from openai import OpenAI, OpenAIError
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from rag_scholar.config.settings import get_settings
@@ -19,6 +21,7 @@ from rag_scholar.services.langchain_citations import (
     extract_citations_from_response,
     strip_source_markers,
 )
+from rag_scholar.services.user_profile import UserProfileService
 
 logger = structlog.get_logger()
 STOP = set(
@@ -26,7 +29,9 @@ STOP = set(
 )
 
 
-async def reader_model_settings(profile, uid):
+async def reader_model_settings(
+    profile: UserProfileService, uid: str
+) -> dict[str, Any]:
     try:
         return await profile.get_user_api_settings(
             uid, with_key=not get_settings().local_model_url
@@ -37,7 +42,7 @@ async def reader_model_settings(profile, uid):
         ) from exc
 
 
-def model_client(user_key):
+def model_client(user_key: str | None) -> OpenAI | None:
     settings = get_settings()
     if settings.local_model_url:
         return OpenAI(
@@ -56,7 +61,7 @@ def model_client(user_key):
     return None
 
 
-def reserve_pilot_answer(uid, now=None):
+def reserve_pilot_answer(uid: str, now: datetime | None = None) -> None:
     settings = get_settings()
     now = now or datetime.now(timezone.utc)
     db = library.database()
@@ -68,7 +73,7 @@ def reserve_pilot_answer(uid, now=None):
     )
 
     @firestore.transactional
-    def reserve(transaction):
+    def reserve(transaction: firestore.Transaction) -> None:
         counts = [
             (ref.get(transaction=transaction).to_dict() or {}).get("attempts", 0)
             for ref in (month, day)
@@ -87,7 +92,14 @@ def reserve_pilot_answer(uid, now=None):
     reserve(db.transaction())
 
 
-def answer_for_reader(uid, saved, client, question, passages, history):
+def answer_for_reader(
+    uid: str,
+    saved: dict[str, Any],
+    client: OpenAI | None,
+    question: str,
+    passages: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+) -> dict[str, Any]:
     settings = get_settings()
     model = (
         settings.chat_model
@@ -104,14 +116,14 @@ def answer_for_reader(uid, saved, client, question, passages, history):
     return answer(client, model, question, passages, history, limit)
 
 
-def embed(client, texts):
+def embed(client: OpenAI | None, texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
     if get_settings().embedding_model == cpu_embeddings.MODEL_ID:
         return cpu_embeddings.encode(texts)
     if not client:
         return []
-    vectors = []
+    vectors: list[list[float]] = []
     try:
         for start in range(0, len(texts), 24):
             response = client.embeddings.create(
@@ -132,11 +144,11 @@ def embed(client, texts):
     return vectors if len(vectors) == len(texts) else []
 
 
-def terms(text):
+def terms(text: str) -> list[str]:
     return [t for t in re.findall(r"[^\W_]+", text.lower()) if t not in STOP]
 
 
-def referenced_rows(query):
+def referenced_rows(query: str) -> set[str]:
     ordinals = (
         "first second third fourth fifth sixth seventh eighth ninth tenth".split()
     )
@@ -149,7 +161,7 @@ def referenced_rows(query):
     return {f"{field}: {number}" for field, number in refs}
 
 
-def cosine(a, b):
+def cosine(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
     norm = math.sqrt(sum(x * x for x in a) * sum(x * x for x in b))
@@ -158,7 +170,14 @@ def cosine(a, b):
     )
 
 
-def retrieve(uid, query, class_id, count, client, only_document=None):
+def retrieve(
+    uid: str,
+    query: str,
+    class_id: str | None,
+    count: int,
+    client: OpenAI | None,
+    only_document: str | None = None,
+) -> list[dict[str, Any]]:
     user = library.user_root(uid)
     if only_document:
         docs = [(only_document, library.read_doc(uid, only_document))]
@@ -173,7 +192,7 @@ def retrieve(uid, query, class_id, count, client, only_document=None):
         ):
             continue
         for item in library.document_chunks(uid, doc_id, doc):
-            data = item.to_dict()
+            data = item.to_dict() or {}
             content = data.get("content") or data.get("page_content", "")
             if not content.strip():
                 continue
@@ -227,7 +246,9 @@ def retrieve(uid, query, class_id, count, client, only_document=None):
     return sorted(candidates, key=lambda p: p["score"], reverse=True)[:count]
 
 
-def numbered_excerpts(passages, query="", char_budget=3600):
+def numbered_excerpts(
+    passages: list[dict[str, Any]], query: str = "", char_budget: int = 3600
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     excerpts = []
     documents = []
     seen = set()
@@ -267,7 +288,7 @@ def numbered_excerpts(passages, query="", char_budget=3600):
             for words in matches
         ]
         order = sorted(range(len(excerpts)), key=lambda i: scores[i], reverse=True)
-        keep = set()
+        keep: set[int] = set()
         length = 0
         for i in order:
             # Include JSON/index overhead as well as the source words in the budget.
@@ -313,11 +334,13 @@ WRITTEN_NUMBERS = {word: Decimal(i) for i, word in enumerate(NUMBER_WORDS)}
 DIGITS = re.compile(r"(?<!\w)[+−-]?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
-def numeric_values(text):
+def numeric_values(text: str) -> set[Decimal]:
     return {Decimal(m.replace(",", "").replace("−", "-")) for m in DIGITS.findall(text)}
 
 
-def checked_reply(raw, excerpts, question=""):
+def checked_reply(
+    raw: str, excerpts: list[dict[str, Any]], question: str = ""
+) -> dict[str, Any]:
     try:
         reply = GroundedReply.model_validate_json(raw)
     except ValidationError as error:
@@ -363,7 +386,14 @@ def checked_reply(raw, excerpts, question=""):
     return result
 
 
-def answer(client, model, query, passages, history, max_tokens=500):
+def answer(
+    client: OpenAI | None,
+    model: str,
+    query: str,
+    passages: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+    max_tokens: int = 500,
+) -> dict[str, Any]:
     if not passages:
         return {
             "response": "I couldn't find a supporting passage in this library or class. Try a more specific question or add a source.",
@@ -398,12 +428,12 @@ def answer(client, model, query, passages, history, max_tokens=500):
         + "\n\nQuestion: "
         + query
     )
-    messages = [{"role": "system", "content": system}]
+    messages: list[ChatCompletionMessageParam] = [{"role": "system", "content": system}]
     messages.extend(
         {"role": m["role"], "content": m["content"][:1800]} for m in history[-6:]
     )
     messages.append({"role": "user", "content": prompt})
-    limit = (
+    limit: dict[str, Any] = (
         {"max_tokens": min(max_tokens, 350), "temperature": 0}
         if get_settings().local_model_url
         else {"max_completion_tokens": max_tokens}

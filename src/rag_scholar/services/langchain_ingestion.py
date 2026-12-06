@@ -1,6 +1,7 @@
 """LangChain-based document ingestion pipeline."""
 
 from pathlib import Path
+from typing import Any
 
 import structlog
 from langchain_community.document_loaders import (
@@ -11,9 +12,13 @@ from langchain_community.document_loaders import (
     TextLoader,
     UnstructuredMarkdownLoader,
 )
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
 from langchain_google_firestore import FirestoreVectorStore
 from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from rag_scholar.config.settings import Settings
 
 logger = structlog.get_logger()
 
@@ -21,7 +26,7 @@ logger = structlog.get_logger()
 class LangChainIngestionPipeline:
     """Pure LangChain document ingestion pipeline."""
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
         # Initialize embeddings
@@ -61,7 +66,7 @@ class LangChainIngestionPipeline:
         user_id: str,
         class_id: str | None = None,
         collection: str = "master",
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Ingest a single file using LangChain loaders."""
 
         try:
@@ -126,7 +131,7 @@ class LangChainIngestionPipeline:
             )
             raise
 
-    def _add_line_information(self, split_docs):
+    def _add_line_information(self, split_docs: list[Document]) -> list[Document]:
         """Add enhanced metadata to document chunks using production-ready tools."""
         for doc in split_docs:
             content = doc.page_content
@@ -203,14 +208,15 @@ class LangChainIngestionPipeline:
         gcs_path: str,
         user_id: str,
         class_id: str | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Ingest document directly from Google Cloud Storage."""
 
         try:
             # Use GCS loader
             loader = GCSFileLoader(
                 project_name=self.settings.google_cloud_project,
-                bucket=self.settings.documents_bucket,
+                bucket=self.settings.storage_bucket
+                or f"{self.settings.google_cloud_project}.appspot.com",
                 blob=gcs_path,
             )
 
@@ -351,7 +357,7 @@ class LangChainIngestionPipeline:
 
     async def search_documents(
         self, query: str, user_id: str, class_id: str | None = None, k: int = 5
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         """Search documents using FirestoreVectorStore similarity_search."""
 
         try:
@@ -450,7 +456,7 @@ class LangChainIngestionPipeline:
                                         else None
                                     )
                                 except (TypeError, ValueError, IndexError):
-                                    embedding_length = "unknown"
+                                    embedding_length = None
 
                         logger.info(
                             "Debug document structure",
@@ -567,8 +573,8 @@ class LangChainIngestionPipeline:
         file_content: bytes,
         filename: str,
         collection: str = "database",
-        metadata: dict | None = None,
-    ) -> dict:
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Ingest document from uploaded file content."""
         import tempfile
 
@@ -716,7 +722,7 @@ class LangChainIngestionPipeline:
                 doc_snapshot = doc_ref.get()
 
                 if doc_snapshot.exists:
-                    doc_data = doc_snapshot.to_dict()
+                    doc_data = doc_snapshot.to_dict() or {}
                     filename = doc_data.get("filename")
 
                     if filename:
@@ -768,7 +774,9 @@ class LangChainIngestionPipeline:
             embedding_service=self.embeddings,
         )
 
-    def get_retriever(self, user_id: str, class_id: str | None = None, k: int = 5):
+    def get_retriever(
+        self, user_id: str, class_id: str | None = None, k: int = 5
+    ) -> BaseRetriever:
         """Get LangChain retriever for document search."""
 
         vector_store = self._get_vector_store(user_id)

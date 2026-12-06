@@ -2,21 +2,25 @@
 
 import json
 from datetime import datetime, timezone
+from typing import Any
 
 from fastapi import HTTPException
 from google.cloud import firestore
 
-from rag_scholar.schemas.chat import ChatCitation
+from rag_scholar.schemas.chat import ChatCitation, ChatResponse
 from rag_scholar.services.langchain_citations import extract_citations_from_response
 from rag_scholar.services.library import database, user_root
 
 
-def session_ref(uid, sid):
-    return user_root(uid).collection("chat_sessions").document(sid)
+def session_ref(uid: str, sid: str) -> firestore.DocumentReference:
+    ref: firestore.DocumentReference = (
+        user_root(uid).collection("chat_sessions").document(sid)
+    )
+    return ref
 
 
-def legacy_messages(data):
-    result = []
+def legacy_messages(data: dict[str, Any]) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
     for entry in data.get("messages", []):
         try:
             value = json.loads(entry) if isinstance(entry, (bytes, str)) else entry
@@ -54,7 +58,9 @@ def legacy_messages(data):
     return result
 
 
-def read_messages(ref, data):
+def read_messages(
+    ref: firestore.DocumentReference, data: dict[str, Any]
+) -> list[dict[str, Any]]:
     messages = legacy_messages(data)
     if not data.get("messages") and not data.get("turn_format"):
         old_messages = [s.to_dict() for s in ref.collection("messages").stream()]
@@ -64,7 +70,9 @@ def read_messages(ref, data):
     return messages
 
 
-def recent_messages(ref, data):
+def recent_messages(
+    ref: firestore.DocumentReference, data: dict[str, Any]
+) -> list[dict[str, Any]]:
     recent = list(
         ref.collection("turns")
         .order_by("created_at", direction=firestore.Query.DESCENDING)
@@ -79,7 +87,15 @@ def recent_messages(ref, data):
     return messages
 
 
-def save_turn(ref, before, query, reply, class_id, class_name, domain):
+def save_turn(
+    ref: firestore.DocumentReference,
+    before: dict[str, Any] | None,
+    query: str,
+    reply: ChatResponse,
+    class_id: str | None,
+    class_name: str | None,
+    domain: str | None,
+) -> None:
     now = datetime.now(timezone.utc).isoformat()
     pair = ref.collection("turns").document()
     user = {"role": "user", "content": query, "timestamp": now}
@@ -92,7 +108,7 @@ def save_turn(ref, before, query, reply, class_id, class_name, domain):
     }
 
     @firestore.transactional
-    def save(transaction):
+    def save(transaction: firestore.Transaction) -> None:
         current = ref.get(transaction=transaction).to_dict()
         if before and not current:
             raise HTTPException(409, "This chat was deleted. Start a new chat.")

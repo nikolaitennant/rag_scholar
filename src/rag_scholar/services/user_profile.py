@@ -1,10 +1,13 @@
 """User profile and achievements service using Firestore."""
 
 from datetime import datetime
+from typing import Any
 
 import structlog
 from cryptography.fernet import InvalidToken
 from google.cloud import firestore
+
+from rag_scholar.config.settings import Settings
 
 from ..schemas.user import (
     UserProfile,
@@ -19,11 +22,11 @@ logger = structlog.get_logger()
 class UserProfileService:
     """LangChain-compatible user profile service using Firestore."""
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.db = firestore.Client(project=settings.google_cloud_project)
 
-    async def get_user_profile(self, user_id: str) -> dict:
+    async def get_user_profile(self, user_id: str) -> dict[str, Any]:
         """Get user profile with stats and achievements from optimal structure."""
         try:
             # Get profile data
@@ -48,7 +51,7 @@ class UserProfileService:
             profile_data = profile_doc.to_dict() or {}
             profile_data.pop("api_settings", None)
             stats_data = stats_doc.to_dict() or {}
-            achievements_data = [doc.to_dict() for doc in achievements_docs]
+            achievements_data = [doc.to_dict() or {} for doc in achievements_docs]
 
             # Calculate total points from unlocked achievements
             stored_points = stats_data.get("total_points", 0)
@@ -83,7 +86,7 @@ class UserProfileService:
             logger.error("Failed to get user profile", user_id=user_id)
             raise
 
-    async def _create_default_profile(self, user_id: str) -> dict:
+    async def _create_default_profile(self, user_id: str) -> dict[str, Any]:
         """Create default user profile using optimal subcollection structure."""
         try:
             now = datetime.utcnow()
@@ -100,7 +103,7 @@ class UserProfileService:
             default_achievements = create_default_achievements()
 
             @firestore.transactional
-            def initialise(transaction):
+            def initialise(transaction: firestore.Transaction) -> None:
                 existing = profile_ref.get(transaction=transaction).to_dict() or {}
                 if existing.get("created_at"):
                     return
@@ -192,7 +195,7 @@ class UserProfileService:
             )
             return False
 
-    async def _check_achievements(self, user_id: str, stats: dict) -> None:
+    async def _check_achievements(self, user_id: str, stats: dict[str, Any]) -> None:
         """Check and unlock achievements based on stats using optimal structure."""
         try:
             achievements_ref = self.db.collection(f"users/{user_id}/achievements")
@@ -268,12 +271,12 @@ class UserProfileService:
             logger.error("Failed to check achievements", user_id=user_id, error=str(e))
 
     async def _check_achievement_condition(
-        self, achievement: dict, stats: dict
+        self, achievement: dict[str, Any], stats: dict[str, Any]
     ) -> bool:
         """Check if achievement condition is met."""
         ach_type = achievement.get("type")
 
-        conditions = {
+        conditions: dict[str, bool] = {
             "first_chat": stats.get("total_chats", 0) >= 1,
             "upload_document": stats.get("documents_uploaded", 0) >= 1,
             "create_class": stats.get("classes_created", 0) >= 1,
@@ -286,11 +289,11 @@ class UserProfileService:
             "week_streak": stats.get("streak_days", 0) >= 7,
         }
 
-        return conditions.get(ach_type, False)
+        return conditions.get(ach_type, False) if isinstance(ach_type, str) else False
 
-    def _calculate_progress(self, ach_type: str, stats: dict) -> int:
+    def _calculate_progress(self, ach_type: str, stats: dict[str, Any]) -> int:
         """Calculate current progress for an achievement type."""
-        progress_map = {
+        progress_map: dict[str, int] = {
             "first_chat": stats.get("total_chats", 0),
             "upload_document": stats.get("documents_uploaded", 0),
             "create_class": stats.get("classes_created", 0),
@@ -466,7 +469,7 @@ class UserProfileService:
 
     async def get_user_api_settings(
         self, user_id: str, *, with_key: bool = False
-    ) -> dict:
+    ) -> dict[str, Any]:
         ref = self.db.collection(f"users/{user_id}/profile").document("main")
         values = dict((ref.get().to_dict() or {}).get("api_settings", {}))
         stored_key = values.pop("api_key", None)
@@ -480,7 +483,9 @@ class UserProfileService:
                 ) from error
         return values
 
-    async def update_user_api_settings(self, user_id: str, api_settings: dict) -> bool:
+    async def update_user_api_settings(
+        self, user_id: str, api_settings: dict[str, Any]
+    ) -> bool:
         values = dict(api_settings)
         if "api_key" in values:
             key = values["api_key"]
@@ -493,7 +498,9 @@ class UserProfileService:
             )
         return True
 
-    async def update_user_profile_data(self, user_id: str, profile_data: dict) -> bool:
+    async def update_user_profile_data(
+        self, user_id: str, profile_data: dict[str, Any]
+    ) -> bool:
         """Update user's profile data including bio, interests, domains, and profile image."""
         try:
             # Update profile data in profile document

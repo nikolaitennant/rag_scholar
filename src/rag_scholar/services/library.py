@@ -4,11 +4,13 @@ import hashlib
 import io
 import mimetypes
 import re
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack
 from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import islice
 from pathlib import PurePath
+from typing import Any
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -16,9 +18,11 @@ import pdfplumber
 from docx import Document as WordDocument
 from fastapi import HTTPException
 from google.api_core.exceptions import AlreadyExists, NotFound
-from google.cloud import firestore, storage
+from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.vector import Vector
+from google.cloud.storage import Blob, Bucket
+from google.cloud.storage import Client as StorageClient
 from pdfminer.psexceptions import PSException
 from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
 from pypdf import PdfReader
@@ -31,35 +35,38 @@ MAX_CHUNKS = 220
 
 
 @lru_cache(maxsize=1)
-def database():
+def database() -> firestore.Client:
     return firestore.Client(project=get_settings().google_cloud_project)
 
 
 @lru_cache(maxsize=1)
-def bucket():
+def bucket() -> Bucket:
     settings = get_settings()
-    client = storage.Client(project=settings.google_cloud_project)
+    client = StorageClient(project=settings.google_cloud_project)
     return client.bucket(
         settings.storage_bucket or f"{settings.google_cloud_project}.appspot.com"
     )
 
 
-def user_root(uid):
+def user_root(uid: str) -> firestore.DocumentReference:
     return database().collection("users").document(uid)
 
 
-def doc_ref(uid, doc_id):
-    return user_root(uid).collection("documents").document(doc_id)
+def doc_ref(uid: str, doc_id: str) -> firestore.DocumentReference:
+    ref: firestore.DocumentReference = (
+        user_root(uid).collection("documents").document(doc_id)
+    )
+    return ref
 
 
-def read_doc(uid, doc_id):
+def read_doc(uid: str, doc_id: str) -> dict[str, Any]:
     data = doc_ref(uid, doc_id).get().to_dict()
     if not data or data.get("deleting"):
         raise HTTPException(404, "Document not found.")
     return data
 
 
-def pdf_sections(raw):
+def pdf_sections(raw: bytes) -> Iterator[tuple[int, str]]:
     reader = PdfReader(io.BytesIO(raw))
     if reader.is_encrypted:
         raise HTTPException(422, "Unlock the PDF before uploading it.")
@@ -84,13 +91,13 @@ def pdf_sections(raw):
                 yield i + 1, section
 
 
-def parse_passages(filename, raw):
+def parse_passages(filename: str, raw: bytes) -> list[dict[str, Any]]:
     suffix = PurePath(filename).suffix.lower()
     if suffix not in {".pdf", ".docx", ".txt", ".md"}:
         raise HTTPException(415, "Choose a PDF, Word, text or Markdown document.")
     try:
         if suffix == ".pdf":
-            pages = pdf_sections(raw)
+            pages: Iterable[tuple[int | None, str]] = pdf_sections(raw)
         elif suffix == ".docx":
             with ZipFile(io.BytesIO(raw)) as archive:
                 if sum(item.file_size for item in archive.infolist()) > MAX_BYTES * 4:
@@ -148,13 +155,19 @@ def parse_passages(filename, raw):
     return passages
 
 
-def identity(filename, raw):
+def identity(filename: str, raw: bytes) -> str:
     return hashlib.sha256(filename.encode() + b"\0" + raw).hexdigest()
 
 
 def save_document(
-    uid, filename, raw, collection, passages, embeddings, embedding_model
-):
+    uid: str,
+    filename: str,
+    raw: bytes,
+    collection: str,
+    passages: list[dict[str, Any]],
+    embeddings: list[list[float]],
+    embedding_model: str,
+) -> tuple[str, bool]:
     doc_id = identity(filename, raw)
     ref = doc_ref(uid, doc_id)
     existing = ref.get().to_dict()
@@ -218,7 +231,9 @@ def save_document(
     return doc_id, True
 
 
-def document_chunks(uid, doc_id, data):
+def document_chunks(
+    uid: str, doc_id: str, data: dict[str, Any]
+) -> list[firestore.DocumentSnapshot[firestore.DocumentReference]]:
     chunks = user_root(uid).collection("chunks")
     matches = list(
         chunks.where(filter=FieldFilter("metadata.document_id", "==", doc_id)).stream()
@@ -231,30 +246,31 @@ def document_chunks(uid, doc_id, data):
             for item in chunks.where(
                 filter=FieldFilter("metadata.source", "==", source)
             ).stream()
-            if not item.to_dict().get("metadata", {}).get("document_id")
+            if not (item.to_dict() or {}).get("metadata", {}).get("document_id")
         ]
     if data.get("generation"):
         matches = [
             item
             for item in matches
-            if item.to_dict()["metadata"].get("generation") == data["generation"]
+            if (item.to_dict() or {}).get("metadata", {}).get("generation")
+            == data["generation"]
         ]
     return matches
 
 
-def class_ids(uid, doc_id, data):
-    classes = data.get("assigned_classes", [])
+def class_ids(uid: str, doc_id: str, data: dict[str, Any]) -> list[str]:
+    classes: list[str] = data.get("assigned_classes", [])
     if classes or data.get("library_version") or data.get("classes_updated"):
         return classes
     chunks = document_chunks(uid, doc_id, data)
     return (
-        chunks[0].to_dict().get("metadata", {}).get("assigned_classes", [])
+        (chunks[0].to_dict() or {}).get("metadata", {}).get("assigned_classes", [])
         if chunks
         else []
     )
 
 
-def public_document(uid, doc_id, data):
+def public_document(uid: str, doc_id: str, data: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": doc_id,
         "filename": data["filename"],
@@ -267,17 +283,17 @@ def public_document(uid, doc_id, data):
     }
 
 
-def original(uid, doc_id, data):
+def original(uid: str, doc_id: str, data: dict[str, Any]) -> Blob:
     return bucket().blob(
         data.get("object_path") or f"users/{uid}/documents/{doc_id}/original"
     )
 
 
-def delete_document(uid, doc_id):
+def delete_document(uid: str, doc_id: str) -> None:
     ref = doc_ref(uid, doc_id)
 
     @firestore.transactional
-    def begin(transaction):
+    def begin(transaction: firestore.Transaction) -> dict[str, Any] | None:
         data = ref.get(transaction=transaction).to_dict()
         if data and not data.get("deleting"):
             transaction.update(ref, {"deleting": True})
@@ -302,7 +318,7 @@ def delete_document(uid, doc_id):
         batch.commit()
 
     @firestore.transactional
-    def finish(transaction):
+    def finish(transaction: firestore.Transaction) -> None:
         current = ref.get(transaction=transaction).to_dict() or {}
         if current.get("deleting") and current.get("object_path") == data.get(
             "object_path"

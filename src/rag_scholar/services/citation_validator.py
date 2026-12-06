@@ -85,7 +85,7 @@ class CitationValidator:
 
     def _calculate_similarity(self, claim: str, document: str) -> float:
         """Calculate semantic similarity between claim and document."""
-        if not claim or not document:
+        if not claim or not document or self.model is None:
             return 0.0
 
         try:

@@ -29,7 +29,7 @@ async def health_check() -> HealthResponse:
 
 
 @router.get("/ready")
-def readiness_check() -> dict:
+def readiness_check() -> dict[str, bool]:
     try:
         database().collection("health").document("readiness").get(retry=None, timeout=3)
     except Exception as error:

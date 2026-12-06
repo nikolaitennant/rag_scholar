@@ -1,13 +1,18 @@
 """LangChain built-in retrieval pipeline for RAG Scholar."""
 
+from typing import Any
+
 import structlog
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain.chains.retrieval import create_retrieval_chain
 from langchain.memory import ConversationSummaryBufferMemory
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables import Runnable
 from langchain_google_firestore import FirestoreChatMessageHistory
 from langchain_openai import ChatOpenAI
+
+from rag_scholar.config.settings import Settings
 
 from .langchain_tools import LANGCHAIN_TOOLS
 
@@ -17,7 +22,7 @@ logger = structlog.get_logger()
 class LangChainRAGPipeline:
     """Production LangChain pipeline using only built-in components."""
 
-    def __init__(self, settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
         # Initialize LLM with GPT-5 compatibility
@@ -37,7 +42,7 @@ class LangChainRAGPipeline:
         # Create agent with tools (standard LangChain approach)
         self.agent_executor = self._create_agent()
 
-    def _create_agent(self):
+    def _create_agent(self) -> AgentExecutor:
         """Create tool-calling agent with built-in chains."""
 
         # Create a strict document-only prompt for the agent
@@ -85,7 +90,9 @@ DOCUMENT ANALYSIS (REQUIRED):
             handle_parsing_errors=True,
         )
 
-    def _build_rag_chain(self, user_id: str = None, class_id: str = None):
+    def _build_rag_chain(
+        self, user_id: str | None = None, class_id: str | None = None
+    ) -> Runnable:
         """Build proper retrieval chain using LangChain's create_retrieval_chain."""
 
         from .langchain_ingestion import LangChainIngestionPipeline
@@ -127,13 +134,13 @@ Context: {context}"""
     async def chat_with_history(
         self,
         question: str,
-        context_docs: list[dict],
+        context_docs: list[dict[str, Any]],
         session_id: str,
         user_id: str,
-        class_id: str = None,
-        class_name: str = None,
-        domain_type: str = None,
-    ) -> dict:
+        class_id: str | None = None,
+        class_name: str | None = None,
+        domain_type: str | None = None,
+    ) -> dict[str, Any]:
         """Chat using built-in LangChain agent with tools."""
 
         try:
@@ -281,9 +288,9 @@ Context: {context}"""
     async def simple_chat(
         self,
         question: str,
-        user_id: str = None,
-        class_id: str = None,
-        context_docs: list[dict] = None,
+        user_id: str | None = None,
+        class_id: str | None = None,
+        context_docs: list[dict[str, Any]] | None = None,
     ) -> str:
         """Simple chat using proper LangChain retrieval chain."""
 
@@ -292,7 +299,7 @@ Context: {context}"""
                 # Use retrieval chain that automatically searches documents
                 rag_chain = self._build_rag_chain(user_id, class_id)
                 response = await rag_chain.ainvoke({"input": question})
-                return response.get("answer", "")
+                return str(response.get("answer", ""))
             else:
                 # Use document chain with provided context
                 from langchain_core.documents import Document
@@ -308,13 +315,15 @@ Context: {context}"""
                 response = await document_chain.ainvoke(
                     {"context": docs, "input": question}
                 )
-                return response
+                return str(response)
 
         except Exception as e:
             logger.error("Simple chat failed", error=str(e))
             return "I'm sorry, I encountered an error processing your message."
 
-    async def _generate_chat_name(self, question: str, response: str = None) -> str:
+    async def _generate_chat_name(
+        self, question: str, response: str | None = None
+    ) -> str:
         """Generate a concise, descriptive name for the chat based on the user's question and AI response."""
         try:
             from langchain.schema import HumanMessage, SystemMessage
@@ -351,8 +360,8 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
                 HumanMessage(content=context),
             ]
 
-            response = await llm.ainvoke(messages)
-            generated_name = response.content.strip()
+            reply = await llm.ainvoke(messages)
+            generated_name = str(reply.content).strip()
 
             # Fallback if generation fails or is too long
             if not generated_name or len(generated_name) > 50:
@@ -369,11 +378,11 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
         self,
         user_id: str,
         session_id: str,
-        class_id: str,
+        class_id: str | None,
         question: str,
-        response: str = None,
-        class_name: str = None,
-        domain_type: str = None,
+        response: str | None = None,
+        class_name: str | None = None,
+        domain_type: str | None = None,
     ) -> str:
         """Store session metadata for filtering and organization. Returns the chat name."""
         try:
@@ -405,8 +414,8 @@ User: "Python error help" AI: "This error occurs when..." → "Python Error Fix"
                 return chat_name
             else:
                 # Update existing session - always update timestamp when new message added
-                existing_data = session_doc.to_dict()
-                current_name = existing_data.get("name", "Chat")
+                existing_data = session_doc.to_dict() or {}
+                current_name = str(existing_data.get("name") or "Chat")
 
                 # Optionally regenerate name if current name seems generic/incomplete
                 # This helps improve session names as conversations develop

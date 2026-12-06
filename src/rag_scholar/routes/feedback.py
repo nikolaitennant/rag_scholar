@@ -1,7 +1,7 @@
 """Feedback routes for collecting user feedback."""
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
@@ -36,7 +36,7 @@ class FeedbackResponse(BaseModel):
 
 @router.post("/feedback", response_model=FeedbackResponse)
 async def submit_feedback(
-    feedback: FeedbackRequest, current_user: dict = Depends(get_current_user)
+    feedback: FeedbackRequest, current_user: dict[str, Any] = Depends(get_current_user)
 ) -> FeedbackResponse:
     """
     Submit user feedback.
@@ -89,8 +89,8 @@ async def submit_feedback(
 
 @router.get("/feedback")
 async def list_user_feedback(
-    current_user: dict = Depends(get_current_user),
-) -> list[dict]:
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
     """
     Get feedback submitted by the current user.
 
@@ -104,7 +104,7 @@ async def list_user_feedback(
         )
         submissions = []
         for doc in query.stream():
-            data = doc.to_dict()
+            data = doc.to_dict() or {}
             submissions.append(
                 {
                     "id": doc.id,

@@ -1,5 +1,7 @@
 """Authentication routes for RAG Scholar API."""
 
+from typing import Any
+
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
@@ -41,7 +43,9 @@ class UserProfileUpdate(BaseModel):
 
 
 @router.get("/me")
-async def get_current_user_info(current_user: dict = Depends(get_current_user)):
+async def get_current_user_info(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     """Get current user information with full profile."""
     settings = get_settings()
     user_service = UserProfileService(settings)
@@ -91,7 +95,9 @@ async def get_current_user_info(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/grant-early-adopter")
-async def grant_early_adopter(current_user: dict = Depends(get_current_user)):
+async def grant_early_adopter(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     """Grant early adopter status to current user (temporary endpoint)."""
     settings = get_settings()
     user_service = UserProfileService(settings)
@@ -110,7 +116,9 @@ async def grant_early_adopter(current_user: dict = Depends(get_current_user)):
 
 
 @router.get("/api-settings", response_model=APISettingsStatus)
-async def get_api_settings(current_user: dict = Depends(get_current_user)):
+async def get_api_settings(
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> APISettingsStatus:
     settings = get_settings()
     values = await UserProfileService(settings).get_user_api_settings(
         current_user["id"]
@@ -124,8 +132,9 @@ async def get_api_settings(current_user: dict = Depends(get_current_user)):
 
 @router.post("/api-settings")
 async def update_api_settings(
-    api_settings: UserAPISettings, current_user: dict = Depends(get_current_user)
-):
+    api_settings: UserAPISettings,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     try:
         values = api_settings.model_dump(exclude_unset=True)
         if "api_key" in values and values["api_key"]:
@@ -142,8 +151,9 @@ async def update_api_settings(
 
 @router.put("/profile")
 async def update_user_profile(
-    profile_data: UserProfileUpdate, current_user: dict = Depends(get_current_user)
-):
+    profile_data: UserProfileUpdate,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, str]:
     """Update user profile information."""
     try:
         settings = get_settings()

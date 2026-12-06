@@ -3,11 +3,10 @@
 import structlog
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
-from typing import Optional
 
+from ..config.settings import get_settings
 from ..services.firebase_auth import get_current_user
 from ..services.user_profile import UserProfileService
-from ..config.settings import get_settings
 
 logger = structlog.get_logger()
 router = APIRouter(tags=["authentication"])
@@ -15,6 +14,7 @@ router = APIRouter(tags=["authentication"])
 
 class ModelPreferences(BaseModel):
     """User API settings model."""
+
     preferred_model: str = Field("gpt-4o-mini", max_length=100)
     temperature: float = Field(0.0, ge=0, le=2)
     max_tokens: int = Field(1000, ge=100, le=4000)
@@ -33,10 +33,11 @@ class APISettingsStatus(ModelPreferences):
 
 class UserProfileUpdate(BaseModel):
     """User profile update model."""
-    bio: Optional[str] = None
-    research_interests: Optional[list[str]] = None
-    preferred_domains: Optional[list[str]] = None
-    profile_image: Optional[str] = None
+
+    bio: str | None = None
+    research_interests: list[str] | None = None
+    preferred_domains: list[str] | None = None
+    profile_image: str | None = None
 
 
 @router.get("/me")
@@ -50,22 +51,27 @@ async def get_current_user_info(current_user: dict = Depends(get_current_user)):
     # Get full user profile from Firestore
     profile_data = await user_service.get_user_profile(current_user["id"])
 
-    logger.info("Profile data retrieved from database",
-                user_id=current_user["id"],
-                has_stats=bool(profile_data.get("stats")),
-                has_profile=bool(profile_data.get("profile")),
-                achievements_count=len(profile_data.get("achievements", [])),
-                total_points=profile_data.get("total_points", 0),
-                has_profile_image=bool(profile_data.get("profile", {}).get("profile_image")))
-
+    logger.info(
+        "Profile data retrieved from database",
+        user_id=current_user["id"],
+        has_stats=bool(profile_data.get("stats")),
+        has_profile=bool(profile_data.get("profile")),
+        achievements_count=len(profile_data.get("achievements", [])),
+        total_points=profile_data.get("total_points", 0),
+        has_profile_image=bool(profile_data.get("profile", {}).get("profile_image")),
+    )
 
     # Log profile image details if present
     profile_image = profile_data.get("profile", {}).get("profile_image")
     if profile_image:
-        logger.info("Profile image found",
-                   user_id=current_user["id"],
-                   image_url_length=len(profile_image),
-                   is_base64=profile_image.startswith("data:image") if profile_image else False)
+        logger.info(
+            "Profile image found",
+            user_id=current_user["id"],
+            image_url_length=len(profile_image),
+            is_base64=profile_image.startswith("data:image")
+            if profile_image
+            else False,
+        )
 
     # Merge Firebase user data with profile data
     full_user = {
@@ -77,7 +83,7 @@ async def get_current_user_info(current_user: dict = Depends(get_current_user)):
         "stats": profile_data.get("stats", {}),
         "profile": profile_data.get("profile", {}),
         "achievements": profile_data.get("achievements", []),
-        "total_points": profile_data.get("total_points", 0)
+        "total_points": profile_data.get("total_points", 0),
     }
 
     logger.info("Returning user profile", user_id=current_user["id"])
@@ -90,10 +96,15 @@ async def grant_early_adopter(current_user: dict = Depends(get_current_user)):
     settings = get_settings()
     user_service = UserProfileService(settings)
 
-    success = await user_service.update_user_stats(current_user["id"], "is_early_adopter", 1)
+    success = await user_service.update_user_stats(
+        current_user["id"], "is_early_adopter", 1
+    )
 
     if success:
-        return {"message": "Early adopter status granted!", "user_id": current_user["id"]}
+        return {
+            "message": "Early adopter status granted!",
+            "user_id": current_user["id"],
+        }
     else:
         return {"error": "Failed to grant early adopter status"}
 
@@ -101,27 +112,37 @@ async def grant_early_adopter(current_user: dict = Depends(get_current_user)):
 @router.get("/api-settings", response_model=APISettingsStatus)
 async def get_api_settings(current_user: dict = Depends(get_current_user)):
     settings = get_settings()
-    values = await UserProfileService(settings).get_user_api_settings(current_user["id"])
-    return APISettingsStatus(**values, local_model=bool(settings.local_model_url),
-                             shared_answers_available=bool(settings.pilot_openai_key))
+    values = await UserProfileService(settings).get_user_api_settings(
+        current_user["id"]
+    )
+    return APISettingsStatus(
+        **values,
+        local_model=bool(settings.local_model_url),
+        shared_answers_available=bool(settings.pilot_openai_key),
+    )
 
 
 @router.post("/api-settings")
-async def update_api_settings(api_settings: UserAPISettings, current_user: dict = Depends(get_current_user)):
+async def update_api_settings(
+    api_settings: UserAPISettings, current_user: dict = Depends(get_current_user)
+):
     try:
         values = api_settings.model_dump(exclude_unset=True)
         if "api_key" in values and values["api_key"]:
             values["api_key"] = values["api_key"].get_secret_value().strip()
-        await UserProfileService(get_settings()).update_user_api_settings(current_user["id"], values)
+        await UserProfileService(get_settings()).update_user_api_settings(
+            current_user["id"], values
+        )
     except ValueError:
-        raise HTTPException(status_code=503, detail="Provider key storage is unavailable.")
+        raise HTTPException(
+            status_code=503, detail="Provider key storage is unavailable."
+        )
     return {"message": "API settings saved"}
 
 
 @router.put("/profile")
 async def update_user_profile(
-    profile_data: UserProfileUpdate,
-    current_user: dict = Depends(get_current_user)
+    profile_data: UserProfileUpdate, current_user: dict = Depends(get_current_user)
 ):
     """Update user profile information."""
     try:
@@ -129,23 +150,32 @@ async def update_user_profile(
         user_service = UserProfileService(settings)
 
         # Convert the profile data to dict and remove None values
-        update_data = {k: v for k, v in profile_data.model_dump().items() if v is not None}
+        update_data = {
+            k: v for k, v in profile_data.model_dump().items() if v is not None
+        }
 
-        logger.info("Updating user profile",
-                   user_id=current_user["id"],
-                   fields_updated=list(update_data.keys()),
-                   has_profile_image="profile_image" in update_data)
+        logger.info(
+            "Updating user profile",
+            user_id=current_user["id"],
+            fields_updated=list(update_data.keys()),
+            has_profile_image="profile_image" in update_data,
+        )
 
         if "profile_image" in update_data:
-            logger.info("Profile image being updated",
-                       user_id=current_user["id"],
-                       image_url_length=len(update_data["profile_image"]) if update_data["profile_image"] else 0,
-                       is_base64=update_data["profile_image"].startswith("data:image") if update_data.get("profile_image") else False)
+            logger.info(
+                "Profile image being updated",
+                user_id=current_user["id"],
+                image_url_length=len(update_data["profile_image"])
+                if update_data["profile_image"]
+                else 0,
+                is_base64=update_data["profile_image"].startswith("data:image")
+                if update_data.get("profile_image")
+                else False,
+            )
 
         # Update user profile in Firestore
         success = await user_service.update_user_profile_data(
-            current_user["id"],
-            update_data
+            current_user["id"], update_data
         )
 
         if success:
@@ -157,5 +187,7 @@ async def update_user_profile(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("Failed to update user profile", error=str(e), user_id=current_user["id"])
+        logger.error(
+            "Failed to update user profile", error=str(e), user_id=current_user["id"]
+        )
         raise HTTPException(status_code=500, detail="Failed to update profile")

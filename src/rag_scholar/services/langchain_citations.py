@@ -2,9 +2,7 @@
 
 import re
 from collections import defaultdict
-from typing import Any, Dict, List
-
-
+from typing import Any
 
 _SOURCE_MARKER = re.compile(
     r"\[(?:#|CITE:)(?P<id>[0-9]+)(?:,[ \t]*(?P<locator>[^#\[\]\r\n]+))?\]"
@@ -16,7 +14,9 @@ def strip_source_markers(text: str) -> str:
     return _SOURCE_MARKER.sub("", text)
 
 
-def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]], validate_citations: bool = False) -> Dict[str, Any]:
+def extract_citations_from_response(
+    text: str, context_docs: list[dict[str, Any]], validate_citations: bool = False
+) -> dict[str, Any]:
     """Extract citations with enhanced grouping and metadata for better UX."""
 
     # Historical answers use all three spellings. The retrieval list is 1-indexed.
@@ -36,20 +36,25 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
     if validate_citations and context_docs:
         try:
             from .citation_validator import CitationValidator
+
             validator = CitationValidator()
-            validated_result = validator.enhance_citations_with_validation(text, context_docs)
+            validated_result = validator.enhance_citations_with_validation(
+                text, context_docs
+            )
 
             # Convert [#n] markers to [CITE:n] for frontend inline citation system
             processed_text = validated_result["response"]
             for i in range(1, len(context_docs) + 1):
-                processed_text = processed_text.replace(f'[#{i}]', f'[CITE:{i}]')
+                processed_text = processed_text.replace(f"[#{i}]", f"[CITE:{i}]")
 
             return {
                 "response": processed_text,
                 "citations": validated_result["citations"],
-                "grouped_sources": _create_grouped_sources(validated_result["citations"]),
+                "grouped_sources": _create_grouped_sources(
+                    validated_result["citations"]
+                ),
                 "sources": [c["source"] for c in validated_result["citations"]],
-                "validation_stats": validated_result.get("validation_stats", {})
+                "validation_stats": validated_result.get("validation_stats", {}),
             }
         except Exception as e:
             # Fall back to original processing if validation fails
@@ -65,22 +70,29 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
     for i, doc in enumerate(context_docs, 1):
         # Extract metadata with fallbacks - prioritize actual document names
         # For PDFs, prefer a combination of title and source filename
-        metadata = doc.get('metadata', {})
-        pdf_title = metadata.get('title')
-        source_file = doc.get('source') or metadata.get('source')
+        metadata = doc.get("metadata", {})
+        pdf_title = metadata.get("title")
+        source_file = doc.get("source") or metadata.get("source")
 
         if source_file not in source_file_to_name:
             # Create a more descriptive source name for PDFs
-            if source_file and source_file.endswith('.pdf') and pdf_title and pdf_title != 'Title':
+            if (
+                source_file
+                and source_file.endswith(".pdf")
+                and pdf_title
+                and pdf_title != "Title"
+            ):
                 # Use a descriptive format like "Data1050, Fall '22 — Lecture 8: SQL & Relational Algebra"
                 # Extract the actual title from the document content if available
-                content = doc.get('content', '')
-                if 'Data1050' in content and 'Lecture' in content:
+                content = doc.get("content", "")
+                if "Data1050" in content and "Lecture" in content:
                     # Extract the lecture title from content
-                    lines = content.split('\n')
+                    lines = content.split("\n")
                     for j, line in enumerate(lines):
-                        if 'Data1050' in line and j + 1 < len(lines):
-                            source_file_to_name[source_file] = f"{lines[j].strip()}, {lines[j+1].strip()}"
+                        if "Data1050" in line and j + 1 < len(lines):
+                            source_file_to_name[source_file] = (
+                                f"{lines[j].strip()}, {lines[j + 1].strip()}"
+                            )
                             break
                     else:
                         source_file_to_name[source_file] = source_file
@@ -88,9 +100,7 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
                     source_file_to_name[source_file] = source_file
             else:
                 source_file_to_name[source_file] = (
-                    doc.get('title') or
-                    source_file or
-                    f'Document {i}'
+                    doc.get("title") or source_file or f"Document {i}"
                 )
 
     # Group citations by source document
@@ -102,19 +112,20 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
             doc = context_docs[cite_id - 1]  # 1-indexed
 
             # Use the mapped source name for consistency
-            source_file = doc.get('source') or doc.get('metadata', {}).get('source')
-            source_title = source_file_to_name.get(source_file, f'Document {cite_id}')
+            source_file = doc.get("source") or doc.get("metadata", {}).get("source")
+            source_title = source_file_to_name.get(source_file, f"Document {cite_id}")
 
             # Extract page info directly from metadata (line info doesn't exist in chunks)
-            metadata = doc.get('metadata', {})
+            metadata = doc.get("metadata", {})
             page_num = metadata.get("page_label")
             if page_num is None:
                 page_num = metadata.get("page")
-            line_start = metadata.get('line_start')  # Line info now available from chunking
-            line_end = metadata.get('line_start', 0) + metadata.get('line_count', 1) - 1 if metadata.get('line_start') else None
+            line_start = metadata.get(
+                "line_start"
+            )  # Line info now available from chunking
 
             # Content should be directly available
-            content = doc.get('content', '')
+            content = doc.get("content", "")
 
             # Create enhanced citation compatible with new frontend format
             preview_text = _create_preview(content)
@@ -126,19 +137,19 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
                 "page_label": metadata.get("page_label"),
                 "line": line_start,  # Frontend expects 'line' field
                 "preview": preview_text,
-                "summary": doc.get('summary', ''),
-                "confidence": doc.get('score'),  # Frontend expects 'confidence'
-                "document_type": _extract_document_type(doc.get('source', '')),
+                "summary": doc.get("summary", ""),
+                "confidence": doc.get("score"),  # Frontend expects 'confidence'
+                "document_type": _extract_document_type(doc.get("source", "")),
                 "full_text": content,  # Keep for backward compatibility
-                "relevance_score": doc.get('score'),  # Keep for backward compatibility
+                "relevance_score": doc.get("score"),  # Keep for backward compatibility
                 "chunk_content": content,  # Explicitly include chunk content
                 "debug_info": {
                     "content_length": len(content),
                     "preview_length": len(preview_text),
                     "has_content": bool(content.strip()),
-                    "source_file": doc.get('source', 'No source'),
-                    "metadata_keys": list(doc.get('metadata', {}).keys())
-                }
+                    "source_file": doc.get("source", "No source"),
+                    "metadata_keys": list(doc.get("metadata", {}).keys()),
+                },
             }
 
             citations.append(citation)
@@ -150,10 +161,12 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
         # Get all pages for this source
         pages = []
         for c in source_citations:
-            if c['page'] is not None:
+            if c["page"] is not None:
                 try:
                     # Convert page to int, handle both string and int types
-                    page_num = int(c['page']) if isinstance(c['page'], str) else c['page']
+                    page_num = (
+                        int(c["page"]) if isinstance(c["page"], str) else c["page"]
+                    )
                     pages.append(page_num)
                 except (ValueError, TypeError):
                     # Skip invalid page numbers
@@ -164,16 +177,20 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
         page_display = _format_page_range(pages) if pages else None
 
         # Get the source file from any citation
-        source_file = next((c.get('source', '') for c in source_citations if c.get('source')), '')
+        source_file = next(
+            (c.get("source", "") for c in source_citations if c.get("source")), ""
+        )
 
-        grouped_sources.append({
-            "title": source_title,
-            "file": source_file,
-            "pages": pages,
-            "page_display": page_display,
-            "citations": source_citations,
-            "chunk_count": len(source_citations)
-        })
+        grouped_sources.append(
+            {
+                "title": source_title,
+                "file": source_file,
+                "pages": pages,
+                "page_display": page_display,
+                "citations": source_citations,
+                "chunk_count": len(source_citations),
+            }
+        )
 
     # Sort grouped sources alphabetically
     grouped_sources.sort(key=lambda x: x["title"])
@@ -182,7 +199,7 @@ def extract_citations_from_response(text: str, context_docs: List[Dict[str, Any]
         "response": processed_text,  # Text with [CITE:n] markers for frontend
         "citations": citations,
         "grouped_sources": grouped_sources,
-        "sources": list(sources_map.keys())
+        "sources": list(sources_map.keys()),
     }
 
 
@@ -192,13 +209,13 @@ def _extract_document_type(source: str) -> str:
         return "document"
 
     source_lower = source.lower()
-    if source_lower.endswith('.pdf'):
+    if source_lower.endswith(".pdf"):
         return "pdf"
-    elif source_lower.endswith(('.doc', '.docx')):
+    elif source_lower.endswith((".doc", ".docx")):
         return "doc"
-    elif source_lower.endswith(('.txt', '.md')):
+    elif source_lower.endswith((".txt", ".md")):
         return "text"
-    elif source_lower.endswith(('.html', '.htm')):
+    elif source_lower.endswith((".html", ".htm")):
         return "html"
     else:
         return "document"
@@ -210,27 +227,27 @@ def _create_preview(content: str, max_length: int = 150) -> str:
         return ""
 
     # Clean up content
-    cleaned = re.sub(r'\s+', ' ', content.strip())
+    cleaned = re.sub(r"\s+", " ", content.strip())
 
     if len(cleaned) <= max_length:
         return cleaned
 
     # Find last complete sentence within limit
     truncated = cleaned[:max_length]
-    last_sentence = truncated.rfind('.')
+    last_sentence = truncated.rfind(".")
 
     if last_sentence > max_length * 0.5:  # If we can keep most of the text
-        return truncated[:last_sentence + 1]
+        return truncated[: last_sentence + 1]
 
     return truncated + "..."
 
 
-def _create_grouped_sources(citations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _create_grouped_sources(citations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Create grouped sources from citations."""
     sources_map = defaultdict(list)
 
     for citation in citations:
-        source_title = citation.get('source', 'Unknown')
+        source_title = citation.get("source", "Unknown")
         sources_map[source_title].append(citation)
 
     grouped_sources = []
@@ -238,10 +255,14 @@ def _create_grouped_sources(citations: List[Dict[str, Any]]) -> List[Dict[str, A
         # Get all pages for this source
         pages = []
         for c in source_citations:
-            if c.get('page') is not None:
+            if c.get("page") is not None:
                 try:
                     # Convert page to int, handle both string and int types
-                    page_num = int(c.get('page')) if isinstance(c.get('page'), str) else c.get('page')
+                    page_num = (
+                        int(c.get("page"))
+                        if isinstance(c.get("page"), str)
+                        else c.get("page")
+                    )
                     pages.append(page_num)
                 except (ValueError, TypeError):
                     # Skip invalid page numbers
@@ -251,14 +272,16 @@ def _create_grouped_sources(citations: List[Dict[str, Any]]) -> List[Dict[str, A
         # Create page range display
         page_display = _format_page_range(pages) if pages else None
 
-        grouped_sources.append({
-            "title": source_title,
-            "file": source_citations[0].get('source', ''),
-            "pages": pages,
-            "page_display": page_display,
-            "citations": source_citations,
-            "chunk_count": len(source_citations)
-        })
+        grouped_sources.append(
+            {
+                "title": source_title,
+                "file": source_citations[0].get("source", ""),
+                "pages": pages,
+                "page_display": page_display,
+                "citations": source_citations,
+                "chunk_count": len(source_citations),
+            }
+        )
 
     # Sort grouped sources alphabetically
     grouped_sources.sort(key=lambda x: x["title"])
@@ -318,7 +341,7 @@ def is_meaningful_query(query: str) -> bool:
         return False
 
     # Check if query has at least one alphabetic word
-    words = re.findall(r'\b[a-zA-Z]+\b', query.strip())
+    words = re.findall(r"\b[a-zA-Z]+\b", query.strip())
     if len(words) == 0:
         return False
 
@@ -340,27 +363,22 @@ def is_conversational_query(query: str) -> bool:
     # Simple greetings and conversational patterns
     conversational_patterns = [
         # Direct greetings
-        r'^(hi|hello|hey|hiya|howdy)$',
-        r'^(hi|hello|hey|hiya|howdy)[.!]*$',
-
+        r"^(hi|hello|hey|hiya|howdy)$",
+        r"^(hi|hello|hey|hiya|howdy)[.!]*$",
         # How are you variants
-        r'^(how are you|how\'re you|how are ya)[\?\!\.]*$',
-        r'^(what\'s up|whats up|wassup)[\?\!\.]*$',
-        r'^(how\'s it going|hows it going)[\?\!\.]*$',
-
+        r"^(how are you|how\'re you|how are ya)[\?\!\.]*$",
+        r"^(what\'s up|whats up|wassup)[\?\!\.]*$",
+        r"^(how\'s it going|hows it going)[\?\!\.]*$",
         # Good morning/evening etc
-        r'^(good morning|good afternoon|good evening|good night)[\!\.\,]*$',
-
+        r"^(good morning|good afternoon|good evening|good night)[\!\.\,]*$",
         # Thanks and responses
-        r'^(thanks|thank you|thx|ty)[\!\.\,]*$',
-        r'^(you\'re welcome|youre welcome|no problem|np)[\!\.\,]*$',
-
+        r"^(thanks|thank you|thx|ty)[\!\.\,]*$",
+        r"^(you\'re welcome|youre welcome|no problem|np)[\!\.\,]*$",
         # Simple affirmatives/negatives
-        r'^(yes|yeah|yep|yup|ok|okay|sure|fine)[\!\.\,]*$',
-        r'^(no|nope|nah)[\!\.\,]*$',
-
+        r"^(yes|yeah|yep|yup|ok|okay|sure|fine)[\!\.\,]*$",
+        r"^(no|nope|nah)[\!\.\,]*$",
         # Goodbye
-        r'^(bye|goodbye|see ya|see you|cya|later)[\!\.\,]*$',
+        r"^(bye|goodbye|see ya|see you|cya|later)[\!\.\,]*$",
     ]
 
     for pattern in conversational_patterns:

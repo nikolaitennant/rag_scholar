@@ -1,18 +1,21 @@
 """Encryption utilities for sensitive data like API keys."""
 
-from cryptography.fernet import Fernet
 import base64
 import os
-from typing import Optional
+
+from cryptography.fernet import Fernet
+
 
 class APIKeyEncryption:
     """Encrypt and decrypt API keys using Fernet (symmetric encryption)."""
 
-    def __init__(self, encryption_key: Optional[str] = None):
+    def __init__(self, encryption_key: str | None = None):
         """Initialize with encryption key from environment or provided key."""
         key = encryption_key or os.getenv("ENCRYPTION_KEY")
         if not key:
-            raise ValueError("A persistent ENCRYPTION_KEY is required to store a provider key")
+            raise ValueError(
+                "A persistent ENCRYPTION_KEY is required to store a provider key"
+            )
         self.cipher = Fernet(key.encode())
 
     def encrypt(self, plaintext: str) -> str:
@@ -28,4 +31,6 @@ class APIKeyEncryption:
         if not encrypted_text:
             return ""
 
-        return self.cipher.decrypt(base64.b64decode(encrypted_text, validate=True)).decode()
+        return self.cipher.decrypt(
+            base64.b64decode(encrypted_text, validate=True)
+        ).decode()

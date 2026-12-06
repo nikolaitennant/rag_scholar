@@ -1,12 +1,16 @@
 """User profile and achievements service using Firestore."""
 
-import structlog
 from datetime import datetime
+
+import structlog
 from cryptography.fernet import InvalidToken
 from google.cloud import firestore
-from typing import Dict, List, Optional
 
-from ..schemas.user import UserStats, UserProfile, Achievement, create_default_achievements
+from ..schemas.user import (
+    UserProfile,
+    UserStats,
+    create_default_achievements,
+)
 from ..utils.encryption import APIKeyEncryption
 
 logger = structlog.get_logger()
@@ -19,11 +23,13 @@ class UserProfileService:
         self.settings = settings
         self.db = firestore.Client(project=settings.google_cloud_project)
 
-    async def get_user_profile(self, user_id: str) -> Dict:
+    async def get_user_profile(self, user_id: str) -> dict:
         """Get user profile with stats and achievements from optimal structure."""
         try:
             # Get profile data
-            profile_ref = self.db.collection(f"users/{user_id}/profile").document("main")
+            profile_ref = self.db.collection(f"users/{user_id}/profile").document(
+                "main"
+            )
             profile_doc = profile_ref.get()
 
             # Get stats data
@@ -49,7 +55,8 @@ class UserProfileService:
 
             # Also calculate from achievements to ensure accuracy
             calculated_points = sum(
-                ach.get("points", 0) for ach in achievements_data
+                ach.get("points", 0)
+                for ach in achievements_data
                 if ach.get("unlocked_at") is not None
             )
 
@@ -59,7 +66,9 @@ class UserProfileService:
             # Update stored points if calculated is higher
             if calculated_points > stored_points:
                 stats_data["total_points"] = calculated_points
-                stats_ref = self.db.collection(f"users/{user_id}/stats").document("main")
+                stats_ref = self.db.collection(f"users/{user_id}/stats").document(
+                    "main"
+                )
                 stats_ref.set(stats_data)
 
             return {
@@ -68,23 +77,20 @@ class UserProfileService:
                 "achievements": achievements_data,
                 "total_points": total_points,
                 "created_at": profile_data.get("created_at"),
-                "updated_at": profile_data.get("updated_at")
+                "updated_at": profile_data.get("updated_at"),
             }
-        except Exception as e:
+        except Exception:
             logger.error("Failed to get user profile", user_id=user_id)
             raise
 
-    async def _create_default_profile(self, user_id: str) -> Dict:
+    async def _create_default_profile(self, user_id: str) -> dict:
         """Create default user profile using optimal subcollection structure."""
         try:
             now = datetime.utcnow()
 
             # Create profile data
             profile_data = UserProfile().model_dump()
-            profile_data.update({
-                "created_at": now,
-                "updated_at": now
-            })
+            profile_data.update({"created_at": now, "updated_at": now})
 
             stats_data = UserStats().model_dump()
             stats_data.update({"last_activity": now, "updated_at": now})
@@ -98,31 +104,44 @@ class UserProfileService:
                 existing = profile_ref.get(transaction=transaction).to_dict() or {}
                 if existing.get("created_at"):
                     return
-                count = (count_ref.get(transaction=transaction).to_dict() or {}).get("count", 0)
+                count = (count_ref.get(transaction=transaction).to_dict() or {}).get(
+                    "count", 0
+                )
                 stats_data["is_early_adopter"] = int(count < 100)
                 transaction.set(count_ref, {"count": count + 1}, merge=True)
                 transaction.set(profile_ref, profile_data, merge=True)
-                transaction.set(user_ref.collection("stats").document("main"), stats_data, merge=True)
+                transaction.set(
+                    user_ref.collection("stats").document("main"),
+                    stats_data,
+                    merge=True,
+                )
                 for ach in default_achievements:
-                    transaction.set(user_ref.collection("achievements").document(ach.type.value), ach.model_dump())
+                    transaction.set(
+                        user_ref.collection("achievements").document(ach.type.value),
+                        ach.model_dump(),
+                    )
 
             initialise(self.db.transaction())
 
-            logger.info("Created default user profile with optimal structure", user_id=user_id)
+            logger.info(
+                "Created default user profile with optimal structure", user_id=user_id
+            )
 
             return {
                 "profile": profile_data,
                 "stats": stats_data,
                 "achievements": [ach.model_dump() for ach in default_achievements],
                 "created_at": now,
-                "updated_at": now
+                "updated_at": now,
             }
 
-        except Exception as e:
+        except Exception:
             logger.error("Failed to create default profile", user_id=user_id)
             raise
 
-    async def update_user_stats(self, user_id: str, stat_name: str, increment: int = 1) -> bool:
+    async def update_user_stats(
+        self, user_id: str, stat_name: str, increment: int = 1
+    ) -> bool:
         """Update user statistics and check for achievements using optimal structure."""
         try:
             stats_ref = self.db.collection(f"users/{user_id}/stats").document("main")
@@ -156,20 +175,24 @@ class UserProfileService:
             # Check for achievements
             await self._check_achievements(user_id, stats)
 
-            logger.info("Updated user stats",
-                       user_id=user_id,
-                       stat=stat_name,
-                       new_value=stats.get(stat_name))
+            logger.info(
+                "Updated user stats",
+                user_id=user_id,
+                stat=stat_name,
+                new_value=stats.get(stat_name),
+            )
             return True
 
         except Exception as e:
-            logger.error("Failed to update user stats",
-                        user_id=user_id,
-                        stat=stat_name,
-                        error=str(e))
+            logger.error(
+                "Failed to update user stats",
+                user_id=user_id,
+                stat=stat_name,
+                error=str(e),
+            )
             return False
 
-    async def _check_achievements(self, user_id: str, stats: Dict) -> None:
+    async def _check_achievements(self, user_id: str, stats: dict) -> None:
         """Check and unlock achievements based on stats using optimal structure."""
         try:
             achievements_ref = self.db.collection(f"users/{user_id}/achievements")
@@ -206,11 +229,13 @@ class UserProfileService:
                     total_points_earned += points
                     updated_achievements.append(ach.get("name", "Unknown Achievement"))
 
-                    logger.info("Achievement unlocked!",
-                               user_id=user_id,
-                               achievement=ach.get("name"),
-                               points=points,
-                               progress=f"{current_progress}/{target}")
+                    logger.info(
+                        "Achievement unlocked!",
+                        user_id=user_id,
+                        achievement=ach.get("name"),
+                        points=points,
+                        progress=f"{current_progress}/{target}",
+                    )
 
                 # Always update the achievement document with current progress
                 doc.reference.set(ach)
@@ -221,27 +246,32 @@ class UserProfileService:
 
                 # Check for any additional achievements that may now qualify (like Power User)
                 # Get updated stats after adding points
-                stats_ref = self.db.collection(f"users/{user_id}/stats").document("main")
+                stats_ref = self.db.collection(f"users/{user_id}/stats").document(
+                    "main"
+                )
                 updated_stats_doc = stats_ref.get()
                 if updated_stats_doc.exists:
                     updated_stats = updated_stats_doc.to_dict() or {}
                     await self._check_achievements(user_id, updated_stats)
 
             # Always log achievement progress updates
-            logger.info("Achievement progress updated",
-                       user_id=user_id,
-                       total_achievements=len(achievements_docs),
-                       newly_unlocked=len(updated_achievements),
-                       unlocked_names=updated_achievements,
-                       points_earned=total_points_earned)
+            logger.info(
+                "Achievement progress updated",
+                user_id=user_id,
+                total_achievements=len(achievements_docs),
+                newly_unlocked=len(updated_achievements),
+                unlocked_names=updated_achievements,
+                points_earned=total_points_earned,
+            )
 
         except Exception as e:
             logger.error("Failed to check achievements", user_id=user_id, error=str(e))
 
-    async def _check_achievement_condition(self, achievement: Dict, stats: Dict) -> bool:
+    async def _check_achievement_condition(
+        self, achievement: dict, stats: dict
+    ) -> bool:
         """Check if achievement condition is met."""
         ach_type = achievement.get("type")
-        target = achievement.get("target", 1)
 
         conditions = {
             "first_chat": stats.get("total_chats", 0) >= 1,
@@ -258,7 +288,7 @@ class UserProfileService:
 
         return conditions.get(ach_type, False)
 
-    def _calculate_progress(self, ach_type: str, stats: Dict) -> int:
+    def _calculate_progress(self, ach_type: str, stats: dict) -> int:
         """Calculate current progress for an achievement type."""
         progress_map = {
             "first_chat": stats.get("total_chats", 0),
@@ -287,10 +317,12 @@ class UserProfileService:
                 stats["updated_at"] = datetime.utcnow()
                 stats_ref.set(stats)
 
-                logger.info("Added points to user",
-                           user_id=user_id,
-                           points_added=points,
-                           total_points=stats["total_points"])
+                logger.info(
+                    "Added points to user",
+                    user_id=user_id,
+                    points_added=points,
+                    total_points=stats["total_points"],
+                )
                 return True
             return False
         except Exception as e:
@@ -317,14 +349,18 @@ class UserProfileService:
                     # Check for domain explorer achievement
                     await self._check_achievements(user_id, stats)
 
-                    logger.info("Tracked domain exploration",
-                               user_id=user_id,
-                               domain_id=domain_id,
-                               total_domains=len(domains_explored))
+                    logger.info(
+                        "Tracked domain exploration",
+                        user_id=user_id,
+                        domain_id=domain_id,
+                        total_domains=len(domains_explored),
+                    )
                 return True
             return False
         except Exception as e:
-            logger.error("Failed to track domain exploration", user_id=user_id, error=str(e))
+            logger.error(
+                "Failed to track domain exploration", user_id=user_id, error=str(e)
+            )
             return False
 
     async def track_daily_activity(self, user_id: str) -> bool:
@@ -335,7 +371,7 @@ class UserProfileService:
 
             if doc.exists:
                 stats = doc.to_dict() or {}
-                from datetime import datetime, date
+                from datetime import date, datetime
 
                 today = date.today()
                 last_activity_date = None
@@ -343,7 +379,9 @@ class UserProfileService:
                 # Get last activity date
                 if stats.get("last_activity_date"):
                     if isinstance(stats["last_activity_date"], str):
-                        last_activity_date = datetime.fromisoformat(stats["last_activity_date"]).date()
+                        last_activity_date = datetime.fromisoformat(
+                            stats["last_activity_date"]
+                        ).date()
                     else:
                         last_activity_date = stats["last_activity_date"]
 
@@ -368,14 +406,18 @@ class UserProfileService:
                     # Check for streak achievements
                     await self._check_achievements(user_id, stats)
 
-                    logger.info("Tracked daily activity",
-                               user_id=user_id,
-                               research_days=research_days,
-                               streak_days=stats["streak_days"])
+                    logger.info(
+                        "Tracked daily activity",
+                        user_id=user_id,
+                        research_days=research_days,
+                        streak_days=stats["streak_days"],
+                    )
                 return True
             return False
         except Exception as e:
-            logger.error("Failed to track daily activity", user_id=user_id, error=str(e))
+            logger.error(
+                "Failed to track daily activity", user_id=user_id, error=str(e)
+            )
             return False
 
     async def track_time_based_achievements(self, user_id: str) -> bool:
@@ -413,14 +455,18 @@ class UserProfileService:
                 return True
             return False
         except Exception as e:
-            logger.error("Failed to track time-based achievements", user_id=user_id, error=str(e))
+            logger.error(
+                "Failed to track time-based achievements", user_id=user_id, error=str(e)
+            )
             return False
 
     async def add_points(self, user_id: str, points: int) -> bool:
         """Add points to user total."""
         return await self._add_points_to_stats(user_id, points)
 
-    async def get_user_api_settings(self, user_id: str, *, with_key: bool = False) -> Dict:
+    async def get_user_api_settings(
+        self, user_id: str, *, with_key: bool = False
+    ) -> dict:
         ref = self.db.collection(f"users/{user_id}/profile").document("main")
         values = dict((ref.get().to_dict() or {}).get("api_settings", {}))
         stored_key = values.pop("api_key", None)
@@ -429,25 +475,31 @@ class UserProfileService:
             try:
                 values["api_key"] = APIKeyEncryption().decrypt(stored_key)
             except (InvalidToken, ValueError) as error:
-                raise ValueError("Please save your provider key again in Settings.") from error
+                raise ValueError(
+                    "Please save your provider key again in Settings."
+                ) from error
         return values
 
-    async def update_user_api_settings(self, user_id: str, api_settings: Dict) -> bool:
+    async def update_user_api_settings(self, user_id: str, api_settings: dict) -> bool:
         values = dict(api_settings)
         if "api_key" in values:
             key = values["api_key"]
-            values["api_key"] = APIKeyEncryption().encrypt(key) if key else firestore.DELETE_FIELD
+            values["api_key"] = (
+                APIKeyEncryption().encrypt(key) if key else firestore.DELETE_FIELD
+            )
         if values:
             self.db.collection(f"users/{user_id}/profile").document("main").set(
                 {"api_settings": values}, merge=True
             )
         return True
 
-    async def update_user_profile_data(self, user_id: str, profile_data: Dict) -> bool:
+    async def update_user_profile_data(self, user_id: str, profile_data: dict) -> bool:
         """Update user's profile data including bio, interests, domains, and profile image."""
         try:
             # Update profile data in profile document
-            profile_ref = self.db.collection(f"users/{user_id}/profile").document("main")
+            profile_ref = self.db.collection(f"users/{user_id}/profile").document(
+                "main"
+            )
 
             # Get existing profile or create new one
             profile_doc = profile_ref.get()
@@ -465,9 +517,15 @@ class UserProfileService:
             # Save to Firestore
             profile_ref.set(existing_data)
 
-            logger.info("Updated user profile data", user_id=user_id, updated_fields=list(profile_data.keys()))
+            logger.info(
+                "Updated user profile data",
+                user_id=user_id,
+                updated_fields=list(profile_data.keys()),
+            )
             return True
 
         except Exception as e:
-            logger.error("Failed to update user profile data", user_id=user_id, error=str(e))
+            logger.error(
+                "Failed to update user profile data", user_id=user_id, error=str(e)
+            )
             return False

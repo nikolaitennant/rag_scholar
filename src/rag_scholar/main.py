@@ -31,7 +31,6 @@ async def lifespan(app: FastAPI):
         logger.info("Initializing application settings...")
         settings = get_settings()
 
-
         logger.info(
             "RAG Scholar API started successfully", version=settings.app_version
         )
@@ -49,7 +48,15 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure FastAPI application."""
     # Import routes here to avoid heavy imports at module level
-    from rag_scholar.routes import auth, health, rag_chat, documents, sessions, classes, feedback
+    from rag_scholar.routes import (
+        auth,
+        classes,
+        documents,
+        feedback,
+        health,
+        rag_chat,
+        sessions,
+    )
 
     app = FastAPI(
         title="RAG Scholar",  # Use defaults, will be updated in lifespan

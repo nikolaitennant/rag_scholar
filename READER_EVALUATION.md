@@ -15,6 +15,10 @@ All three conditions used the same questions, papers and page windows. The OpenA
 
 We also compared keyword search with the same keyword search plus MiniLM across 1,082 questions from 410 papers. With the intended paper open, adding the free encoder raised the number of questions with an annotated passage in the first eight from 899 to 967 (83.1% to 89.4%). When searching a six-paper class without naming the paper, it raised that count from 528 to 601 (48.8% to 55.5%). In that harder setting, the retrieved passages contained one annotator’s entire evidence set for 495 questions (45.7%). We evaluated OpenAI on the six-paper sample above. We have yet to compare both encoders across the full set.
 
+We repeated the comparison on the separate 736-question split with the same settings. Adding MiniLM raised the single-paper count from 593 to 638 (80.6% to 86.7%) and the class-wide count from 337 to 388 (45.8% to 52.7%). Naming the paper in the class-wide question raised MiniLM’s count to 585 (79.5%).
+
+We also checked the live mobile web client after the pilot reached its daily answer allowance. A reader uploaded a 14-page field log and asked why the climbers halted their expedition. The first search result opened the correct passage on page 14, which said the oxygen cylinders were empty. The interface identified this as a passage search. The reader could still open the original PDF.
+
 To reproduce the offline comparison from the repository root, install `python -m pip install -e '.[hosted]'` in a virtual environment and download the pinned CPU encoder with `python dev/bundle-encoder.py .cache/rag-scholar/minilm`. Run `PYTHON=python node services/study-answers/evaluate-retrieval.js --minilm /path/to/qasper-test-v0.3.json`. Add `--papers 6` to reproduce the smaller group or omit `--minilm` for keyword search alone.
 
 ## Hosted OpenAI study agent, 6 December 2026

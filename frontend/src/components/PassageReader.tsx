@@ -246,7 +246,7 @@ export function PassageReader() {
           {turns.length > 1 && <details className="reader-history"><summary><ClipboardList size={16}/> Earlier questions <span>{turns.length - 1}</span></summary>
             <ul>{turns.map((entry, i) => i !== turnIndex && <li key={i}><button disabled={busy} onClick={() => { setTurnIndex(i); showPassage(citationPassage(entry.citations[0])); }}>{entry.question}<ChevronRight size={14}/></button></li>)}</ul>
           </details>}
-          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>You can open files before signing in. To ask about a reading, save it to your account. OpenAI reads the relevant passages and links its answer to the source.</p></details>}
+          {!turn && !pending && <details className="reader-model-info"><summary>How this reader works</summary><p>You can open files before signing in. When you save a reading and allow AI search, OpenAI processes its text once to make it searchable. Each question uses matching passages, and you can open the pages cited in the answer.</p></details>}
         </aside>
       </div>
     </div>

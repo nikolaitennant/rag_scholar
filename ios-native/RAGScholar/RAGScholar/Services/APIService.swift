@@ -16,16 +16,12 @@ class APIService {
     private let session: URLSession
 
     private init() {
-        // Development: Use ngrok tunnel to Docker Compose backend
-        // Production: Use deployed backend
-        #if DEBUG
-        self.baseURL = ProcessInfo.processInfo.environment["API_URL"] ?? "https://ragscholar-api.ngrok.app/api/v1"
-        #else
-        self.baseURL = "https://ragscholarai-212187655853.europe-west1.run.app/api/v1"
-        #endif
+        self.baseURL = LocalDevelopment.enabled
+            ? "http://127.0.0.1:8000/api/v1"
+            : "https://ragscholarai-212187655853.europe-west1.run.app/api/v1"
 
         let configuration = URLSessionConfiguration.default
-        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForRequest = 100
         configuration.timeoutIntervalForResource = 300
         self.session = URLSession(configuration: configuration)
     }
@@ -90,26 +86,20 @@ class APIService {
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw APIError.httpError(statusCode: httpResponse.statusCode)
+            throw APIError.fromResponse(statusCode: httpResponse.statusCode, data: data)
         }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
 
         do {
-            return try decoder.decode(T.self, from: data)
+            return try Self.decodeResponse(T.self, from: data)
         } catch {
-            // Log decoding errors for debugging
-            if T.self == UserClass.self || T.self == [UserClass].self || T.self == UserProfile.self {
-                if let responseString = String(data: data, encoding: .utf8) {
-                    print("❌ Decoding error for \(T.self)")
-                    print("❌ Response: \(responseString)")
-                    print("❌ Error: \(error)")
-                }
-            }
             throw APIError.decodingError(error)
         }
+    }
+
+    static func decodeResponse<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: data)
     }
 
     // MARK: - Class Endpoints
@@ -145,23 +135,10 @@ class APIService {
         sessionId: String?,
         classId: String?,
         className: String?,
-        domainType: DomainType?,
-        apiKey: String?,
-        model: String?,
-        temperature: Double?,
-        maxTokens: Int?
+        domainType: DomainType?
     ) async throws -> ChatResponse {
-        let body = ChatRequest(
-            query: query,
-            sessionId: sessionId,
-            classId: classId,
-            className: className,
-            domainType: domainType,
-            apiKey: apiKey,
-            model: model,
-            temperature: temperature,
-            maxTokens: maxTokens
-        )
+        let body = ChatRequest(query: query, sessionId: sessionId, classId: classId,
+                               className: className, domainType: domainType)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let data = try encoder.encode(body)
@@ -192,23 +169,12 @@ class APIService {
         try await request(endpoint: "/documents/", responseType: [Document].self)
     }
 
-    func uploadDocument(file: Data, filename: String, collection: String = "database", apiKey: String?) async throws -> Document {
+    func uploadDocument(file: Data, filename: String, collection: String = "database") async throws -> Document {
         guard let url = URL(string: "\(baseURL)/documents/upload") else {
             throw APIError.invalidURL
         }
 
-        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        var queryItems = [URLQueryItem(name: "collection", value: collection)]
-        if let apiKey = apiKey {
-            queryItems.append(URLQueryItem(name: "api_key", value: apiKey))
-        }
-        components?.queryItems = queryItems
-
-        guard let uploadURL = components?.url else {
-            throw APIError.invalidURL
-        }
-
-        var request = URLRequest(url: uploadURL)
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
 
         let boundary = UUID().uuidString
@@ -219,6 +185,7 @@ class APIService {
         }
 
         var body = Data()
+        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"collection\"\r\n\r\n\(collection)\r\n".data(using: .utf8)!)
         body.append("--\(boundary)\r\n".data(using: .utf8)!)
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
         body.append("Content-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
@@ -234,52 +201,64 @@ class APIService {
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
-            throw APIError.httpError(statusCode: httpResponse.statusCode)
+            throw APIError.fromResponse(statusCode: httpResponse.statusCode, data: data)
         }
 
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Document.self, from: data)
+        return try Self.decodeResponse(Document.self, from: data)
     }
 
-    func updateDocument(id: String, filename: String, apiKey: String?) async throws -> Document {
+    func updateDocument(id: String, filename: String) async throws -> Document {
         let body = ["filename": filename]
         let encoder = JSONEncoder()
         let data = try encoder.encode(body)
 
-        var queryItems: [URLQueryItem] = []
-        if let apiKey = apiKey {
-            queryItems.append(URLQueryItem(name: "api_key", value: apiKey))
-        }
 
-        return try await request(endpoint: "/documents/\(id)", method: "PUT", body: data, queryItems: queryItems, responseType: Document.self)
+        return try await request(endpoint: "/documents/\(id)", method: "PUT", body: data, responseType: Document.self)
     }
 
-    func deleteDocument(id: String, apiKey: String?) async throws {
-        var queryItems: [URLQueryItem] = []
-        if let apiKey = apiKey {
-            queryItems.append(URLQueryItem(name: "api_key", value: apiKey))
-        }
+    func deleteDocument(id: String) async throws {
 
-        _ = try await request(endpoint: "/documents/\(id)", method: "DELETE", queryItems: queryItems, responseType: EmptyResponse.self)
+        _ = try await request(endpoint: "/documents/\(id)", method: "DELETE", responseType: EmptyResponse.self)
     }
 
-    func assignDocumentToClass(documentId: String, documentSource: String, classId: String, operation: String = "add", apiKey: String?) async throws {
+    func assignDocumentToClass(documentId: String, documentSource: String, classId: String, operation: String = "add") async throws {
         let body = ["document_source": documentSource, "class_id": classId, "operation": operation]
         let data = try JSONSerialization.data(withJSONObject: body)
 
-        var queryItems: [URLQueryItem] = []
-        if let apiKey = apiKey {
-            queryItems.append(URLQueryItem(name: "api_key", value: apiKey))
-        }
 
         _ = try await request(
             endpoint: "/documents/\(documentId)/assign-class",
             method: "POST",
             body: data,
-            queryItems: queryItems,
             responseType: EmptyResponse.self
         )
+    }
+
+    func getDocumentDownloadURL(id: String) async throws -> DocumentDownloadResponse {
+        try await request(endpoint: "/documents/\(id)/download", responseType: DocumentDownloadResponse.self)
+    }
+
+    func getDocumentSummary(id: String) async throws -> DocumentSummaryResponse {
+        try await request(endpoint: "/documents/\(id)/summary", responseType: DocumentSummaryResponse.self)
+    }
+
+    func downloadDocument(from url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        if let base = URL(string: baseURL), url.scheme == base.scheme, url.host == base.host,
+           url.port == base.port, url.path.hasPrefix(base.path + "/documents/"), let token = try await getAuthToken() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await session.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw APIError.fromResponse(statusCode: httpResponse.statusCode, data: data)
+        }
+
+        return data
     }
 
     // MARK: - User Profile Endpoints
@@ -364,10 +343,6 @@ struct ChatRequest: Codable {
     let classId: String?
     let className: String?
     let domainType: DomainType?
-    let apiKey: String?
-    let model: String?
-    let temperature: Double?
-    let maxTokens: Int?
 
     enum CodingKeys: String, CodingKey {
         case query
@@ -375,10 +350,6 @@ struct ChatRequest: Codable {
         case classId = "class_id"
         case className = "class_name"
         case domainType = "domain_type"
-        case apiKey = "api_key"
-        case model
-        case temperature
-        case maxTokens = "max_tokens"
     }
 }
 
@@ -403,14 +374,18 @@ struct SessionMessagesResponse: Codable {
 struct EmptyResponse: Codable {}
 
 struct APISettings: Codable {
-    let apiKey: String?
+    let hasApiKey: Bool?
+    let localModel: Bool?
+    let sharedAnswersAvailable: Bool?
     let preferredModel: String?
     let temperature: Double?
     let maxTokens: Int?
     let timezone: String?
 
     enum CodingKeys: String, CodingKey {
-        case apiKey = "api_key"
+        case hasApiKey = "has_api_key"
+        case localModel = "local_model"
+        case sharedAnswersAvailable = "shared_answers_available"
         case preferredModel = "preferred_model"
         case temperature
         case maxTokens = "max_tokens"
@@ -422,14 +397,54 @@ struct HealthResponse: Codable {
     let status: String
 }
 
+struct DocumentDownloadResponse: Codable {
+    let documentId: String
+    let downloadUrl: String
+    let filename: String
+    let fileType: String
+    let expiresInDays: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case documentId = "document_id"
+        case downloadUrl = "download_url"
+        case filename
+        case fileType = "file_type"
+        case expiresInDays = "expires_in_days"
+    }
+}
+
+struct DocumentSummaryResponse: Codable {
+    let documentId: String
+    let filename: String
+    let summary: String
+    let chunksAnalyzed: Int
+    let fileType: String
+    let uploadDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case documentId = "document_id"
+        case filename
+        case summary
+        case chunksAnalyzed = "chunks_analyzed"
+        case fileType = "file_type"
+        case uploadDate = "upload_date"
+    }
+}
+
 // MARK: - API Errors
 
 enum APIError: LocalizedError {
     case invalidURL
     case invalidResponse
-    case httpError(statusCode: Int)
+    case httpError(statusCode: Int, detail: String?)
     case decodingError(Error)
     case notImplemented
+
+    static func fromResponse(statusCode: Int, data: Data) -> APIError {
+        struct Failure: Decodable { let detail: String }
+        let detail = try? JSONDecoder().decode(Failure.self, from: data).detail
+        return .httpError(statusCode: statusCode, detail: detail)
+    }
 
     var errorDescription: String? {
         switch self {
@@ -437,7 +452,8 @@ enum APIError: LocalizedError {
             return "Invalid URL"
         case .invalidResponse:
             return "Invalid response from server"
-        case .httpError(let statusCode):
+        case .httpError(let statusCode, let detail):
+            if let detail { return detail }
             return "HTTP error: \(statusCode)"
         case .decodingError(let error):
             return "Decoding error: \(error.localizedDescription)"

@@ -8,6 +8,18 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum DocumentFilter: String, CaseIterable {
+    case all = "All Documents"
+    case currentClass = "Current Class"
+    case unassigned = "Unassigned"
+}
+
+enum DocumentSort: String, CaseIterable {
+    case uploadDate = "Upload Date"
+    case name = "Name"
+    case size = "Size"
+}
+
 struct DocumentsView: View {
     @EnvironmentObject var documentManager: DocumentManager
     @EnvironmentObject var classManager: ClassManager
@@ -19,33 +31,45 @@ struct DocumentsView: View {
     @State private var searchText = ""
     @State private var selectedDocument: Document?
     @State private var showingDeleteConfirmation = false
-    @State private var showManageClasses = false
-    @State private var selectedTab = 0 // 0 = Current Class, 1 = All Docs
+    @State private var filterOption: DocumentFilter = .currentClass
+    @State private var sortOption: DocumentSort = .uploadDate
     @State private var isEditMode = false
     @State private var selectedDocuments: Set<String> = []
     @State private var isSearchActive = false
+    @State private var showingRenameAlert = false
+    @State private var documentToRename: Document?
+    @State private var newDocumentName = ""
+    @State private var documentToPreview: Document?
+    @State private var showingClassesSheet = false
+    @State private var expandedClassesDocId: String?
+    @State private var pendingFileURL: URL?
+    @State private var showingClassAssignmentAlert = false
+    @State private var documentForSummary: Document?
+
+    private var titleText: String {
+        switch filterOption {
+        case .all:
+            return "All Documents"
+        case .currentClass:
+            return classManager.activeClass?.name ?? "No Class Selected"
+        case .unassigned:
+            return "Unassigned"
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Segmented Control
-            VStack(spacing: 0) {
-                Picker("View", selection: $selectedTab) {
-                    Text("Current Class").tag(0)
-                    Text("All Docs").tag(1)
-                }
-                .pickerStyle(SegmentedPickerStyle())
-                .padding(.horizontal, 80)
-                .padding(.top, 12)
-                .padding(.bottom, 12)
-                .colorScheme(colorScheme)
-                .onChange(of: selectedTab) { _, newValue in
-                    documentManager.showAllDocuments = (newValue == 1)
-                    isEditMode = false
-                    selectedDocuments.removeAll()
-                }
+            // Title Header
+            HStack {
+                Text(titleText)
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundColor(colorScheme == .dark ? .white : .black)
+                Spacer()
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
             .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : .white)
-
 
             // Documents List
             ScrollView {
@@ -58,24 +82,30 @@ struct DocumentsView: View {
                         EmptyDocumentsState()
                     } else {
                         ForEach(filteredDocs) { document in
-                            DocumentCard(
-                                document: document,
-                                isInCurrentClass: isDocumentInCurrentClass(document),
-                                showingAllDocs: selectedTab == 1,
-                                isEditMode: isEditMode,
-                                isSelected: selectedDocuments.contains(document.id),
-                                onSelect: {
-                                    if selectedDocuments.contains(document.id) {
-                                        selectedDocuments.remove(document.id)
-                                    } else {
-                                        selectedDocuments.insert(document.id)
+                            GlassEffectContainer {
+                                DocumentCard(
+                                    document: document,
+                                    isInCurrentClass: isDocumentInCurrentClass(document),
+                                    isEditMode: isEditMode,
+                                    isSelected: selectedDocuments.contains(document.id),
+                                    expandedClassesDocId: $expandedClassesDocId,
+                                    onSelect: {
+                                        if selectedDocuments.contains(document.id) {
+                                            selectedDocuments.remove(document.id)
+                                        } else {
+                                            selectedDocuments.insert(document.id)
+                                        }
+                                    },
+                                    onTap: {
+                                        documentForSummary = document
+                                    },
+                                    onDelete: {
+                                        selectedDocument = document
+                                        showingDeleteConfirmation = true
                                     }
-                                },
-                                onDelete: {
-                                    selectedDocument = document
-                                    showingDeleteConfirmation = true
-                                }
-                            )
+                                )
+                                .glassEffect(in: RoundedRectangle(cornerRadius: 16))
+                            }
                         }
                     }
                 }
@@ -94,16 +124,77 @@ struct DocumentsView: View {
                     )
             }
         }
-        .sheet(isPresented: $showManageClasses) {
-            ClassesView()
-        }
         .sheet(isPresented: $showingDocumentPicker) {
             DocumentPicker { url in
-                Task {
-                    await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent)
-                    await rewardsManager.trackDocumentUploaded()
+                // Store the file URL and show class assignment alert
+                pendingFileURL = url
+                if classManager.activeClass != nil {
+                    showingClassAssignmentAlert = true
+                } else {
+                    // Upload without class assignment
+                    Task {
+                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent)
+                        await rewardsManager.trackDocumentUploaded()
+                    }
                 }
             }
+        }
+        .alert("Add to Current Class?", isPresented: $showingClassAssignmentAlert) {
+            Button("Add to \(classManager.activeClass?.name ?? "Class")") {
+                if let url = pendingFileURL, let classId = classManager.activeClass?.id {
+                    Task {
+                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent, classId: classId)
+                        await rewardsManager.trackDocumentUploaded()
+                        pendingFileURL = nil
+                    }
+                }
+            }
+            Button("Don't Add") {
+                if let url = pendingFileURL {
+                    Task {
+                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent)
+                        await rewardsManager.trackDocumentUploaded()
+                        pendingFileURL = nil
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingFileURL = nil
+            }
+        } message: {
+            Text("Would you like to add this document to your current class '\(classManager.activeClass?.name ?? "")'?")
+        }
+        .sheet(item: $documentForSummary) { document in
+            DocumentSummaryView(
+                document: document,
+                onViewFullDocument: {
+                    documentForSummary = nil
+                    documentToPreview = document
+                }
+            )
+        }
+        .sheet(item: $documentToPreview) { document in
+            DocumentPreviewView(document: document)
+        }
+        .alert("Rename Document", isPresented: $showingRenameAlert) {
+            TextField("Document name", text: $newDocumentName)
+            Button("Cancel", role: .cancel) {
+                documentToRename = nil
+                newDocumentName = ""
+            }
+            Button("Rename") {
+                if let doc = documentToRename {
+                    Task {
+                        await documentManager.updateDocument(doc.id, filename: newDocumentName)
+                        documentToRename = nil
+                        newDocumentName = ""
+                        isEditMode = false
+                        selectedDocuments.removeAll()
+                    }
+                }
+            }
+        } message: {
+            Text("Enter a new name for the document")
         }
         .alert("Delete Document", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) { }
@@ -174,35 +265,44 @@ struct DocumentsView: View {
                     }
                 }
             } else {
-                // Leading items - Class dropdown
+                // Leading items - Filter and Sort
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        ForEach(classManager.classes) { userClass in
+                        ForEach(DocumentFilter.allCases, id: \.self) { filter in
                             Button(action: {
-                                classManager.selectClass(userClass)
+                                filterOption = filter
+                                isEditMode = false
+                                selectedDocuments.removeAll()
                             }) {
                                 HStack {
-                                    Text(userClass.name)
-                                    if classManager.activeClass?.id == userClass.id {
+                                    Text(filter.rawValue)
+                                    if filterOption == filter {
                                         Image(systemName: "checkmark")
                                     }
                                 }
                             }
                         }
+                    } label: {
+                        Label("Filter", systemImage: "line.3.horizontal.decrease")
+                    }
+                }
 
-                        Divider()
-
-                        Button(action: {
-                            showManageClasses = true
-                        }) {
-                            Label("Manage Classes", systemImage: "folder.badge.gearshape")
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        ForEach(DocumentSort.allCases, id: \.self) { sort in
+                            Button(action: {
+                                sortOption = sort
+                            }) {
+                                HStack {
+                                    Text(sort.rawValue)
+                                    if sortOption == sort {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(classManager.activeClass?.name ?? "Select Class")
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                        }
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
                 }
 
@@ -231,22 +331,25 @@ struct DocumentsView: View {
                         // Second capsule: Edit (prominent style)
                         ToolbarItem(id: "edit", placement: .topBarTrailing) {
                             Button("Edit") {
-                                withAnimation {
+                                withAnimation(.easeInOut(duration: 0.25)) {
                                     isEditMode = true
                                     selectedDocuments.removeAll()
                                 }
                             }
+                            .transition(.opacity)
                         }
 
                     } else {
-                        // When editing: single "Done" capsule (prominent style)
-                        ToolbarItem(id: "done", placement: .primaryAction) {
+                        // When editing: single "Done" button
+                        ToolbarItem(id: "done", placement: .topBarTrailing) {
                             Button("Done") {
-                                withAnimation {
+                                withAnimation(.easeInOut(duration: 0.25)) {
                                     isEditMode = false
                                     selectedDocuments.removeAll()
                                 }
                             }
+                            .fontWeight(.semibold)
+                            .transition(.opacity)
                         }
                     }
                 }
@@ -275,7 +378,14 @@ struct DocumentsView: View {
                     }
 
                     ToolbarItem(placement: .bottomBar) {
-                        Button(action: { /* Rename */ }) {
+                        Button(action: {
+                            if let docId = selectedDocuments.first,
+                               let doc = documentManager.documents.first(where: { $0.id == docId }) {
+                                documentToRename = doc
+                                newDocumentName = doc.filename
+                                showingRenameAlert = true
+                            }
+                        }) {
                             Label("Rename", systemImage: "pencil")
                         }
                     }
@@ -291,26 +401,40 @@ struct DocumentsView: View {
     }
 
     private var filteredDocuments: [Document] {
-        let baseDocuments: [Document]
+        var baseDocuments = documentManager.documents
 
-        if documentManager.showAllDocuments {
+        // Apply filter
+        switch filterOption {
+        case .all:
             baseDocuments = documentManager.documents
-        } else {
+        case .currentClass:
             if let classId = classManager.activeClass?.id {
                 baseDocuments = documentManager.getDocuments(for: classId)
-            } else {
-                baseDocuments = documentManager.documents
+            }
+        case .unassigned:
+            baseDocuments = documentManager.documents.filter { doc in
+                doc.assignedClasses?.isEmpty ?? true
             }
         }
 
         // Apply search filter
-        if searchText.isEmpty {
-            return baseDocuments
-        } else {
-            return baseDocuments.filter { document in
+        if !searchText.isEmpty {
+            baseDocuments = baseDocuments.filter { document in
                 document.filename.localizedCaseInsensitiveContains(searchText)
             }
         }
+
+        // Apply sort
+        switch sortOption {
+        case .uploadDate:
+            baseDocuments.sort { ($0.uploadDate ?? "") > ($1.uploadDate ?? "") }
+        case .name:
+            baseDocuments.sort { $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending }
+        case .size:
+            baseDocuments.sort { ($0.fileSize ?? 0) > ($1.fileSize ?? 0) }
+        }
+
+        return baseDocuments
     }
 
     private func isDocumentInCurrentClass(_ document: Document) -> Bool {
@@ -334,17 +458,23 @@ struct DocumentsView: View {
 struct DocumentCard: View {
     let document: Document
     let isInCurrentClass: Bool
-    let showingAllDocs: Bool
     let isEditMode: Bool
     let isSelected: Bool
+    @Binding var expandedClassesDocId: String?
     let onSelect: () -> Void
+    let onTap: () -> Void
     let onDelete: () -> Void
 
     @EnvironmentObject var documentManager: DocumentManager
+    @EnvironmentObject var classManager: ClassManager
     @Environment(\.colorScheme) var colorScheme
 
+    private var isExpanded: Bool {
+        expandedClassesDocId == document.id
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             // Selection circle in edit mode
             if isEditMode {
                 Button(action: onSelect) {
@@ -357,56 +487,54 @@ struct DocumentCard: View {
 
             // File Type Icon
             Image(systemName: documentManager.fileTypeIcon(for: document.fileType ?? ""))
-                .font(.title2)
-                .foregroundColor(Color(red: 0.61, green: 0.42, blue: 1.0))
-                .frame(width: 44, height: 44)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(colorScheme == .dark ? .white : .black)
+                .frame(width: 50, height: 50)
                 .background(
                     Circle()
-                        .fill(Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.2))
-                )
-                .overlay(
-                    // Badge if in current class when showing all docs
-                    Group {
-                        if showingAllDocs && isInCurrentClass {
-                            Circle()
-                                .fill(Color(red: 0.61, green: 0.42, blue: 1.0))
-                                .frame(width: 12, height: 12)
-                                .overlay(
-                                    Circle()
-                                        .stroke(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white, lineWidth: 2)
-                                )
-                                .offset(x: 14, y: -14)
-                        }
-                    }
+                        .fill(Color.black.opacity(0.08))
                 )
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
+                // Filename
                 Text(document.filename)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(colorScheme == .dark ? .white : .black)
                     .lineLimit(1)
 
-                HStack(spacing: 12) {
-                    if let chunks = document.chunks {
-                        Label("\(chunks) chunks", systemImage: "doc.text")
+                // File size and upload date
+                HStack(spacing: 8) {
+                    // Show actual file size if available, otherwise estimate from chunks
+                    if let fileSize = document.fileSize {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file))
+                            .font(.system(size: 13))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
+                    } else if let chunks = document.chunks {
+                        Text(estimateFileSize(chunks: chunks))
+                            .font(.system(size: 13))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
                     }
 
                     if let uploadDate = document.uploadDate {
+                        Text("•")
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
                         Text(uploadDate)
+                            .font(.system(size: 13))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
                     }
                 }
-                .font(.system(size: 13))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
 
                 // Assigned Classes
                 if let assignedClasses = document.assignedClasses, !assignedClasses.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(assignedClasses, id: \.self) { classId in
-                                ClassBadge(classId: classId)
+                    ClassesDisplay(
+                        classIds: assignedClasses,
+                        isExpanded: isExpanded,
+                        onToggleExpand: {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                expandedClassesDocId = isExpanded ? nil : document.id
                             }
                         }
-                    }
+                    )
                 }
             }
 
@@ -414,32 +542,18 @@ struct DocumentCard: View {
 
             if !isEditMode {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(
-                    isEditMode && isSelected
-                        ? (colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.08))
-                        : (colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.05))
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(
-                    isEditMode && isSelected
-                        ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.3)
-                        : Color.clear,
-                    lineWidth: 2
-                )
-        )
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
         .onTapGesture {
             if isEditMode {
                 onSelect()
+            } else {
+                onTap()
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -451,32 +565,320 @@ struct DocumentCard: View {
         }
     }
 
-    private func formatDate(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
+    private func estimateFileSize(chunks: Int) -> String {
+        // Rough estimate: 1 chunk ≈ 1000 tokens ≈ 4KB
+        let estimatedBytes = chunks * 4000
+        return ByteCountFormatter.string(fromByteCount: Int64(estimatedBytes), countStyle: .file)
     }
 }
 
-// MARK: - Class Badge
+// MARK: - Classes Display
 
-struct ClassBadge: View {
-    let classId: String
+struct ClassesDisplay: View {
+    let classIds: [String]
+    let isExpanded: Bool
+    let onToggleExpand: () -> Void
 
     @EnvironmentObject var classManager: ClassManager
+    @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        if let userClass = classManager.classes.first(where: { $0.id == classId }) {
-            Text(userClass.domainType.shortName)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+        if classIds.count == 1, let classId = classIds.first,
+           let userClass = classManager.classes.first(where: { $0.id == classId }) {
+            // Single class bubble
+            Text(userClass.name)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.purple.opacity(0.3))
+                    Capsule()
+                        .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
                 )
+        } else if classIds.count > 1 {
+            // Multiple classes
+            if isExpanded {
+                // Show all classes as bubbles
+                HStack(spacing: 6) {
+                    ForEach(classIds.prefix(3), id: \.self) { classId in
+                        if let userClass = classManager.classes.first(where: { $0.id == classId }) {
+                            Text(userClass.name)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
+                                )
+                        }
+                    }
+
+                    if classIds.count > 3 {
+                        Button(action: onToggleExpand) {
+                            Text("+\(classIds.count - 3)")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.08))
+                                )
+                        }
+                    } else {
+                        Button(action: onToggleExpand) {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.08))
+                                )
+                        }
+                    }
+                }
+            } else {
+                // Show first class + count as bubble
+                if let firstClassId = classIds.first,
+                   let firstClass = classManager.classes.first(where: { $0.id == firstClassId }) {
+                    Button(action: onToggleExpand) {
+                        Text("\(firstClass.name) +\(classIds.count - 1)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
+                            )
+                    }
+                }
+            }
         }
+    }
+}
+
+// MARK: - Document Preview View
+
+struct DocumentPreviewView: View {
+    let document: Document
+    @EnvironmentObject var classManager: ClassManager
+    @EnvironmentObject var documentManager: DocumentManager
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) var colorScheme
+    @State private var documentURL: URL?
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                if isLoading {
+                    VStack(spacing: 16) {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                        Text("Loading document...")
+                            .font(.system(size: 15))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                    }
+                } else if let errorMessage = errorMessage {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 48))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
+                        Text(errorMessage)
+                            .font(.system(size: 15))
+                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                    }
+                } else if let url = documentURL {
+                    // Display document preview
+                    DocumentQuickLookView(url: url)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    // Fallback: Show document info
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            // Document Info Section
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("Document Info")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
+                                    .textCase(.uppercase)
+
+                                VStack(spacing: 12) {
+                                    InfoRow(label: "File Type", value: document.fileType?.uppercased() ?? "Unknown")
+
+                                    if let chunks = document.chunks {
+                                        InfoRow(label: "Chunks", value: "\(chunks)")
+                                    }
+
+                                    if let uploadDate = document.uploadDate {
+                                        InfoRow(label: "Upload Date", value: uploadDate)
+                                    }
+
+                                    if let collection = document.collection {
+                                        InfoRow(label: "Collection", value: collection)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal)
+
+                            // Assigned Classes
+                            if let assignedClasses = document.assignedClasses, !assignedClasses.isEmpty {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    Text("Assigned Classes")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
+                                        .textCase(.uppercase)
+
+                                    VStack(spacing: 8) {
+                                        ForEach(assignedClasses, id: \.self) { classId in
+                                            if let userClass = classManager.classes.first(where: { $0.id == classId }) {
+                                                HStack {
+                                                    Image(systemName: userClass.domainType.icon)
+                                                        .font(.system(size: 16))
+                                                        .foregroundColor(Color(red: 0.61, green: 0.42, blue: 1.0))
+
+                                                    Text(userClass.name)
+                                                        .font(.system(size: 16, weight: .medium))
+                                                        .foregroundColor(colorScheme == .dark ? .white : .black)
+
+                                                    Spacer()
+
+                                                    Text(userClass.domainType.displayName)
+                                                        .font(.system(size: 14))
+                                                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
+                                                }
+                                                .padding(12)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 12)
+                                                        .fill(colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.05))
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                        }
+                        .padding(.vertical)
+                    }
+                }
+            }
+            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+            .navigationTitle(document.filename)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(colorScheme == .dark ? .white : .black)
+                    }
+                }
+            }
+            .onAppear {
+                loadDocument()
+            }
+        }
+    }
+
+    private func loadDocument() {
+        isLoading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                // First check if document is already cached
+                if let cachedURL = documentManager.getCachedDocumentURL(for: document) {
+                    await MainActor.run {
+                        self.documentURL = cachedURL
+                        self.isLoading = false
+                    }
+                    return
+                }
+
+                // If not cached, download and cache it
+                let url = try await documentManager.downloadAndCacheDocument(documentId: document.id)
+                await MainActor.run {
+                    self.documentURL = url
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.errorMessage = "Failed to load document: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Document QuickLook View
+
+import QuickLook
+
+struct DocumentQuickLookView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: QLPreviewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let parent: DocumentQuickLookView
+
+        init(_ parent: DocumentQuickLookView) {
+            self.parent = parent
+        }
+
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+            return 1
+        }
+
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            return parent.url as QLPreviewItem
+        }
+    }
+}
+
+struct InfoRow: View {
+    let label: String
+    let value: String
+    @Environment(\.colorScheme) var colorScheme
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(colorScheme == .dark ? .white.opacity(0.7) : .black.opacity(0.7))
+
+            Spacer()
+
+            Text(value)
+                .font(.system(size: 15))
+                .foregroundColor(colorScheme == .dark ? .white : .black)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.05))
+        )
     }
 }
 
@@ -487,39 +889,19 @@ struct UploadProgressView: View {
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("Uploading...")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
+        HStack(spacing: 16) {
+            ProgressView()
+                .progressViewStyle(CircularProgressViewStyle(tint: Color(red: 0.61, green: 0.42, blue: 1.0)))
+                .scaleEffect(1.2)
 
-                Spacer()
+            Text("Uploading document...")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(colorScheme == .dark ? .white : .black)
 
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.7) : .black.opacity(0.7))
-            }
-
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.white.opacity(0.2))
-                        .frame(height: 6)
-
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(red: 0.43, green: 0.37, blue: 0.99), Color(red: 0.62, green: 0.47, blue: 1)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: geometry.size.width * progress, height: 6)
-                        .animation(.easeInOut, value: progress)
-                }
-            }
-            .frame(height: 6)
+            Spacer()
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
     }
 }
 
@@ -589,6 +971,161 @@ struct DocumentPicker: UIViewControllerRepresentable {
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             guard let url = urls.first else { return }
             parent.onDocumentPicked(url)
+        }
+    }
+}
+
+// MARK: - Document Summary View
+
+struct DocumentSummaryView: View {
+    let document: Document
+    let onViewFullDocument: () -> Void
+
+    @EnvironmentObject var classManager: ClassManager
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) var colorScheme
+    @State private var summary: String?
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+
+    private let apiService = APIService.shared
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    if isLoading {
+                        VStack(spacing: 16) {
+                            ProgressView()
+                                .scaleEffect(1.2)
+                            Text("Generating summary...")
+                                .font(.system(size: 15))
+                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 60)
+                    } else if let errorMessage = errorMessage {
+                        VStack(spacing: 16) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 48))
+                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
+                            Text(errorMessage)
+                                .font(.system(size: 15))
+                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(.horizontal)
+                        .padding(.vertical, 60)
+                    } else if let summary = summary {
+                        VStack(alignment: .leading, spacing: 24) {
+                            // Summary Section
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Summary")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
+                                    .textCase(.uppercase)
+
+                                Text(summary)
+                                    .font(.system(size: 16, weight: .regular))
+                                    .foregroundColor(colorScheme == .dark ? .white : .black)
+                                    .lineSpacing(6)
+                            }
+                            .padding(.horizontal, 20)
+
+                            // Document Info
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("Document Info")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.6))
+                                    .textCase(.uppercase)
+
+                                VStack(spacing: 12) {
+                                    if let fileType = document.fileType {
+                                        InfoRow(label: "File Type", value: fileType.uppercased())
+                                    }
+
+                                    if let chunks = document.chunks {
+                                        InfoRow(label: "Chunks", value: "\(chunks)")
+                                    }
+
+                                    if let uploadDate = document.uploadDate {
+                                        InfoRow(label: "Upload Date", value: uploadDate)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 20)
+
+                            // View Full Document Button
+                            Button(action: onViewFullDocument) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "doc.text.fill")
+                                        .font(.system(size: 16, weight: .semibold))
+                                    Text("View Full Document")
+                                        .font(.system(size: 16, weight: .semibold))
+                                }
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(
+                                    Capsule()
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color(red: 0.61, green: 0.42, blue: 1.0),
+                                                    Color(red: 0.64, green: 0.47, blue: 1.0)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                        )
+                                        .shadow(color: Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.4), radius: 8, x: 0, y: 0)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 8)
+                        }
+                    }
+                }
+                .padding(.vertical, 20)
+            }
+            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+            .navigationTitle(document.filename)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(colorScheme == .dark ? .white : .black)
+                    }
+                }
+            }
+            .onAppear {
+                loadSummary()
+            }
+        }
+    }
+
+    private func loadSummary() {
+        isLoading = true
+        errorMessage = nil
+
+        Task {
+            do {
+                let response = try await apiService.getDocumentSummary(id: document.id)
+                await MainActor.run {
+                    self.summary = response.summary
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.errorMessage = "Failed to generate summary: \(error.localizedDescription)"
+                }
+            }
         }
     }
 }

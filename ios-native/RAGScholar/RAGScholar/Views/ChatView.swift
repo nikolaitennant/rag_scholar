@@ -19,9 +19,10 @@ struct ChatView: View {
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Messages ScrollView
-            ScrollViewReader { proxy in
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                // Messages ScrollView
+                ScrollViewReader { proxy in
                 GeometryReader { geometry in
                     ZStack {
                         ScrollView {
@@ -81,6 +82,7 @@ struct ChatView: View {
                     HStack(alignment: .center, spacing: 0) {
                         TextField("Ask a question...", text: $inputText, axis: .vertical)
                             .foregroundColor(colorScheme == .dark ? .white : .black)
+                            .tint(Color(red: 0.61, green: 0.42, blue: 1.0))
                             .font(.system(size: 16))
                             .focused($isInputFocused)
                             .lineLimit(1...5)
@@ -108,9 +110,10 @@ struct ChatView: View {
                         .ignoresSafeArea(edges: .bottom)
                 )
             }
+            }
+            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+            .toolbar(isInputFocused ? .hidden : .visible, for: .tabBar)
         }
-        .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
-        .toolbar(isInputFocused ? .hidden : .visible, for: .tabBar)
         .onAppear {
             // Fetch initial data if needed
             if chatManager.sessions.isEmpty {
@@ -120,35 +123,27 @@ struct ChatView: View {
             }
         }
         .toolbar {
-            // Leading - Class dropdown
+            // Leading - Back button
             ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    ForEach(classManager.classes) { userClass in
-                        Button(action: {
-                            classManager.selectClass(userClass)
-                        }) {
-                            HStack {
-                                Text(userClass.name)
-                                if classManager.activeClass?.id == userClass.id {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
-
-                    Divider()
-
-                    Button(action: {
-                        navigationManager.selectedTab = .classes
-                    }) {
-                        Label("Manage Classes", systemImage: "folder.badge.gearshape")
-                    }
+                Button {
+                    navigationManager.closeChat()
+                    HapticManager.shared.impact(.light)
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(classManager.activeClass?.name ?? "Select Class")
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                    }
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+            }
+
+            // Principal - Active class name
+            ToolbarItem(placement: .principal) {
+                if let className = classManager.activeClass?.name {
+                    Text(className)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(colorScheme == .dark ? .white : .black)
+                } else {
+                    Text("Chat")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(colorScheme == .dark ? .white : .black)
                 }
             }
 
@@ -303,6 +298,11 @@ struct CitationCard: View {
     let isExpanded: Bool
     let onTap: () -> Void
 
+    @State private var originalURL: URL?
+    @State private var showOriginal = false
+    @State private var opening = false
+    @State private var openError: String?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -321,17 +321,6 @@ struct CitationCard: View {
 
                 Spacer()
 
-                // Relevance score
-                Text(String(format: "%.0f%%", citation.relevanceScore * 100))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(Color.green.opacity(0.2))
-                    )
-
                 Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 12))
                     .foregroundColor(.white.opacity(0.5))
@@ -342,6 +331,22 @@ struct CitationCard: View {
                     .font(.system(size: 12))
                     .foregroundColor(.white.opacity(0.8))
                     .padding(.top, 4)
+                if let id = citation.documentId {
+                    Button(opening ? "Opening…" : "Open original file") {
+                        Task {
+                            opening = true
+                            defer { opening = false }
+                            do {
+                                originalURL = try await DocumentManager.shared.downloadAndCacheDocument(documentId: id)
+                                openError = nil
+                                showOriginal = true
+                            } catch { openError = "The original file could not be opened." }
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(opening)
+                    if let openError { Text(openError).font(.caption) }
+                }
             }
         }
         .padding(12)
@@ -349,6 +354,9 @@ struct CitationCard: View {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.white.opacity(0.05))
         )
+        .sheet(isPresented: $showOriginal) {
+            if let originalURL { DocumentQuickLookView(url: originalURL) }
+        }
         .onTapGesture(perform: onTap)
     }
 }

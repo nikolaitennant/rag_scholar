@@ -58,6 +58,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     temperature: 0.0,
     maxTokens: 2000,
   });
+  const [hasSavedKey, setHasSavedKey] = useState(false);
+  const [sharedAnswers, setSharedAnswers] = useState(false);
+  const [localModel, setLocalModel] = useState(false);
   const [isLoadingSettings, setIsLoadingSettings] = useState(true);
   const [hasLoadedSettings, setHasLoadedSettings] = useState(false);
 
@@ -86,8 +89,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     try {
       setIsLoadingSettings(true);
       const settings = await apiService.getAPISettings();
+      setHasSavedKey(Boolean(settings.has_api_key));
+      setLocalModel(Boolean(settings.local_model));
+      setSharedAnswers(Boolean(settings.shared_answers_available));
       const loadedSettings = {
-        apiKey: settings.api_key || '',
+        apiKey: '',
         model: settings.preferred_model || 'gpt-5-mini',
         temperature: settings.temperature || 0.0,
         maxTokens: settings.max_tokens || 2000,
@@ -104,25 +110,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     }
   };
 
-  const saveApiSettings = async () => {
+  const saveApiSettings = async (saveKey = false) => {
     try {
       setIsLoading(true);
       await apiService.updateAPISettings({
-        api_key: apiSettings.apiKey,
+        ...(saveKey && apiSettings.apiKey.trim() ? { api_key: apiSettings.apiKey.trim() } : {}),
         preferred_model: apiSettings.model,
         temperature: apiSettings.temperature,
         max_tokens: apiSettings.maxTokens,
         timezone: timezone
       });
 
-      // CRITICAL: Update localStorage immediately after successful save
-      localStorage.setItem('api_key', apiSettings.apiKey);
-      localStorage.setItem('preferred_model', apiSettings.model);
-      localStorage.setItem('temperature', apiSettings.temperature.toString());
-      localStorage.setItem('max_tokens', apiSettings.maxTokens.toString());
-
-      // Update initial state to match current state after successful save
-      setInitialApiSettings({ ...apiSettings });
+      if (saveKey && apiSettings.apiKey.trim()) setHasSavedKey(true);
+      const cleared = { ...apiSettings, apiKey: '' };
+      if (saveKey) setApiSettings(cleared);
+      setInitialApiSettings(cleared);
       setSaveMessage('API settings saved successfully');
       setTimeout(() => setSaveMessage(null), 3000);
     } catch (error) {
@@ -159,7 +161,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     if (!isLoadingSettings && user && hasLoadedSettings) {
       // Check if settings have actually changed
       const hasChanged =
-        apiSettings.apiKey !== initialApiSettings.apiKey ||
         apiSettings.model !== initialApiSettings.model ||
         apiSettings.temperature !== initialApiSettings.temperature ||
         apiSettings.maxTokens !== initialApiSettings.maxTokens;
@@ -175,69 +176,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   }, [apiSettings, isLoadingSettings, user, hasLoadedSettings, initialApiSettings]);
 
   // Detect provider and get available models based on API key format
-  const getProviderAndModels = () => {
-    const apiKey = apiSettings.apiKey.trim();
-
-    if (!apiKey) {
-      return { provider: null, models: [] };
-    }
-
-    // OpenAI API keys start with 'sk-'
-    if (apiKey.startsWith('sk-') && !apiKey.startsWith('sk-ant-')) {
-      return {
-        provider: "OpenAI",
-        models: [
-          { value: "gpt-5", label: "GPT-5" },
-          { value: "gpt-5-mini", label: "GPT-5 Mini" },
-          { value: "gpt-5-nano", label: "GPT-5 Nano" },
-          { value: "gpt-4.1", label: "GPT-4.1" },
-          { value: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
-          { value: "gpt-4.1-nano", label: "GPT-4.1 Nano" }
-        ]
-      };
-    }
-
-    // Anthropic API keys start with 'sk-ant-'
-    if (apiKey.startsWith('sk-ant-')) {
-      return {
-        provider: "Anthropic",
-        models: [
-          { value: "claude-3.5-sonnet", label: "Claude 3.5 Sonnet" },
-          { value: "claude-3-opus", label: "Claude 3 Opus" },
-          { value: "claude-3-sonnet", label: "Claude 3 Sonnet" },
-          { value: "claude-3-haiku", label: "Claude 3 Haiku" }
-        ]
-      };
-    }
-
-    // Google API keys start with 'AIza'
-    if (apiKey.startsWith('AIza')) {
-      return {
-        provider: "Google",
-        models: [
-          { value: "gemini-pro", label: "Gemini Pro" },
-          { value: "gemini-ultra", label: "Gemini Ultra" }
-        ]
-      };
-    }
-
-    // Meta API keys (example pattern, might vary)
-    if (apiKey.startsWith('meta-') || apiKey.includes('llama')) {
-      return {
-        provider: "Meta",
-        models: [
-          { value: "llama-3-70b", label: "Llama 3 70B" },
-          { value: "llama-3-8b", label: "Llama 3 8B" }
-        ]
-      };
-    }
-
-    // Unknown key format
-    return {
-      provider: "Unknown",
-      models: []
-    };
-  };
+  const getProviderAndModels = () => ({
+    provider: hasSavedKey || apiSettings.apiKey.startsWith('sk-') ? 'OpenAI' : null,
+    models: ['gpt-4o-mini', 'gpt-5-mini', 'gpt-5-nano'].map(value => ({ value, label: value })),
+  });
 
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -611,9 +553,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     </div>
   );
 
-  const renderApiView = () => (
+  const renderApiView = () => localModel ? <p className="p-5">This installation uses a local model. You can ask questions without an API key.</p> : (
     <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-      <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+      {sharedAnswers && <p>Your account includes a limited number of shared answers. A personal provider key is optional.</p>}
+      <form onSubmit={e => { e.preventDefault(); void saveApiSettings(true); }} className="space-y-4">
         <div>
           <label className="block ios-caption text-white/70 mb-2 ml-1">
             API Key
@@ -624,7 +567,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             autoComplete="off"
             value={apiSettings.apiKey}
             onChange={(e) => setApiSettings(prev => ({ ...prev, apiKey: e.target.value }))}
-            placeholder={apiSettings.apiKey ? '••••••••••••••••••••' : 'sk-... (OpenAI) | sk-ant-... (Anthropic)'}
+            placeholder={hasSavedKey ? 'Saved · enter a new key to replace it' : 'OpenAI API key'}
             disabled={isLoadingSettings}
             className="w-full border-none outline-none bg-transparent rounded-full px-4 py-3 text-white focus:ring-2 focus:ring-purple-500/50 transition-all duration-200 disabled:opacity-50"
             style={{
@@ -639,6 +582,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
           )}
         </div>
 
+        <button type="submit" className="text-violet-300 underline"
+          disabled={isLoading || !apiSettings.apiKey.trim()}>Save provider key</button>
+
         <div className="ios-list-item p-4"
           style={{
             background: 'rgba(34, 197, 94, 0.15)',
@@ -651,7 +597,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             <div>
               <h4 className="ios-body text-white font-medium">Secure Integration</h4>
               <p className="ios-caption text-white/60 mt-1">
-                Your key is encrypted and stored securely in the cloud, providing unlimited usage across all devices
+                Your account uses this key for OpenAI requests. You can replace it here.
               </p>
             </div>
           </div>

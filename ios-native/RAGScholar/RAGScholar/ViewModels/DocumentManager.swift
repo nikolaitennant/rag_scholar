@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import FirebaseAuth
 import UniformTypeIdentifiers
 import UIKit
 
@@ -23,8 +24,18 @@ class DocumentManager: ObservableObject {
     @Published var showAllDocuments: Bool = false
 
     private let apiService = APIService.shared
+    private let fileManager = FileManager.default
+    private let maxCacheSize: Int64 = 100 * 1024 * 1024 // 100 MB cache limit
 
-    private init() {}
+    private var documentsDirectory: URL {
+        fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("RAGScholar", isDirectory: true)
+            .appendingPathComponent(Auth.auth().currentUser?.uid ?? "signed-out", isDirectory: true)
+    }
+
+    private init() {
+        createCacheDirectoryIfNeeded()
+    }
 
     // MARK: - Document Fetching
 
@@ -59,28 +70,35 @@ class DocumentManager: ObservableObject {
             HapticManager.shared.impact(.light)
 
             // Get API key from UserDefaults
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
             let document = try await apiService.uploadDocument(
                 file: data,
                 filename: filename,
-                collection: "database",
-                apiKey: apiKey
+                collection: "database"
             )
+
+            uploadProgress = 1.0
 
             // Assign to class if classId is provided
             if let classId = classId {
                 try await apiService.assignDocumentToClass(
                     documentId: document.id,
-                    documentSource: document.collection ?? "database",
+                    documentSource: document.filename,
                     classId: classId,
-                    operation: "add",
-                    apiKey: apiKey
+                    operation: "add"
                 )
+
+                // Update local document with assigned class
+                var updatedDocument = document
+                updatedDocument.assignedClasses = [classId]
+                documents.insert(updatedDocument, at: 0)
+            } else {
+                documents.insert(document, at: 0)
             }
 
-            uploadProgress = 1.0
-            documents.insert(document, at: 0)
+            // Cache the uploaded document locally (fire-and-forget)
+            _ = try? await cacheDocument(data: data, for: document)
 
             HapticManager.shared.success()
         } catch {
@@ -95,15 +113,14 @@ class DocumentManager: ObservableObject {
     // MARK: - Document Management
 
     func assignDocumentToClass(documentId: String, documentSource: String, classId: String) async {
-        let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
         do {
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "add",
-                apiKey: apiKey
+                operation: "add"
             )
 
             // Refresh documents to get updated assignments
@@ -117,15 +134,14 @@ class DocumentManager: ObservableObject {
     }
 
     func removeDocumentFromClass(documentId: String, documentSource: String, classId: String) async {
-        let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
 
         do {
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "remove",
-                apiKey: apiKey
+                operation: "remove"
             )
 
             // Refresh documents to get updated assignments
@@ -140,8 +156,14 @@ class DocumentManager: ObservableObject {
 
     func deleteDocument(_ documentId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
-            try await apiService.deleteDocument(id: documentId, apiKey: apiKey)
+
+            try await apiService.deleteDocument(id: documentId)
+
+            // Remove from local cache
+            if let document = documents.first(where: { $0.id == documentId }),
+               let cachedURL = getCachedDocumentURL(for: document) {
+                try? fileManager.removeItem(at: cachedURL)
+            }
 
             // Remove from local state
             documents.removeAll(where: { $0.id == documentId })
@@ -155,11 +177,10 @@ class DocumentManager: ObservableObject {
 
     func updateDocument(_ documentId: String, filename: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             let updatedDoc = try await apiService.updateDocument(
                 id: documentId,
-                filename: filename,
-                apiKey: apiKey
+                filename: filename
             )
 
             // Update local state
@@ -176,13 +197,12 @@ class DocumentManager: ObservableObject {
 
     func assignToClass(documentId: String, documentSource: String, classId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "add",
-                apiKey: apiKey
+                operation: "add"
             )
 
             // Update local state
@@ -203,13 +223,12 @@ class DocumentManager: ObservableObject {
 
     func unassignFromClass(documentId: String, documentSource: String, classId: String) async {
         do {
-            let apiKey = UserDefaults.standard.string(forKey: "api_key")
+
             try await apiService.assignDocumentToClass(
                 documentId: documentId,
                 documentSource: documentSource,
                 classId: classId,
-                operation: "remove",
-                apiKey: apiKey
+                operation: "remove"
             )
 
             // Update local state
@@ -281,5 +300,122 @@ class DocumentManager: ObservableObject {
         }
 
         return allowedExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    // MARK: - Document Caching
+
+    private func createCacheDirectoryIfNeeded() {
+        if !fileManager.fileExists(atPath: documentsDirectory.path) {
+            try? fileManager.createDirectory(at: documentsDirectory, withIntermediateDirectories: true)
+        }
+    }
+
+    func getCachedDocumentURL(for document: Document) -> URL? {
+        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? "pdf")")
+        return fileManager.fileExists(atPath: cachedURL.path) ? cachedURL : nil
+    }
+
+    func cacheDocument(data: Data, for document: Document) async throws -> URL {
+        createCacheDirectoryIfNeeded()
+        // Check cache size before adding
+        await cleanCacheIfNeeded()
+
+        let cachedURL = documentsDirectory.appendingPathComponent("\(document.id).\(document.fileType?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) ?? "pdf")")
+        try data.write(to: cachedURL, options: [.atomic, .completeFileProtection])
+
+        // Update file attributes for cache management
+        try fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedURL.path)
+
+        return cachedURL
+    }
+
+    func downloadAndCacheDocument(documentId: String) async throws -> URL {
+        // First check if already cached
+        if let document = documents.first(where: { $0.id == documentId }),
+           let cachedURL = getCachedDocumentURL(for: document) {
+            // Update access time
+            try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedURL.path)
+            return cachedURL
+        }
+
+        // Get download URL from backend
+        let downloadResponse = try await apiService.getDocumentDownloadURL(id: documentId)
+
+        guard let url = URL(string: downloadResponse.downloadUrl) else {
+            throw NSError(
+                domain: "DocumentManager",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Invalid download URL"]
+            )
+        }
+
+        // Download the document
+        let data = try await apiService.downloadDocument(from: url)
+
+        // Cache it
+        guard let document = documents.first(where: { $0.id == documentId }) else {
+            throw NSError(
+                domain: "DocumentManager",
+                code: -2,
+                userInfo: [NSLocalizedDescriptionKey: "Document not found in local state"]
+            )
+        }
+
+        return try await cacheDocument(data: data, for: document)
+    }
+
+    private func cleanCacheIfNeeded() async {
+        do {
+            let cacheSize = try getCacheSize()
+
+            if cacheSize > maxCacheSize {
+                // Get all cached files sorted by last access time
+                let contents = try fileManager.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
+
+                let sortedFiles = try contents.sorted { file1, file2 in
+                    let date1 = try file1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? Date.distantPast
+                    let date2 = try file2.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? Date.distantPast
+                    return date1 < date2
+                }
+
+                // Remove oldest files until under limit
+                var currentSize = cacheSize
+                for file in sortedFiles {
+                    if currentSize <= maxCacheSize / 2 { break } // Clean to 50% of max
+
+                    let attributes = try fileManager.attributesOfItem(atPath: file.path)
+                    let fileSize = attributes[.size] as? Int64 ?? 0
+
+                    try fileManager.removeItem(at: file)
+                    currentSize -= fileSize
+                }
+            }
+        } catch {
+            print("Cache cleanup error: \(error.localizedDescription)")
+        }
+    }
+
+    private func getCacheSize() throws -> Int64 {
+        let contents = try fileManager.contentsOfDirectory(at: documentsDirectory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])
+
+        return try contents.reduce(0) { total, url in
+            let attributes = try fileManager.attributesOfItem(atPath: url.path)
+            let size = attributes[.size] as? Int64 ?? 0
+            return total + size
+        }
+    }
+
+    func clearCache() async {
+        try? fileManager.removeItem(at: documentsDirectory)
+        createCacheDirectoryIfNeeded()
+    }
+
+    func getCacheSizeFormatted() -> String {
+        do {
+            let size = try getCacheSize()
+            return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+        } catch {
+            return "Unknown"
+        }
     }
 }

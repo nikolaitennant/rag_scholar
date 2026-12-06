@@ -24,7 +24,11 @@ struct UserProfile: Codable {
         let totalPoints: Int?
         let totalChats: Int?
         let documentsUploaded: Int?
-        // No CodingKeys needed - APIService uses convertFromSnakeCase
+        enum CodingKeys: String, CodingKey {
+            case totalPoints = "total_points"
+            case totalChats = "total_chats"
+            case documentsUploaded = "documents_uploaded"
+        }
     }
 
     struct Profile: Codable {
@@ -32,10 +36,20 @@ struct UserProfile: Codable {
         let researchInterests: [String]?
         let preferredDomains: [String]?
         let profileImage: String?
-        // No CodingKeys needed - APIService uses convertFromSnakeCase
+        enum CodingKeys: String, CodingKey {
+            case bio
+            case researchInterests = "research_interests"
+            case preferredDomains = "preferred_domains"
+            case profileImage = "profile_image"
+        }
     }
 
-    // No CodingKeys needed - APIService uses convertFromSnakeCase
+    enum CodingKeys: String, CodingKey {
+        case id, email, name, stats, profile, achievements
+        case createdAt = "created_at"
+        case isActive = "is_active"
+        case totalPoints = "total_points"
+    }
 }
 
 @MainActor
@@ -89,6 +103,7 @@ class AuthenticationManager: ObservableObject {
 
     func signIn(email: String, password: String) async throws {
         isLoading = true
+        defer { isLoading = false }
         error = nil
 
         do {
@@ -101,11 +116,11 @@ class AuthenticationManager: ObservableObject {
             throw error
         }
 
-        isLoading = false
     }
 
     func signUp(email: String, password: String, displayName: String?) async throws {
         isLoading = true
+        defer { isLoading = false }
         error = nil
 
         do {
@@ -126,7 +141,6 @@ class AuthenticationManager: ObservableObject {
             throw error
         }
 
-        isLoading = false
     }
 
     func signOut() throws {

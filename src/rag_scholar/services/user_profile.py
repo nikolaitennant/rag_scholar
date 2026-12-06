@@ -2,6 +2,7 @@
 
 import structlog
 from datetime import datetime
+from cryptography.fernet import InvalidToken
 from google.cloud import firestore
 from typing import Dict, List, Optional
 
@@ -17,7 +18,6 @@ class UserProfileService:
     def __init__(self, settings):
         self.settings = settings
         self.db = firestore.Client(project=settings.google_cloud_project)
-        self.encryptor = APIKeyEncryption()  # Initialize encryption
 
     async def get_user_profile(self, user_id: str) -> Dict:
         """Get user profile with stats and achievements from optimal structure."""
@@ -34,12 +34,13 @@ class UserProfileService:
             achievements_ref = self.db.collection(f"users/{user_id}/achievements")
             achievements_docs = achievements_ref.get()
 
-            if not profile_doc.exists:
+            if not (profile_doc.to_dict() or {}).get("created_at"):
                 # Create default profile if it doesn't exist
                 return await self._create_default_profile(user_id)
 
             # Combine all data
             profile_data = profile_doc.to_dict() or {}
+            profile_data.pop("api_settings", None)
             stats_data = stats_doc.to_dict() or {}
             achievements_data = [doc.to_dict() for doc in achievements_docs]
 
@@ -70,8 +71,8 @@ class UserProfileService:
                 "updated_at": profile_data.get("updated_at")
             }
         except Exception as e:
-            logger.error("Failed to get user profile", user_id=user_id, error=str(e))
-            return {}
+            logger.error("Failed to get user profile", user_id=user_id)
+            raise
 
     async def _create_default_profile(self, user_id: str) -> Dict:
         """Create default user profile using optimal subcollection structure."""
@@ -85,41 +86,27 @@ class UserProfileService:
                 "updated_at": now
             })
 
-            # Check if user is early adopter (first 100 users)
-            users_count_ref = self.db.collection("global_stats").document("user_count")
-            users_count_doc = users_count_ref.get()
-
-            if users_count_doc.exists:
-                current_count = users_count_doc.to_dict().get("count", 0)
-                is_early_adopter = 1 if current_count < 100 else 0
-                users_count_ref.set({"count": current_count + 1})
-            else:
-                is_early_adopter = 1  # First user is definitely early adopter
-                users_count_ref.set({"count": 1})
-
-            # Create stats data
             stats_data = UserStats().model_dump()
-            stats_data.update({
-                "is_early_adopter": is_early_adopter,
-                "last_activity": now,
-                "updated_at": now
-            })
-
-            # Set profile document
-            profile_ref = self.db.collection(f"users/{user_id}/profile").document("main")
-            profile_ref.set(profile_data)
-
-            # Set stats document
-            stats_ref = self.db.collection(f"users/{user_id}/stats").document("main")
-            stats_ref.set(stats_data)
-
-            # Create individual achievement documents
-            achievements_ref = self.db.collection(f"users/{user_id}/achievements")
+            stats_data.update({"last_activity": now, "updated_at": now})
+            user_ref = self.db.collection("users").document(user_id)
+            profile_ref = user_ref.collection("profile").document("main")
+            count_ref = self.db.collection("global_stats").document("user_count")
             default_achievements = create_default_achievements()
 
-            for ach in default_achievements:
-                ach_data = ach.model_dump()
-                achievements_ref.document(ach.type.value).set(ach_data)
+            @firestore.transactional
+            def initialise(transaction):
+                existing = profile_ref.get(transaction=transaction).to_dict() or {}
+                if existing.get("created_at"):
+                    return
+                count = (count_ref.get(transaction=transaction).to_dict() or {}).get("count", 0)
+                stats_data["is_early_adopter"] = int(count < 100)
+                transaction.set(count_ref, {"count": count + 1}, merge=True)
+                transaction.set(profile_ref, profile_data, merge=True)
+                transaction.set(user_ref.collection("stats").document("main"), stats_data, merge=True)
+                for ach in default_achievements:
+                    transaction.set(user_ref.collection("achievements").document(ach.type.value), ach.model_dump())
+
+            initialise(self.db.transaction())
 
             logger.info("Created default user profile with optimal structure", user_id=user_id)
 
@@ -132,8 +119,8 @@ class UserProfileService:
             }
 
         except Exception as e:
-            logger.error("Failed to create default profile", user_id=user_id, error=str(e))
-            return {}
+            logger.error("Failed to create default profile", user_id=user_id)
+            raise
 
     async def update_user_stats(self, user_id: str, stat_name: str, increment: int = 1) -> bool:
         """Update user statistics and check for achievements using optimal structure."""
@@ -433,67 +420,28 @@ class UserProfileService:
         """Add points to user total."""
         return await self._add_points_to_stats(user_id, points)
 
-    async def get_user_api_settings(self, user_id: str) -> Dict:
-        """Get user's API settings from profile with decryption."""
-        try:
-            # Get API settings from profile document
-            profile_ref = self.db.collection(f"users/{user_id}/profile").document("main")
-            profile_doc = profile_ref.get()
-
-            if profile_doc.exists:
-                profile_data = profile_doc.to_dict() or {}
-                api_settings = profile_data.get("api_settings", {})
-
-                # Decrypt API key if present
-                if api_settings.get("api_key"):
-                    decrypted_settings = api_settings.copy()
-                    decrypted_settings["api_key"] = self.encryptor.decrypt(api_settings["api_key"])
-                    logger.info("Decrypted API key from storage", user_id=user_id)
-                    return decrypted_settings
-
-                return api_settings
-            else:
-                # Return empty dict if no profile exists
-                return {}
-
-        except Exception as e:
-            logger.error("Failed to get user API settings", user_id=user_id, error=str(e))
-            return {}
+    async def get_user_api_settings(self, user_id: str, *, with_key: bool = False) -> Dict:
+        ref = self.db.collection(f"users/{user_id}/profile").document("main")
+        values = dict((ref.get().to_dict() or {}).get("api_settings", {}))
+        stored_key = values.pop("api_key", None)
+        values["has_api_key"] = bool(stored_key)
+        if stored_key and with_key:
+            try:
+                values["api_key"] = APIKeyEncryption().decrypt(stored_key)
+            except (InvalidToken, ValueError) as error:
+                raise ValueError("Please save your provider key again in Settings.") from error
+        return values
 
     async def update_user_api_settings(self, user_id: str, api_settings: Dict) -> bool:
-        """Update user's API settings in profile with encryption."""
-        try:
-            # Update API settings in profile document
-            profile_ref = self.db.collection(f"users/{user_id}/profile").document("main")
-
-            # Get existing profile or create new one
-            profile_doc = profile_ref.get()
-            if profile_doc.exists:
-                profile_data = profile_doc.to_dict() or {}
-            else:
-                profile_data = {
-                    "created_at": datetime.utcnow().isoformat(),
-                }
-
-            # Encrypt API key before storing
-            encrypted_settings = api_settings.copy()
-            if api_settings.get("api_key"):
-                encrypted_settings["api_key"] = self.encryptor.encrypt(api_settings["api_key"])
-                logger.info("Encrypted API key for storage", user_id=user_id)
-
-            # Update API settings
-            profile_data["api_settings"] = encrypted_settings
-            profile_data["updated_at"] = datetime.utcnow().isoformat()
-
-            # Save to Firestore
-            profile_ref.set(profile_data)
-
-            logger.info("Updated user API settings (encrypted)", user_id=user_id)
-            return True
-
-        except Exception as e:
-            logger.error("Failed to update user API settings", user_id=user_id, error=str(e))
-            return False
+        values = dict(api_settings)
+        if "api_key" in values:
+            key = values["api_key"]
+            values["api_key"] = APIKeyEncryption().encrypt(key) if key else firestore.DELETE_FIELD
+        if values:
+            self.db.collection(f"users/{user_id}/profile").document("main").set(
+                {"api_settings": values}, merge=True
+            )
+        return True
 
     async def update_user_profile_data(self, user_id: str, profile_data: Dict) -> bool:
         """Update user's profile data including bio, interests, domains, and profile image."""

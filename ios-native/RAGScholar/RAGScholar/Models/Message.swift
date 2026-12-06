@@ -8,7 +8,7 @@
 import Foundation
 
 struct Message: Codable, Identifiable, Hashable {
-    var id: UUID { UUID() }
+    let id = UUID()
     let role: MessageRole
     let content: String
     let timestamp: String?
@@ -37,13 +37,15 @@ struct Message: Codable, Identifiable, Hashable {
 struct Citation: Codable, Identifiable, Hashable {
     let id: String
     let source: String
+    var documentId: String? = nil
     let page: Int?
     let preview: String
-    let relevanceScore: Double
+    let relevanceScore: Double?
 
     enum CodingKeys: String, CodingKey {
         case id
         case source
+        case documentId = "document_id"
         case page
         case preview
         case relevanceScore = "relevance_score"

@@ -93,23 +93,17 @@ class APIService {
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
 
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-
         do {
-            return try decoder.decode(T.self, from: data)
+            return try Self.decodeResponse(T.self, from: data)
         } catch {
-            // Log decoding errors for debugging
-            if T.self == UserClass.self || T.self == [UserClass].self || T.self == UserProfile.self {
-                if let responseString = String(data: data, encoding: .utf8) {
-                    print("❌ Decoding error for \(T.self)")
-                    print("❌ Response: \(responseString)")
-                    print("❌ Error: \(error)")
-                }
-            }
             throw APIError.decodingError(error)
         }
+    }
+
+    static func decodeResponse<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: data)
     }
 
     // MARK: - Class Endpoints
@@ -237,9 +231,7 @@ class APIService {
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
 
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Document.self, from: data)
+        return try Self.decodeResponse(Document.self, from: data)
     }
 
     func updateDocument(id: String, filename: String, apiKey: String?) async throws -> Document {

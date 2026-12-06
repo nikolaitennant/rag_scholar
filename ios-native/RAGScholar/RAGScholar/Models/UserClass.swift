@@ -16,7 +16,12 @@ struct UserClass: Codable, Identifiable, Hashable {
     let createdAt: String?
     let updatedAt: String?
 
-    // No CodingKeys needed - APIService uses convertFromSnakeCase
+    enum CodingKeys: String, CodingKey {
+        case id, name, description, documents
+        case domainType = "domain_type"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
 }
 
 enum DomainType: String, Codable, CaseIterable {

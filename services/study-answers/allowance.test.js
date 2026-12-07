@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { openAI, passageResults, studyAnswer } from './agent.js';
+import { makeLibrary } from './library.js';
 import { isStudyOwner, StudyBudget } from './allowance.js';
 
 function fixture(reserveForOwner = false) {
@@ -147,4 +149,79 @@ test('shared limits report the applicable reset without using a personal answer'
   assert.equal(publicAllowance.answersRemaining, 5);
   assert.equal(budget.allowance('owner', true, date(7)).sharedLimit, null);
   assert.equal(budget.allowance('reader', false, new Date('2027-01-01')).sharedLimit, null);
+});
+
+test('a class asking at once receives checked answers or traceable passages within the shared allowance', async t => {
+  const { db, budget } = fixture(true);
+  t.after(() => db.close());
+  const now = new Date('2026-12-07T10:00:00Z');
+  const quote = 'The control frequency was 713 hertz.';
+  const file = { id: 'lab', name: 'Lab notes.pdf', mime: 'application/pdf', pages: [quote] };
+  const question = 'What was the control frequency?';
+  const library = makeLibrary([file]);
+  const initial = library.seed(question);
+  let calls = 0;
+  // Only the network provider is simulated. Each student goes through the real research,
+  // evidence review, reservation, accounting and passage rendering paths.
+  async function provider(_url, options) {
+    calls++;
+    await new Promise(resolve => setImmediate(resolve));
+    const reviewing = JSON.parse(options.body).text.format.name === 'check_evidence';
+    const payload = reviewing ? { answersQuestion: true, p0: true } : { kind: 'grounded', message: '',
+      paragraphs: [{ text: 'The frequency was 713 Hz.', evidence: [{ passage: 'D1.1.1', quote }] }] };
+    return Response.json({ status: 'completed', usage: { input_tokens: 1200, output_tokens: 80 },
+      output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(payload) }] }] });
+  }
+  const results = await Promise.all(Array.from({ length: 24 }, async (_, i) => {
+    const uid = 'student-' + i;
+    assert.ok(budget.attempt(uid, now));
+    const slot = budget.beginQuestion(uid, now);
+    assert.ok(slot);
+    const ledger = { inference: (micros, phase) => budget.inference(micros, now, false, slot, phase),
+      settle: (id, micros) => budget.settle(id, micros) };
+    let generated = false;
+    try {
+      const answer = await studyAnswer(question, { files: [file], history: [], name: 'Physics' },
+        body => openAI(body, { OPENAI_API_KEY: 'local-fixture' }, ledger, provider), { library, initial });
+      generated = true;
+      return answer;
+    } catch (error) {
+      assert.equal(error.code, 'generation_limit');
+      return passageResults(initial, false, question);
+    } finally {
+      budget.finishQuestion(slot, generated);
+      assert.equal(budget.allowance(uid, false, now).answersRemaining, generated ? 4 : 5);
+    }
+  }));
+  const passages = results.filter(result => result.kind === 'search_results').length;
+  assert.equal(passages, 7);
+  assert.ok(results.every(result => result.citations[0]?.preview === quote));
+  assert.ok(calls <= 35);
+  t.diagnostic('24 simultaneous readers, ' + (24 - passages) + ' reviewed fixture answers, ' + passages + ' passage results, ' + calls + ' simulated provider calls');
+});
+
+test('an unused evidence check is refunded once, a consumed check is charged, and cash limits still apply', t => {
+  const { db, budget } = fixture(true);
+  t.after(() => db.close());
+  const date = new Date('2026-12-07T23:59:59Z');
+  const next = new Date('2026-12-08T00:00:00Z');
+  const calls = (period, bucket = 'openai-calls') => db.prepare('SELECT used FROM usage WHERE period=? AND bucket=?').get(period, bucket)?.used ?? 0;
+  const a = budget.beginQuestion('a', date);
+  assert.ok(budget.inference(1000000, date, false, a, 'study_answer'));
+  assert.equal(calls('2026-12-07'), 2);
+  assert.equal(budget.inference(1, date, false, a, 'check_evidence'), false);
+  budget.finishQuestion(a, false);
+  budget.finishQuestion(a, false);
+  assert.equal(calls('2026-12-07'), 1);
+  assert.equal(calls('2026-12-07', 'openai-cost'), 1000000);
+
+  const owner = budget.beginQuestion('owner', date, true);
+  assert.ok(budget.inference(1, date, true, owner, 'study_answer'));
+  assert.ok(budget.inference(1, date, true, owner, 'study_answer')); // extra research tool turn
+  assert.equal(calls('2026-12-07', 'openai-calls:owner'), 3);
+  assert.ok(budget.inference(1, next, true, owner, 'check_evidence'));
+  budget.finishQuestion(owner, true);
+  assert.equal(calls('2026-12-07', 'openai-calls:owner'), 2);
+  assert.equal(calls('2026-12-08', 'openai-calls:owner'), 1);
+  assert.equal(calls('2026-12', 'openai-calls:owner'), 3);
 });

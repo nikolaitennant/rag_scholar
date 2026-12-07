@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openAI, studyAnswer } from './agent.js';
+import { openAI, passageResults, studyAnswer } from './agent.js';
 import { loadClass, makeLibrary } from './library.js';
 
 const quote = 'The reference exposure was 37 milliseconds.';
@@ -117,4 +117,32 @@ test('a conversation reads only its own class and loads just the text fields', a
   const older = await loadClass('owner', 'reader-token', 'c1', null, null, request);
   assert.deepEqual(older.files.map(f => f.id), [file.id]);
   assert.deepEqual(projections.slice(1), [['sourceKey'], ['sourceKey', 'name', 'mime', 'text']]);
+});
+
+test('page references scope both model evidence and limited-budget search to the named reading', () => {
+  const files = ['First Survey.pdf', 'Repeat Survey.pdf'].map((name, i) => ({
+    id: String(i), name, mime: 'application/pdf',
+    pages: Array.from({ length: 8 }, (_, n) => 'Instrument exposure for site ' + (n + 1)),
+  }));
+  const lib = makeLibrary(files);
+  for (const keywordOnly of [false, true]) {
+    const input = 'What is the exposure on pages 4–6 of Repeat Survey?';
+    const hits = lib.seed(input, undefined, { keywordOnly });
+    assert.deepEqual(hits.map(hit => [hit.document, hit.page]), [['D2', 4], ['D2', 5], ['D2', 6]]);
+    assert.deepEqual(lib.seed('Page 33 of First Survey.pdf', undefined, { keywordOnly }), []);
+    assert.ok(lib.seed('Compare site exposure. Page 4 of First Survey.pdf', undefined, {
+      currentQuestion: 'Compare site exposure.', keywordOnly,
+    }).some(hit => hit.document === 'D2'));
+  }
+});
+
+test('matching excerpts retain a late identifier and open on the exact characters in the source', () => {
+  const text = 'This paragraph introduces the field trip. '.repeat(9) + 'The control measurement was 37 µm. The calibration was repeated.';
+  const file = { id: 'notes', name: 'Instrument notes.pdf', mime: 'application/pdf', pages: [text] };
+  const query = 'What was the control measurement?';
+  const result = passageResults(makeLibrary([file]).search(query), true, query);
+  const quote = result.citations[0].preview;
+  assert.match(quote, /control measurement was 37 µm/);
+  assert.ok(text.includes(quote));
+  assert.ok(quote.length <= 260);
 });

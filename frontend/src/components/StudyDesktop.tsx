@@ -171,6 +171,12 @@ export function StudyDesktop(p: Props) {
                         <ArrowUp size={19} />
                       </button>
                     </div>
+                    <p className="studio-question-sources">
+                      <BookOpen size={15} aria-hidden="true" />
+                      <span>{files.length ? (files.length === 1 ? '1 reading' : files.length + ' readings')
+                        + (p.active ? ' in this workspace' : ' in your library') : 'No readings added yet'}</span>
+                      <button type="button" onClick={() => p.navigate('docs')}>{files.length ? 'View readings' : 'Add a reading'} <ArrowRight size={13} /></button>
+                    </p>
                   </form>
                   <section className="studio-section">
                     <div className="studio-section-title">

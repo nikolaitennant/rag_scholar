@@ -23,7 +23,7 @@ export class Allowance extends DurableObject {
   attempt(uid, owner) { return this.budget.attempt(uid, new Date(), owner); }
   beginQuestion(uid, owner) { return this.budget.beginQuestion(uid, new Date(), owner); }
   finishQuestion(id, answered) { return this.budget.finishQuestion(id, answered); }
-  inference(micros, owner) { return this.budget.inference(micros, new Date(), owner); }
+  inference(micros, owner, slot, phase) { return this.budget.inference(micros, new Date(), owner, slot, phase); }
   indexing(uid, owner) { return this.budget.indexing(uid, new Date(), owner); }
   embedding(micros, owner) { return this.budget.embedding(micros, new Date(), owner); }
 }
@@ -114,7 +114,7 @@ export default {
         if (!slot) throw new StudyError(429, 'You have used your ' + limits.answers + ' study answers for today. Your allowance renews at midnight UTC.');
       }
       const providerBudget = {
-        inference: micros => budget.inference(micros, owner),
+        inference: (micros, phase) => budget.inference(micros, owner, slot, phase),
         embedding: micros => budget.embedding(micros, owner),
         settle: (id, cost) => budget.settle(id, cost),
       };
@@ -130,12 +130,12 @@ export default {
           status = { mode: 'hybrid', ...index };
           if (!indexOnly) {
             const [vector] = await retrieval.queries([query]);
-            retrieval.initial = retrieval.library.seed(query, vector);
+            retrieval.initial = retrieval.library.seed(query, vector, { currentQuestion: question });
           }
         } catch (error) {
           if (indexOnly || error.code !== 'embedding_limit') throw error;
-          const matches = retrieval.library.search(query, '', 6);
-          return reply({ ...passageResults(matches, true), retrieval: { mode: 'keyword', reason: 'embedding_limit' } });
+          const matches = retrieval.library.seed(query, undefined, { currentQuestion: question, keywordOnly: true });
+          return reply({ ...passageResults(matches, true, question), retrieval: { mode: 'keyword', reason: 'embedding_limit' } });
         }
       }
       if (indexOnly) return reply({ retrieval: status });
@@ -145,10 +145,10 @@ export default {
         answered = true;
       } catch (error) {
         if (!['generation_limit', 'embedding_limit'].includes(error.code) || !workspace.files.length) throw error;
-        if (retrieval.initial?.length) result = passageResults(retrieval.initial);
+        if (retrieval.initial?.length) result = passageResults(retrieval.initial, false, question);
         else {
           const library = retrieval.library ?? makeLibrary(workspace.files);
-          result = passageResults(library.search(initialQuery(question, workspace.history), '', 6), true);
+          result = passageResults(library.seed(initialQuery(question, workspace.history), undefined, { currentQuestion: question, keywordOnly: true }), true, question);
           status = { mode: 'keyword', reason: error.code };
         }
       }

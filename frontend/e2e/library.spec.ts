@@ -107,6 +107,8 @@ test('a new reader can follow an answer back to their original document', async 
   await expect(source.locator('blockquote')).toContainText('37');
   const original = source.getByRole('link', { name: 'Open original file' });
   await expect(original).toBeVisible();
+  await expect(source.locator('blockquote mark')).toHaveText('The Linden observatory uses a reference exposure of 37 milliseconds.');
+  await expect(source.locator('blockquote')).toContainText('Each camera is checked before sunset.');
   const href = await original.getAttribute('href');
   const originalText = await page.evaluate(async url => (await fetch(url!)).text(), href);
   expect(originalText).toBe(text);

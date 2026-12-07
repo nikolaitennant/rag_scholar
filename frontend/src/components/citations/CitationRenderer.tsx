@@ -1,7 +1,8 @@
 import React, { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { FileText, X } from 'lucide-react';
 import type { Citation } from '../../types';
 import { apiService, hostedWorkspace } from '../../services/api';
-import { locateQuote } from '../../services/citedPassage';
+import { locateQuote, quoteContext } from '../../services/citedPassage';
 import { openStudyReading } from '../../services/studyWorkspace';
 import { PageFacsimile } from '../ReaderPage';
 import { groupCitations } from './groupCitations';
@@ -10,6 +11,7 @@ import './CitationRenderer.css';
 function Source({ citation, compact }: { citation: Citation; compact: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [context, setContext] = useState<ReturnType<typeof quoteContext> | null>(null);
   const [original, setOriginal] = useState('');
   const [reader, setReader] = useState('');
   const [pdf, setPdf] = useState<Blob | null>(null);
@@ -41,7 +43,9 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
       if (blob.type === 'application/pdf' || citation.document_type?.toLowerCase() === 'pdf' || /\.pdf$/i.test(citation.source)) setPdf(blob);
       if (hostedWorkspace) {
         const page = citation.page || 1;
-        const range = locateQuote(pages[page - 1] || '', citation.preview);
+        const text = pages[page - 1] || '';
+        const range = locateQuote(text, citation.preview);
+        setContext(range ? quoteContext(text, range) : null);
         const url = '/reader?' + new URLSearchParams({ source: sourceId, page: String(page) });
         setReader(range ? url + '#passage=' + range.start + '-' + range.end : url);
       }
@@ -49,25 +53,36 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
     return () => { active = false; if (blobURL) URL.revokeObjectURL(blobURL); };
   }, [open, citation.document_id, citation.document_type, citation.source, citation.page, citation.preview]);
 
-  const label = citation.source + (citation.page_label || citation.page ? ' · p. ' + (citation.page_label || citation.page) : '');
+  const page = citation.page_label || citation.page;
+  const label = citation.source + (page ? ' · p. ' + page : '');
   return <>
-    <button type="button" className="underline decoration-dotted underline-offset-4 text-sm font-medium"
+    <button type="button" className="study-source-reference"
       aria-haspopup="dialog" aria-label={label} title={label}
       onClick={() => {
         setShowPage(window.matchMedia('(min-width: 900px)').matches);
         setOpen(true);
         dialog.current?.showModal();
-      }}>{compact ? '[' + citation.id + ']' : label}</button>
+      }}>
+      {compact ? '[' + citation.id + ']' : <>
+        <FileText size={13} aria-hidden="true" />{citation.source}{page && <span className="study-reference-page">p. {page}</span>}
+      </>}
+    </button>
     <dialog ref={dialog} aria-label={'Source passage from ' + citation.source}
       className={'study-source-dialog' + (pdf && showPage && !pageError ? ' with-page' : '')}
-      onClose={() => { setOpen(false); setOriginal(''); setReader(''); setError(''); setPdf(null); setPageError(false); setCitedLine(null); }}>
+      onClose={() => { setOpen(false); setContext(null); setOriginal(''); setReader(''); setError(''); setPdf(null); setPageError(false); setCitedLine(null); }}>
       <header>
-        <strong>{label}</strong>
-        <button type="button" aria-label="Close source" onClick={() => dialog.current?.close()}>Close</button>
+        <div className="study-source-heading">
+          <FileText size={20} aria-hidden="true" />
+          <div><strong>{citation.source}</strong>{page && <span>Page {page}</span>}</div>
+        </div>
+        <button type="button" className="study-source-close" aria-label="Close source" onClick={() => dialog.current?.close()}><X size={20} /></button>
       </header>
       <div className="study-source-body">
         <div className="study-source-excerpt">
-          <blockquote>{citation.preview}</blockquote>
+          <h2>Cited passage</h2>
+          <blockquote>{context ? <>
+            {context.before}<mark>{context.match}</mark>{context.after}
+          </> : citation.preview}</blockquote>
           {original && <footer>
             {pdf && !pageError && <button type="button" aria-expanded={showPage} aria-controls={pageId} onClick={() => setShowPage(!showPage)}>
               {showPage ? 'Hide PDF page' : 'View PDF page ' + (citation.page || 1)}

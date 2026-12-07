@@ -1,5 +1,21 @@
 # Checking RAG Scholar’s answers
 
+## A class using the reader at once, 7 December 2026
+
+We registered 41 synthetic students in the local Firebase Auth and Firestore emulators, in batches of 1, 4, 12 and 24. Each uploaded two private readings, retrieved a unique calibration reference, saved a conversation, signed back in, and recovered the same history and original file bytes. All 41 completed the journey in each of two runs. At 24 simultaneous students, the 95th percentile for that workflow was 182 ms and 315 ms across the two runs. The figures cover the local database and retrieval path. Internet latency, model latency and hosting throughput require separate measurements.
+
+A second test sent 24 simultaneous reading questions through the production research, evidence-review and quota code with a simulated provider. Under a fresh standard pilot allowance, the earlier scheduler finished 11 checked fixture answers and returned passages to 13 readers. Reserving an evidence-check call when research begins raised that to 17 checked answers and seven passage results within the same daily ceiling of 35 provider calls. The seven students kept their personal answer allowance. Question complexity, shared usage and the cash limit affect results on the live service.
+
+For page selection we asked for each of the 25 pages across four MIT lecture PDFs by filename and page number. The requested page ranked first for 3 of 25 prompts before the change and 25 of 25 afterwards. A separate six-case check put a short answer late in a passage. The first excerpt contained the answer in zero cases before the change and all six afterwards. Every displayed excerpt matched the original text exactly. These measures describe evidence retrieval and display. The separately graded model-answer benchmark follows below.
+
+Run the local checks with the Firebase emulators and the extracted course PDFs.
+
+```sh
+node dev/test-study-capacity.mjs
+npm --prefix services/study-answers test
+node dev/evaluate-page-lookup.mjs /tmp/rag-course-pilot/course-pages.json
+```
+
 ## Two MIT courses with simulated students, 7 December 2026
 
 We tested four original lecture PDFs from MIT OpenCourseWare. We wrote 12 questions for each course, checked the answers against the original pages, and froze the marking guide before the first model call. Six questions from each course formed the development set. The other six stayed out of tuning. All questions and grades in this study came from the evaluator. No students participated. [Probability and statistics readings](https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/resources/readings/) · [Microeconomics lecture notes](https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/resources/lecture-notes/) · [Frozen questions, answers, pages and source hashes](https://github.com/nikolaitennant/rag_scholar/blob/7bc0bfb/dev/fixtures/mit-course-pilot.json)

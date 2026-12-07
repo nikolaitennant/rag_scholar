@@ -124,7 +124,7 @@ export function StudyDesktop(p: Props) {
             <CircleHelp size={17} />
             Library tools & help
           </button>
-          <button onClick={p.onSettings}>
+          <button aria-label="Account settings" onClick={p.onSettings}>
             <span className="studio-initial">{initials}</span>
             <span>{p.name}</span>
             <Settings size={16} />

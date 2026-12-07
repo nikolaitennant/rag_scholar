@@ -1133,20 +1133,6 @@ const AppContent: React.FC = () => {
     setMobileFormStep('class');
     setShowMobileClassForm(true);
   };
-  const overview = <div className="study-overview">
-    <div className="study-scope"><BookOpen size={16} aria-hidden="true" />{activeClass?.name || 'All classes'}</div>
-    <h1 className="study-greeting">{greeting} <Heart aria-hidden="true" /></h1>
-    <div className="study-progress">
-      <div><h2>Learning progress</h2><p>{achievements.filter(item => item.unlocked_at).length} achievements unlocked</p></div>
-      <strong><Star size={17} aria-hidden="true" /> {userProfile?.stats?.total_points || 0} pts</strong>
-    </div>
-    <section className="study-recent"><h2>Recent chats</h2>
-      {recentChats.length ? <ul>{recentChats.slice(0,3).map(chat => <li key={chat.id}>
-        <button onClick={() => handleSelectSession(chat.id)}><MessageSquare size={16}/>{chat.name || chat.preview}<ChevronRight size={15}/></button>
-      </li>)}</ul> : <p>Your first conversation will appear here.</p>}
-    </section>
-  </div>;
-
   // Mobile page renderer
   const renderMobilePage = () => {
     switch (mobilePage) {
@@ -1458,6 +1444,7 @@ const AppContent: React.FC = () => {
                   touchAction: 'manipulation'
                 }}>
                 <Plus className="w-6 h-6 text-white" />
+                {!isMobile && <span>Add a document</span>}
                 <input
                   type="file"
                   accept=".pdf,.txt,.md,.docx"
@@ -1734,7 +1721,7 @@ const AppContent: React.FC = () => {
 
       case 'rewards':
         return (
-          <div className="h-full flex flex-col">
+          <div className="study-rewards h-full flex flex-col">
             {/* Header */}
             <div
               className="px-5 flex items-center justify-between"
@@ -1768,7 +1755,7 @@ const AppContent: React.FC = () => {
                   { key: 'store', label: 'Store' }
                 ].map(({ key, label }) => (
                   <button
-                    key={key}
+                    key={key} aria-pressed={mobileRewardsTab === key}
                     onClick={() => {
                       setPreviousRewardsTab(mobileRewardsTab);
                       setMobileRewardsTab(key as any);
@@ -2006,7 +1993,7 @@ const AppContent: React.FC = () => {
                       : ''
                   }`}>
                   {/* Store Items with iOS Design */}
-                  <div className="p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
+                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
                     style={{
                       WebkitTapHighlightColor: 'transparent',
                       touchAction: 'manipulation',
@@ -2046,7 +2033,7 @@ const AppContent: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
+                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
                     style={{
                       WebkitTapHighlightColor: 'transparent',
                       touchAction: 'manipulation',
@@ -2086,7 +2073,7 @@ const AppContent: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
+                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
                     style={{
                       WebkitTapHighlightColor: 'transparent',
                       touchAction: 'manipulation',
@@ -2126,7 +2113,7 @@ const AppContent: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
+                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
                     style={{
                       WebkitTapHighlightColor: 'transparent',
                       touchAction: 'manipulation',
@@ -2166,7 +2153,7 @@ const AppContent: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
+                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
                     style={{
                       WebkitTapHighlightColor: 'transparent',
                       touchAction: 'manipulation',
@@ -2285,15 +2272,10 @@ const AppContent: React.FC = () => {
         onSettings={() => setSettingsOpen(true)} onTools={() => { setSidebarOpen(true); setLibraryToolsOpen(true); }}
         upload={libraryUpload} detail={['classes','docs','rewards','settings'].includes(mobilePage) ? renderMobilePage() : null}
         chat={<ChatInterface
-              overview={overview}
               libraryUpload={libraryUpload}
               messages={messages}
               onSendMessage={handleSendMessage}
               isLoading={isChatLoading}
-              currentDomain={activeClass?.domainType || DomainType.GENERAL}
-              activeCollection="default"
-              userName={user?.displayName || user?.email || 'User'}
-              sidebarOpen={sidebarOpen}
             />}/>}
       {!isMobile && libraryToolsOpen && <>
         <button className="studio-tools-shade" aria-label="Close library tools" onClick={() => setLibraryToolsOpen(false)}/>

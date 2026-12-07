@@ -6,6 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
+  "ratelimits": [{ "name": "STUDY_RATE", "namespace_id": "410732", "simple": { "limit": 30, "period": 60 } }],
   "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Allowance" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Allowance"] }],
 }

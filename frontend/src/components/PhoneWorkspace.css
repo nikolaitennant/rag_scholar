@@ -130,3 +130,11 @@
   .study-form-panel .study-subjects { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
+
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards :is(.ios-large-title, .ios-subtitle) { color: #342c3e; }
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards .text-yellow-400 { color: #805319; }
+
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards :is(.study-reward-item, button[aria-pressed]) { color: #3f3946; }
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards .study-reward-item { background: #fff; border-color: #d6d0dc; box-shadow: none; }
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards .study-reward-item :is(h3,h4,p,button:disabled) { color: #53495d; }
+:is(.desktop-studio, .study-phone)[data-theme="light"] .study-rewards .text-purple-400 { color: #6c419f; }

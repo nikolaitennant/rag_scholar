@@ -82,7 +82,7 @@ export const ClassSwitcherDropdown: React.FC<ClassSwitcherDropdownProps> = ({
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <h2 className="text-lg font-semibold text-white">Switch Class</h2>
           <button
-            onClick={onClose}
+            onClick={onClose} aria-label="Close workspace switcher"
             className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10 active:bg-white/20 transition-colors"
           >
             <X className="w-5 h-5 text-white/70" />

@@ -21,7 +21,7 @@
     "@types/react-dom": "^19.1.9",
     "autoprefixer": "^10.4.21",
     "axios": "^1.11.0",
-    "fflate": "0.8.2",
+    "fflate": "0.8.4",
     "firebase": "^12.3.0",
     "framer-motion": "^12.23.22",
     "lucide-react": "^0.542.0",
@@ -68,5 +68,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "http-proxy-middleware": "^3.0.5"
+  },
+  "overrides": {
+    "websocket-driver": "0.8.3"
   }
 }

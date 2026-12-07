@@ -91,6 +91,11 @@ export default {
     let slot;
     let answered = false;
     try {
+      const burst = await env.STUDY_RATE.limit({ key: uid });
+      if (!burst.success) {
+        headers['Retry-After'] = '60';
+        return reply({ error: 'Too many study requests. Try again in a minute.' }, 429);
+      }
       if (allowanceOnly) return reply(await budget.allowance(uid, owner));
       const { question, classId, sessionId, sourceId, previous, semantic } = await readRequest(request, indexOnly);
       if (!env.OPENAI_API_KEY) throw new StudyError(503, 'The shared OpenAI service has not been connected.');

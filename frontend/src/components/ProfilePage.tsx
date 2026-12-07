@@ -100,7 +100,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onBack }) => {
       {/* Profile Photo Section */}
       <div className="text-center py-4">
         <button
-          onClick={() => setShowImageModal(true)}
+          aria-label="Edit profile photo" onClick={() => setShowImageModal(true)}
           className="w-32 h-32 rounded-full overflow-hidden bg-white/10 hover:opacity-80 transition-all duration-200 group relative mx-auto shadow-lg"
         >
           {userProfile?.profile?.profile_image || user?.photoURL ? (
@@ -119,15 +119,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onBack }) => {
             <Camera className="w-8 h-8 text-white" />
           </div>
         </button>
-        <p className="ios-caption text-/60 mt-3">Edit</p>
+        <p className="ios-caption text-white/60 mt-3">Profile photo</p>
       </div>
 
       {/* Display Name */}
       <div className="px-2 py-1">
-        <label className="ios-caption text-white/70 font-medium block mb-1">Display Name</label>
+        <label htmlFor="profile-display-name" className="ios-caption text-white/70 font-medium block mb-1">Display name</label>
         <input
           type="text"
-          value={formData.displayName}
+          id="profile-display-name" value={formData.displayName}
           onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
           placeholder="Add display name"
           className="w-full border-none outline-none bg-transparent rounded-full px-4 py-3 text-white focus:ring-2 focus:ring-purple-500/50 transition-all duration-200"
@@ -140,9 +140,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onBack }) => {
 
       {/* Bio */}
       <div className="px-2 py-1">
-        <label className="ios-caption text-white/70 font-medium block mb-1">Bio</label>
+        <label htmlFor="profile-bio" className="ios-caption text-white/70 font-medium block mb-1">Bio</label>
         <textarea
-          value={formData.bio}
+          id="profile-bio" value={formData.bio}
           onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
           placeholder="Add bio..."
           rows={4}

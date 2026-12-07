@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import './SettingsModal.css';
 import { User, Mail, LogOut, Palette, Clock, Shield, Globe, Moon, Sun, Settings, Key, Cpu, ChevronRight, HelpCircle } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
-import { apiService } from '../services/api';
+import { apiService, hostedWorkspace } from '../services/api';
 import { forgetStudyPermission } from './StudyConsent';
 import { StudyAllowanceStatus } from './StudyAllowanceStatus';
 import { ProfilePage } from './ProfilePage';
@@ -19,8 +20,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   const { theme, themeMode, toggleTheme, background, setBackground } = useTheme();
   const { user, userProfile, logout, updateUserProfile, resetPassword, refreshUser, updateDisplayName } = useUser();
 
-  // Check if device is mobile
-  const isMobile = window.innerWidth <= 768;
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [isOpen]);
   const [formData, setFormData] = useState({
     name: user?.displayName || '',
   });
@@ -42,11 +48,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   const [modelDropdownOpen, setModelDropdownOpen] = useState(false);
   const [modelDropdownPosition, setModelDropdownPosition] = useState<{top: number, left: number, width: number} | null>(null);
   const modelButtonRef = useRef<HTMLButtonElement>(null);
-
-  // Timezone dropdown state
-  const [timezoneDropdownOpen, setTimezoneDropdownOpen] = useState(false);
-  const [timezoneDropdownPosition, setTimezoneDropdownPosition] = useState<{top: number, left: number, width: number} | null>(null);
-  const timezoneButtonRef = useRef<HTMLButtonElement>(null);
 
   // Advanced settings state
   const [apiSettings, setApiSettings] = useState({
@@ -238,6 +239,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   };
 
   if (!isOpen) return null;
+  const profilePhoto = userProfile?.profile?.profile_image || user?.photoURL;
+  const displayName = user?.displayName || user?.email || 'My account';
+  const titles = { main: 'Settings', account: 'Account', appearance: 'Appearance',
+    api: hostedWorkspace ? 'Study answers' : 'AI configuration', timezone: 'Time zone',
+    advanced: 'Advanced', help: 'Help', profile: 'Profile' };
 
 
 
@@ -250,15 +256,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
           className="w-full flex items-center justify-between space-x-4 active:bg-white/5 transition-colors rounded-xl p-2 -m-2"
         >
           <div className="flex items-center space-x-4">
-            {/* Profile Image */}
-            <div className="w-14 h-14 rounded-full overflow-hidden bg-gray-300">
-              <img
-                src={userProfile?.profile?.profile_image || user?.photoURL || "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=400&h=400&fit=crop&crop=face"}
-                alt="Profile"
-                className="w-full h-full object-cover"
-                key={userProfile?.profile?.profile_image || user?.photoURL}
-              />
-            </div>
+            <span className="study-settings-initial" aria-hidden="true">
+              {profilePhoto ? <img src={profilePhoto} alt="" /> : displayName.trim().slice(0, 1).toUpperCase()}
+            </span>
 
             {/* Name and subtitle */}
             <div className="flex-1 text-left">
@@ -311,7 +311,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
               <div className="w-6 h-6 text-white/70">
                 <Cpu className="w-6 h-6" />
               </div>
-              <span className="text-white text-base font-normal">AI Configuration</span>
+              <span className="text-white text-base font-normal">{titles.api}</span>
             </div>
             <ChevronRight className="w-5 h-5 text-white/40" />
           </button>
@@ -325,12 +325,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
               <div className="w-6 h-6 text-white/70">
                 <Clock className="w-6 h-6" />
               </div>
-              <span className="text-white text-base font-normal">Timezone</span>
+              <span className="text-white text-base font-normal">Time zone</span>
             </div>
             <ChevronRight className="w-5 h-5 text-white/40" />
           </button>
 
-          <button
+          {!hostedWorkspace && (<button
             onClick={() => setCurrentView('advanced')}
             className="w-full flex items-center justify-between px-4 py-4 hover:bg-white/8 active:bg-white/5 transition-colors rounded-full"
           >
@@ -341,7 +341,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
               <span className="text-white text-base font-normal">Advanced</span>
             </div>
             <ChevronRight className="w-5 h-5 text-white/40" />
-          </button>
+          </button>)}
 
           <button
             onClick={() => setCurrentView('help')}
@@ -356,23 +356,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             <ChevronRight className="w-5 h-5 text-white/40" />
           </button>
 
-          {/* Logout Button - Below Help with extra spacing */}
-          <div className="px-4 pt-24 pb-4 flex justify-center">
-            <button
-              onClick={() => {
-                logout();
-                onClose();
-              }}
-              className="rounded-full px-6 py-3 active:scale-98 transition-all duration-200"
-              style={{
-                background: 'linear-gradient(to right, #3B82F6, #8B5CF6)',
-                backdropFilter: 'blur(20px) saturate(180%)',
-                WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-              }}
-            >
-              <span className="text-white text-base font-bold">Log Out</span>
-            </button>
-          </div>
+          <button className="study-signout" onClick={() => { logout(); onClose(); }}>
+            <LogOut size={18} aria-hidden="true" /> Log out
+          </button>
         </div>
       </div>
 
@@ -380,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   );
 
   const renderAccountView = () => (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-4">
         <a className="block underline text-sm" href="/reader">Document reader and account deletion</a>
 
@@ -474,7 +460,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   );
 
   const renderAppearanceView = () => (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-4">
         <button
           onClick={toggleTheme}
@@ -558,11 +544,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     </div>
   );
 
-  const renderApiView = () => (process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true') ? <div className="p-5 space-y-3"><p>OpenAI searches the readings in your current workspace. A passage-only search leaves your remaining answers available.</p>
+  const renderApiView = () => hostedWorkspace ? <div className="p-5 space-y-3"><p>OpenAI searches the readings in your current workspace. A passage-only search leaves your remaining answers available.</p>
     {user && <StudyAllowanceStatus key={user.uid} user={user} />}
     {user && <button className="underline" onClick={() => { forgetStudyPermission(user.uid); setPermissionReset(true); }}>{permissionReset ? 'Permission reset' : 'Ask before sharing with OpenAI again'}</button>}
     <a className="block underline" href="/reader-privacy.html" target="_blank" rel="noreferrer">Privacy and data use</a></div> : localModel ? <p className="p-5">This installation uses a local model. You can ask questions without an API key.</p> : (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       {sharedAnswers && <p>Your account includes a limited number of shared answers. A personal provider key is optional.</p>}
       <form onSubmit={e => { e.preventDefault(); void saveApiSettings(true); }} className="space-y-4">
         <div>
@@ -615,95 +601,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   );
 
   const renderTimezoneView = () => (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-4">
         <div>
-          <label className="block ios-caption text-white/70 mb-2 ml-1">
-            Timezone
-          </label>
-          <button
-            ref={timezoneButtonRef}
-            onClick={() => {
-              if (!timezoneDropdownOpen && timezoneButtonRef.current) {
-                const rect = timezoneButtonRef.current.getBoundingClientRect();
-                setTimezoneDropdownPosition({
-                  top: rect.bottom + window.scrollY,
-                  left: rect.left + window.scrollX,
-                  width: rect.width
-                });
-              }
-              setTimezoneDropdownOpen(!timezoneDropdownOpen);
-            }}
-            className="w-full ios-input text-left flex items-center justify-between"
-          >
-            <span className="truncate">
-              {timezone === Intl.DateTimeFormat().resolvedOptions().timeZone ? 'Auto-detect' :
-               timezone === 'America/New_York' ? 'Eastern Time' :
-               timezone === 'America/Chicago' ? 'Central Time' :
-               timezone === 'America/Denver' ? 'Mountain Time' :
-               timezone === 'America/Los_Angeles' ? 'Pacific Time' :
-               timezone === 'Europe/London' ? 'London' :
-               timezone === 'Europe/Paris' ? 'Paris' :
-               timezone === 'Asia/Tokyo' ? 'Tokyo' : timezone}
-            </span>
-            <ChevronRight className={`w-4 h-4 transition-transform ${
-              timezoneDropdownOpen ? 'rotate-90' : 'rotate-0'
-            } text-white/50`} />
-          </button>
-
-          {timezoneDropdownOpen && timezoneDropdownPosition && createPortal(
-            <>
-              <div
-                className="fixed inset-0 z-[9998]"
-                onClick={() => setTimezoneDropdownOpen(false)}
-              />
-              <div className="fixed rounded-2xl shadow-2xl z-[9999] overflow-hidden"
-                style={{
-                  top: timezoneDropdownPosition.top + 2,
-                  left: timezoneDropdownPosition.left,
-                  width: timezoneDropdownPosition.width,
-                  background: 'rgba(28, 28, 30, 0.85)',
-                  backdropFilter: 'blur(20px) saturate(180%)',
-                  WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-                  boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
-                }}>
-                <div className="space-y-0">
-                  {[
-                    { value: Intl.DateTimeFormat().resolvedOptions().timeZone, label: 'Auto-detect', isAutoDetect: true },
-                    { value: 'America/New_York', label: 'Eastern Time' },
-                    { value: 'America/Chicago', label: 'Central Time' },
-                    { value: 'America/Denver', label: 'Mountain Time' },
-                    { value: 'America/Los_Angeles', label: 'Pacific Time' },
-                    { value: 'Europe/London', label: 'London' },
-                    { value: 'Europe/Paris', label: 'Paris' },
-                    { value: 'Asia/Tokyo', label: 'Tokyo' },
-                  ].map((tz) => {
-                    const isSelected = tz.isAutoDetect
-                      ? timezone === Intl.DateTimeFormat().resolvedOptions().timeZone
-                      : timezone === tz.value && timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-                    return (
-                      <button
-                        key={tz.value}
-                        onClick={() => {
-                          setTimezone(tz.value);
-                          setTimezoneDropdownOpen(false);
-                        }}
-                        className={`w-full px-4 py-3 text-sm text-left transition-all duration-150 active:scale-[0.97] ${
-                          isSelected
-                            ? 'bg-gradient-to-r from-purple-500/15 to-violet-500/15 text-white font-medium'
-                            : 'text-white/90 hover:bg-white/8 hover:text-white'
-                        }`}
-                      >
-                        {tz.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>,
-            document.body
-          )}
+          <label htmlFor="settings-time-zone" className="block ios-caption mb-2">Time zone</label>
+          <select id="settings-time-zone" className="study-settings-select" value={timezone}
+            onChange={event => setTimezone(event.target.value)}>
+            <option value={Intl.DateTimeFormat().resolvedOptions().timeZone}>Device time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone})</option>
+            {Array.from(new Set([timezone, 'America/New_York', 'America/Chicago', 'America/Denver',
+              'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Tokyo']))
+              .filter(zone => zone !== Intl.DateTimeFormat().resolvedOptions().timeZone)
+              .map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}
+          </select>
         </div>
 
         <div className="ios-list-item p-4"
@@ -734,7 +643,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   );
 
   const renderAdvancedView = () => (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <h4 className="ios-title text-white">Model Parameters</h4>
@@ -807,7 +716,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                   </div>
                 </div>
               </>,
-              document.body
+              dialog.current || document.body
             )}
           </div>
 
@@ -857,7 +766,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   );
 
   const renderHelpView = () => (
-    <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
+    <div className="p-4 space-y-6" style={{ paddingTop: '18px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
       <div className="space-y-6">
         {/* Getting Started */}
         <div className="ios-list-item p-4"
@@ -976,173 +885,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
           </div>
         </div>
 
-        {/* Extra spacing for scroll testing */}
-        <div style={{ height: '100px' }} />
+
       </div>
     </div>
   );
 
-  return (
-    <div
-      className={`fixed z-[40] ${isMobile ? 'inset-0' : 'inset-0 flex items-center justify-center'}`}
-      style={{
-        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Backdrop */}
-      <div
-        className={`absolute inset-0 ${isMobile ? 'bg-black/40' : 'bg-black/60 backdrop-blur-lg'}`}
-        onClick={onClose}
-      />
-
-      {/* Additional backdrop for individual pages to prevent bleed-through */}
-      {currentView !== 'main' && isMobile && (
-        <div
-          className="absolute inset-0 bg-black/60"
-          style={{ zIndex: -1 }}
-        />
-      )}
-
-      {/* COMPLETELY SEPARATE Frosted Glass Container - FIXED POSITION */}
-      <div
-        className={`fixed pointer-events-none ${
-          isMobile
-            ? 'inset-0 w-full h-full'
-            : 'w-full max-w-md h-[85vh] rounded-3xl'
-        }`}
-        style={{
-          background: isMobile ? (
-            background === 'classic' ? 'rgb(35, 35, 37)' :
-            background === 'gradient' ? 'rgb(37, 42, 54)' :
-            background === 'mountain' ? 'rgb(42, 37, 32)' :
-            background === 'ocean' ? 'rgb(32, 42, 52)' :
-            background === 'sunset' ? 'rgb(52, 32, 42)' :
-            background === 'forest' ? 'rgb(27, 47, 37)' :
-            'rgb(35, 35, 37)'
-          ) : 'rgba(28, 28, 30, 0.95)',
-          backdropFilter: isMobile ? 'none' : 'blur(20px) saturate(180%)',
-          WebkitBackdropFilter: isMobile ? 'none' : 'blur(20px) saturate(180%)',
-          border: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
-          transition: 'background 0.3s ease-out',
-          left: isMobile ? '0' : '50%',
-          transform: isMobile ? 'none' : 'translateX(-50%)',
-          top: isMobile ? '0' : '50%',
-          marginTop: isMobile ? '0' : '-42.5vh',
-          zIndex: 50
-        }}
-        key={`frosted-${background}`}
-      />
-
-      {/* Modal Content Container - Fixed Position, No Background */}
-      <div className={`fixed shadow-2xl flex flex-col ${
-        isMobile
-          ? 'inset-0 w-full h-full'
-          : 'w-full max-w-md h-[85vh] rounded-3xl'
-      }`}
-        style={{
-          paddingBottom: isMobile ? '80px' : '0',
-          backgroundColor: 'transparent',
-          left: isMobile ? '0' : '50%',
-          transform: isMobile ? 'none' : 'translateX(-50%)',
-          top: isMobile ? '0' : '50%',
-          marginTop: isMobile ? '0' : '-42.5vh',
-          zIndex: 51,
-          overflow: 'hidden'
-        }}>
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-4 flex-shrink-0" style={{
-          paddingTop: currentView !== 'main'
-            ? (isMobile ? 'max(72px, env(safe-area-inset-top))' : '72px')
-            : (isMobile ? 'max(48px, env(safe-area-inset-top))' : '48px')
-        }}>
-          {currentView !== 'main' && (
-            <button
-              onClick={() => setCurrentView('main')}
-              className="p-2 rounded-full active:scale-90 transition-all duration-200 text-white/60"
-              style={{ marginTop: '36px' }}
-            >
-              <ChevronRight className="w-5 h-5 rotate-180" />
-            </button>
-          )}
-
-          {currentView !== 'main' && (
-            <h2 className="text-white text-xl font-semibold flex-1 text-left ml-2" style={{ marginTop: '36px' }}>
-              {currentView === 'account' ? 'Account' :
-               currentView === 'appearance' ? 'Appearance' :
-               currentView === 'api' ? 'AI Configuration' :
-               currentView === 'timezone' ? 'Timezone' :
-               currentView === 'advanced' ? 'Advanced' :
-               currentView === 'help' ? 'Help' :
-               currentView === 'profile' ? 'Profile' : 'Settings'}
-            </h2>
-          )}
-
-          {currentView !== 'main' && (
-            <div className="w-9"></div>
-          )}
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-scroll" style={{
-          WebkitOverflowScrolling: 'touch',
-          overscrollBehavior: 'auto',
-          scrollSnapType: 'y mandatory',
-          mask: 'linear-gradient(to bottom, transparent 0px, black 40px, black 100%)',
-          WebkitMask: 'linear-gradient(to bottom, transparent 0px, black 40px, black 100%)'
-        }}>
-          {/* Content with scroll snap for perfect return */}
-          <div style={{
-            minHeight: currentView === 'help' ? '100%' : 'calc(100% + 40px)',
-            paddingBottom: currentView === 'help' ? '0px' : '40px'
-          }}>
-            {/* Invisible snap point at the very top */}
-            <div style={{
-              scrollSnapAlign: 'start',
-              scrollSnapStop: 'always',
-              height: '1px',
-              marginBottom: '-1px'
-            }} />
-
-            {/* Actual content */}
-            <div style={{ scrollSnapAlign: 'start' }}>
-              {currentView === 'main' && renderMainView()}
-              {currentView === 'account' && renderAccountView()}
-              {currentView === 'appearance' && renderAppearanceView()}
-              {currentView === 'api' && renderApiView()}
-              {currentView === 'timezone' && renderTimezoneView()}
-              {currentView === 'advanced' && renderAdvancedView()}
-              {currentView === 'help' && renderHelpView()}
-              {currentView === 'profile' && <ProfilePage onBack={() => setCurrentView('main')} />}
-            </div>
-          </div>
-        </div>
-
-        {/* Save Message */}
-        {saveMessage && currentView !== 'account' && (
-          <div className="absolute bottom-[150px] left-1/2 transform -translate-x-1/2">
-            <div className={`px-4 py-2 rounded-full text-center whitespace-nowrap ${
-              saveMessage.includes('successfully')
-                ? 'bg-green-500/20 border border-green-500/30'
-                : 'bg-red-500/20 border border-red-500/30'
-            }`}>
-              <p className={`ios-caption font-medium ${
-                saveMessage.includes('successfully') ? 'text-green-400' : 'text-red-400'
-              }`}>{saveMessage}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Profile Image Modal */}
-        <ProfileImageModal
-          isOpen={showProfileImageModal}
-          onClose={() => setShowProfileImageModal(false)}
-          imageUrl={userProfile?.profile?.profile_image || user?.photoURL || ''}
-          userName={user?.displayName || user?.email || 'User'}
-          showChangeButton={false}
-        />
-      </div> {/* End Modal Content Container */}
-    </div>
+  return createPortal(
+    <dialog ref={dialog} className="study-settings" data-theme={theme} aria-labelledby="study-settings-title"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => {
+        if (event.target !== dialog.current) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right ||
+            event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
+      }}>
+      <header className="study-settings-header">
+        {currentView !== 'main' && <button type="button" aria-label="Back to settings" onClick={() => setCurrentView('main')}>
+          <ChevronRight size={20} className="rotate-180" />
+        </button>}
+        <h2 id="study-settings-title">{titles[currentView]}</h2>
+        <button type="button" onClick={onClose}>Done</button>
+      </header>
+      <div className="study-settings-body" key={currentView}>
+        {currentView === 'main' && renderMainView()}
+        {currentView === 'account' && renderAccountView()}
+        {currentView === 'appearance' && renderAppearanceView()}
+        {currentView === 'api' && renderApiView()}
+        {currentView === 'timezone' && renderTimezoneView()}
+        {currentView === 'advanced' && renderAdvancedView()}
+        {currentView === 'help' && renderHelpView()}
+        {currentView === 'profile' && <ProfilePage onBack={() => setCurrentView('main')} />}
+      </div>
+      {saveMessage && currentView !== 'account' && <p className="study-settings-message" role="status">{saveMessage}</p>}
+      <ProfileImageModal isOpen={showProfileImageModal} onClose={() => setShowProfileImageModal(false)}
+        imageUrl={profilePhoto || ''} userName={displayName} showChangeButton={false} />
+    </dialog>, document.body
   );
 };

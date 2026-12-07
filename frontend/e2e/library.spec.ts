@@ -201,3 +201,47 @@ test('a phone reader can try a real sample and open its evidence', async ({ page
   await expect(source.getByRole('link', { name: 'Open original file' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('a short desktop window keeps the chat and settings controls reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 400 });
+  await register(page, 'unused');
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  await nav.getByRole('button', { name: 'Chat', exact: true }).click();
+  const question = page.getByRole('textbox', { name: 'Your question' });
+  await expect(question).toBeInViewport({ ratio: 1 });
+  await question.fill('What is the exposure time?');
+  await expect(page.getByRole('button', { name: 'Send question' })).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('button', { name: 'Account settings' }).click();
+  const settings = page.getByRole('dialog');
+  for (const section of ['Account', 'Appearance', 'Study answers', 'Time zone', 'Help']) {
+    await settings.getByRole('button', { name: section, exact: true }).click();
+    await expect(settings.getByRole('heading', { name: section, exact: true }).first()).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'Done' })).toBeInViewport({ ratio: 1 });
+    await settings.getByRole('button', { name: 'Back to settings' }).click();
+  }
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await expect(question).toHaveValue('What is the exposure time?');
+});
+
+test('workspace search opens the selected reading when no class is selected', async ({ page }) => {
+  await register(page, 'unused');
+  const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+  await nav.getByRole('button', { name: 'Documents', exact: true }).click();
+  await page.getByLabel('Upload a document', { exact: true }).setInputFiles({
+    name: 'Field methods.txt', mimeType: 'text/plain', buffer: Buffer.from('A transect covers twenty metres.'),
+  });
+  const source = page.getByRole('link', { name: 'Field methods.txt', exact: true });
+  await expect(source).toBeVisible();
+  const href = await source.getAttribute('href');
+  await page.getByRole('button', { name: 'Search workspace' }).click();
+  const search = page.getByRole('dialog', { name: 'Search workspace' });
+  await search.getByRole('textbox').fill('Field methods');
+  const result = search.getByRole('link', { name: /Field methods/ });
+  await expect(result).toHaveAttribute('href', href!);
+  const popup = page.waitForEvent('popup');
+  await result.click();
+  const reader = await popup;
+  await expect(reader.getByText('A transect covers twenty metres.', { exact: false }).first()).toBeVisible();
+  await reader.close();
+});

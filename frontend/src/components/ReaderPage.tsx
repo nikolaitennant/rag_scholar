@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist';
 import { openPDF } from '../services/passagePDF';
+import { locateQuote, type TextRange } from '../services/citedPassage';
 import type { ReaderSource } from '../services/passageLibrary';
 
-export type Passage = { sourceId: string; page: number; quote: string };
+export type Passage = { sourceId: string; page: number; quote: string; range?: TextRange };
 
 const report =
   'https://www.nasa.gov/news-release/nasas-ingenuity-mars-helicopter-succeeds-in-historic-first-flight/';
@@ -95,12 +96,14 @@ export function ReaderPage({ source, page, setPage, textMode, setTextMode, answe
   const sample = source.id === sampleID;
   const pdf = source.mime === 'application/pdf';
   const body = source.pages[page - 1] || '';
-  const quote = answer?.sourceId === source.id && answer.page === page ? answer.quote : '';
-  const escaped = quote.trim().split(/\s+/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const match = quote ? new RegExp(escaped.join('\\s+'), 'u').exec(body) : null;
+  const match = answer?.sourceId === source.id && answer.page === page
+    ? answer.range ?? locateQuote(body, answer.quote) : null;
   return (
     <section className="passage-document" id="reading-page" tabIndex={-1} aria-label="Document page">
-      <div className="reader-toolbar">
+      <div className="reader-toolbar" role="group" aria-label="Page controls">
+        {answer?.sourceId === source.id && answer.page === page && (
+          <strong className="reader-source-name" title={source.name}>{source.name}</strong>
+        )}
         {pdf ? (
           <div className="reader-pages">
             <button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>
@@ -161,9 +164,9 @@ export function ReaderPage({ source, page, setPage, textMode, setTextMode, answe
           <div className="reader-page-text">
             {match ? (
               <>
-                {body.slice(0, match.index)}
-                <mark>{match[0]}</mark>
-                {body.slice(match.index + match[0].length)}
+                {body.slice(0, match.start)}
+                <mark>{body.slice(match.start, match.end)}</mark>
+                {body.slice(match.end)}
               </>
             ) : (
               body || 'This page has no text layer.'

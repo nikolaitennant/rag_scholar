@@ -1,5 +1,19 @@
 # Checking RAG Scholar’s answers
 
+## Following an answer into two published papers, 7 December 2026
+
+We uploaded the original papers by Vu and colleagues and Martin and colleagues to one temporary class. Both study sentence simplification and describe the same benchmark. Before asking the live app, we recorded the expected answers and source pages. We then asked three questions in a single conversation on a phone-sized web browser. [Vu et al.](https://aclanthology.org/N18-2013/) · [Martin et al.](https://aclanthology.org/2020.lrec-1.577/)
+
+| Student question | Expected evidence | What happened |
+| --- | --- | --- |
+| How did Vu’s volunteers judge simplifications? | Fluency, adequacy and simplicity, each on a five-point scale. Vu, PDF page 4. | All three dimensions and the scale were correct. The answer also appended a general caveat without identifying an uncertain detail. |
+| My notes say both studies used 359 sentences for human ratings. What did each number count? | Vu selected 40 sentences per test set for human ratings. Martin’s WikiLarge test split contained 359 examples. Vu, page 4 and Martin, page 3. | The answer corrected the premise and cited the appropriate page in each paper. |
+| What was the median time the volunteers took per sentence? | Vu did not report a median rating time. | The answer said the readings contained insufficient evidence and supplied no number. |
+
+All six citation links opened the expected page with the quoted words highlighted. The first question indexed 108 passages with OpenAI embeddings. Both follow-ups reused those vectors. These three cases check attribution, follow-up context and an unsupported question. General coursework accuracy still needs a broader sample.
+
+For the next pilot, collect 24 questions from two real courses before changing retrieval. Include questions about one reading, comparisons across readings, tables, and questions the class material cannot answer. Have someone who knows the course record the expected answer and supporting pages first. Score factual correctness, support for each claim, and appropriate refusals separately. Keep half of the questions unseen while making changes. In a separate usability check, observe three students adding a reading, asking a question and finding the sentence that supports the answer. Record where they needed help.
+
 ## Five questions in a six-reading class, 7 December 2026
 
 Three fictional students used separate chats in one temporary production account. Through the mobile web interface, we created a class and uploaded six PDFs totalling 20 pages. Two field reports contained observations. Other readings discussed forecasts, time aboard a tram and how platform waits were measured. We wrote the questions, expected answers and required pages before asking the live OpenAI service. [Readings and marking guide](dev/fixtures/transit-seminar.json)

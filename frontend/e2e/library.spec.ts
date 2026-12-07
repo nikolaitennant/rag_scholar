@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 
 test.use({ channel: process.env.RAG_BROWSER_CHANNEL, viewport: { width: 1440, height: 960 } });
 
-async function register(page: Page, quotation: string) {
+async function register(page: Page, quotation: string, citedPage?: number) {
   await page.goto(process.env.RAG_WORKSPACE_URL || 'http://localhost:3000');
   test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'Run the account suite against the isolated Firebase emulators.');
   await page.getByRole('button', { name: /need an account/i }).click();
@@ -24,10 +25,11 @@ async function register(page: Page, quotation: string) {
     const saved = await page.request.get(url, { headers: { Authorization: request.headers().authorization } });
     expect(saved.ok()).toBe(true);
     const { fields } = await saved.json();
-    expect(fields.text.stringValue).toContain(quotation);
+    const storedText = fields.text.stringValue;
+    expect(citedPage ? storedText.split('\f')[citedPage - 1] : storedText).toContain(quotation);
     const source = fields.name.stringValue;
     await route.fulfill({ json: { content: quotation + ' [CITE:1]', citations: [{
-      id: '1', source, document_id: fields.sourceKey.stringValue, document_type: source.split('.').pop(), preview: quotation,
+      id: '1', source, document_id: fields.sourceKey.stringValue, document_type: source.split('.').pop(), preview: quotation, page: citedPage,
     }] } });
   });
   await page.getByRole('button', { name: 'Chat', exact: true }).filter({ visible: true }).click();
@@ -62,6 +64,47 @@ test('a new reader can follow an answer back to their original document', async 
   await source.getByRole('button', { name: 'Close source' }).click();
   await page.reload();
   await expect(page.getByText(question, { exact: false }).filter({ visible: true }).first()).toBeVisible();
+});
+
+test('a phone reader can open the highlighted PDF passage from chat and return to the answer', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const quote = 'calibration frequency of 713 hertz';
+  const filename = 'extended-field-notes.pdf';
+  await register(page, quote, 2);
+  // The quote is halfway down page two, several screens into the phone's text view.
+  await page.getByLabel('Add a document', { exact: true }).last()
+    .setInputFiles(path.resolve(__dirname, '../../dev/fixtures', filename));
+  await expect(page.getByText('Ready to ask about ' + filename).filter({ visible: true })).toBeVisible();
+  const question = page.getByLabel('Your question').filter({ visible: true });
+  await question.fill('What calibration frequency does the instrument use?');
+  await question.press('Enter');
+  await page.getByRole('button', { name: 'Use OpenAI', exact: true }).click();
+  const answer = page.locator('.citation-content:visible').first();
+  await answer.getByRole('button', { name: filename + ' · p. 2' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('link', { name: 'Open original file' })).toHaveAttribute('href', /#page=2$/);
+  const [reader] = await Promise.all([
+    page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Read in context' }).click(),
+  ]);
+  await expect(reader).toHaveURL(/\/reader\?source=[^&]+&page=2#passage=\d+-\d+$/);
+  const passage = reader.getByRole('region', { name: 'Document page' });
+  await expect(passage).toContainText('Page 2 of 2');
+  const controls = passage.getByRole('group', { name: 'Page controls' });
+  await expect(controls.getByText(filename, { exact: true })).toBeVisible();
+  await expect(passage.locator('mark')).toHaveText(quote);
+  await expect(passage.locator('mark')).toBeInViewport();
+  await expect(controls.getByRole('button', { name: 'View PDF' })).toBeInViewport();
+  await expect(passage).toContainText('The Meridian instrument uses a');
+  const pageOnly = reader.url().split('#')[0];
+  await reader.goto('about:blank');
+  await reader.goto(pageOnly);
+  await expect(passage.getByText('Page 2 of 2')).toBeInViewport();
+  await expect(passage.getByRole('img', { name: 'Original PDF, page 2' })).toBeVisible();
+  await expect(passage.locator('mark')).toHaveCount(0);
+  await reader.close();
+  await dialog.getByRole('button', { name: 'Close source' }).click();
+  await expect(answer).toContainText(quote);
 });
 
 

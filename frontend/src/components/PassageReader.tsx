@@ -1,4 +1,4 @@
-import React, { FormEvent, useEffect, useRef, useState } from 'react';
+import React, { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowRight, BookOpen, ChevronRight, ClipboardList, FileText, LibraryBig, Moon, Plus, Sun } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
@@ -8,6 +8,7 @@ import { Passage, ReaderPage, sampleID } from './ReaderPage';
 import './PassageReader.css';
 
 import { cloudStudyAnswer } from '../services/cloudStudyChat';
+import { selectionFromFragment } from '../services/citedPassage';
 import { CitationRenderer } from './citations/CitationRenderer';
 import type { Citation } from '../types';
 type Turn = { question: string; content: string; citations: Citation[] };
@@ -15,6 +16,7 @@ const questionHint = 'How long did Ingenuity’s first flight last?';
 
 export function PassageReader() {
   const { user, login, signUp, resetPassword, logout } = useUser();
+  const userId = user?.uid;
   const { theme, setThemeMode } = useTheme();
   const [account, setAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -38,6 +40,7 @@ export function PassageReader() {
   const [synced, setSynced] = useState(false);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
   const previousOwner = useRef<string | undefined>(undefined);
+  const focusTarget = useRef<{ sourceId: string; page: number } | null>(null);
   const saveAfterLogin = useRef<ReaderSource | null>(null);
   const ownerRef = useRef(user?.uid);
   ownerRef.current = user?.uid;
@@ -49,11 +52,24 @@ export function PassageReader() {
   const turns = threads[threadKey] || [];
   const turn = turns[turnIndex];
   const shown = sources.find(s => s.id === previewID) || source;
+  const shownId = shown?.id;
   const scope = searchAcross ? personal : source ? [source] : [];
   function citationPassage(c?: Citation): Passage | null {
     if (!c?.document_id) return null;
     return { sourceId: c.document_id, page: c.page || 1, quote: c.preview };
   }
+
+  useLayoutEffect(() => {
+    const target = focusTarget.current;
+    if (!target || target.sourceId !== shownId || target.page !== page) return;
+    const sheet = document.getElementById('reading-page');
+    if (!sheet) return;
+    focusTarget.current = null;
+    sheet.focus({ preventScroll: true });
+    const mark = sheet.querySelector('mark');
+    if (mark) mark.scrollIntoView({ block: 'center' });
+    else sheet.scrollIntoView({ block: 'start' });
+  }, [shownId, page, marked, textMode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -69,16 +85,17 @@ export function PassageReader() {
   useEffect(() => {
     let current = true;
     setSynced(false);
-    const switchedAccount = !!previousOwner.current && previousOwner.current !== user?.uid;
-    previousOwner.current = user?.uid;
+    const switchedAccount = !!previousOwner.current && previousOwner.current !== userId;
+    previousOwner.current = userId;
+    focusTarget.current = null;
     setSources(previous => previous.filter(s => switchedAccount ? s.id === sampleID : !s.slot));
     if (switchedAccount) {
       setSelection(sampleID); saveAfterLogin.current = null; setQuestion('');
       setPassword(''); setDeletingAccount(false);
     }
     setThreads({}); setTurnIndex(0); setPending(''); setAcross(false); setNotice('');
-    if (switchedAccount) { setPreviewID(sampleID); setPage(1); setTextMode(false); }
-    if (user) loadLibrary(user.uid).then(async saved => {
+    if (switchedAccount) { setPreviewID(sampleID); setPage(1); setTextMode(false); setMarked(null); }
+    if (userId) loadLibrary(userId).then(async saved => {
       if (!current) return;
       setSources(previous => [...previous.filter(s => !saved.some(item => item.id === s.id)), ...saved]); setSynced(true);
       const url = new URLSearchParams(window.location.search);
@@ -87,13 +104,21 @@ export function PassageReader() {
         setSelection(requested.id);
         setPreviewID(requested.id);
         const requestedPage = Number(url.get('page'));
-        setPage(Number.isInteger(requestedPage) ? Math.max(1, Math.min(requested.pages.length, requestedPage)) : 1);
+        const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(requested.pages.length, requestedPage)) : 1;
+        const text = requested.pages[page - 1] || '';
+        const range = requestedPage === page ? selectionFromFragment(window.location.hash, text) : null;
+        if (range) {
+          showPassage({ sourceId: requested.id, page, quote: text.slice(range.start, range.end), range }, true);
+        } else {
+          focusTarget.current = { sourceId: requested.id, page };
+          setPage(page);
+        }
       }
       const pending = saveAfterLogin.current;
       saveAfterLogin.current = null;
       if (pending) {
         try {
-          const slot = await saveSource(user.uid, pending);
+          const slot = await saveSource(userId, pending);
           if (current) {
             setSources(previous => previous.map(s => s.id === pending.id ? { ...s, slot } : s));
             setSelection(pending.id); setPreviewID(pending.id); setNotice('Saved to your private library.');
@@ -102,7 +127,7 @@ export function PassageReader() {
       }
     }).catch(() => { if (current) setNotice('Your saved library could not load. Reload to try again.'); });
     return () => { current = false; setBusy(false); setStatus(''); };
-  }, [user?.uid]); // Local documents remain available while a visitor signs in.
+  }, [userId]); // Local documents remain available while a visitor signs in.
 
   function choose(id: string) {
     setMarked(null); setSelection(id); setPreviewID(id); setPage(1); setTextMode(false); setTurnIndex(0);
@@ -111,12 +136,8 @@ export function PassageReader() {
 
   function showPassage(target?: Passage | null, focus = false) {
     if (!target) return;
+    if (focus) focusTarget.current = target;
     setMarked(target); setPreviewID(target.sourceId); setPage(target.page); setTextMode(true); setConfirmRemoval(false);
-    if (focus) requestAnimationFrame(() => {
-      const sheet = document.getElementById('reading-page');
-      sheet?.focus({ preventScroll: true });
-      (sheet?.querySelector('mark') || sheet)?.scrollIntoView({ block: 'center', behavior: 'auto' });
-    });
   }
 
   async function addFile(file?: File) {

@@ -215,7 +215,10 @@ struct NotebookReaderView: View {
         NavigationStack {
             Group {
                 if let file = source, let bytes = file.original {
-                    if file.mime == "application/pdf" { NotebookPDFView(data: bytes, page: result?.page ?? 1) }
+                    if file.mime == "application/pdf" {
+                        ReadingPDFView(page: result?.page ?? 1, quote: result?.passage) { PDFDocument(data: bytes) }
+                            .id(file.id)
+                    }
                     else { ScrollView { Text(String(decoding: bytes, as: UTF8.self)).textSelection(.enabled).padding() } }
                 }
             }.navigationTitle(source?.name ?? "Original").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { showOriginal = false } }
@@ -284,13 +287,50 @@ struct NotebookReaderView: View {
     }
 }
 
-private struct NotebookPDFView: UIViewRepresentable {
-    let data: Data
+struct ReadingPDFView: UIViewRepresentable {
     let page: Int
+    let quote: String?
+    let loadDocument: () -> PDFDocument?
+
+    final class Coordinator {
+        var page: Int?
+        var quote: String?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PDFView {
-        let view = PDFView(); view.autoScales = true; view.document = PDFDocument(data: data)
-        if let p = view.document?.page(at: max(page - 1, 0)) { view.go(to: p) }
+        let view = PDFView()
+        view.document = loadDocument()
+        view.autoScales = true
         return view
     }
-    func updateUIView(_ uiView: PDFView, context: Context) {}
+
+    func updateUIView(_ view: PDFView, context: Context) {
+        // Preserve the reader's scrolling and zoom when the surrounding SwiftUI view refreshes.
+        guard context.coordinator.page != page || context.coordinator.quote != quote else { return }
+        context.coordinator.page = page
+        context.coordinator.quote = quote
+        Self.open(page: page, quote: quote, in: view)
+    }
+
+    static func open(page number: Int, quote: String?, in view: PDFView) {
+        view.highlightedSelections = []
+        guard let document = view.document, number >= 1, number <= document.pageCount,
+              let page = document.page(at: number - 1) else { return }
+        view.go(to: page)
+        guard let text = page.string, let quote else { return }
+        let words = quote.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return }
+        let pattern = words.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s+")
+        let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: fullRange) else { return }
+        let next = match.range.location + 1
+        guard regex.firstMatch(in: text, range: NSRange(location: next, length: fullRange.length - next)) == nil,
+              let selection = page.selection(for: match.range) else { return }
+        selection.color = UIColor.systemYellow.withAlphaComponent(0.55)
+        view.highlightedSelections = [selection]
+        view.go(to: selection)
+    }
 }

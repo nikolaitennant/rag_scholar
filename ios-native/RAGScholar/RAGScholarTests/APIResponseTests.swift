@@ -1,9 +1,40 @@
 import XCTest
 import FirebaseAuth
+import PDFKit
+import UIKit
 @testable import RAGScholar
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testCitedPDFOpensTheRightPageAndHighlightsOnlyAnUnambiguousQuote() throws {
+        let pages = ["Forecast: three minutes.", "The other station averaged nine minutes.",
+                     "At this station the median was nine minutes. Check. Check."]
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 580, height: 790)).pdfData { context in
+            for text in pages {
+                context.beginPage()
+                (text as NSString).draw(at: CGPoint(x: 30, y: 90), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.displayMode = .singlePage
+        view.document = document
+        view.layoutIfNeeded()
+
+        ReadingPDFView.open(page: 3, quote: "median was nine minutes", in: view)
+        XCTAssertEqual(view.currentPage, document.page(at: 2))
+        let evidence = try XCTUnwrap(view.highlightedSelections?.first)
+        XCTAssertEqual(evidence.string, "median was nine minutes")
+        XCTAssertEqual(evidence.pages.first, document.page(at: 2))
+
+        ReadingPDFView.open(page: 3, quote: "Check.", in: view)
+        XCTAssertTrue(view.highlightedSelections?.isEmpty ?? true)
+        XCTAssertEqual(view.currentPage, document.page(at: 2))
+        ReadingPDFView.open(page: 2, quote: "three minutes", in: view)
+        XCTAssertTrue(view.highlightedSelections?.isEmpty ?? true)
+        XCTAssertEqual(view.currentPage, document.page(at: 1))
+    }
+
     func testStudyServicePreservesQuotedEvidenceAndReportsItsBudget() throws {
         let data = Data(#"{"content":"See the flight record. [CITE:1]","citations":[{"id":"1","source":"Flight.pdf","document_id":"report","page":2,"preview":"39.1 seconds"}]}"#.utf8)
         let (answer, sources) = try StudyCloudAnswers.decode(data, status: 200)

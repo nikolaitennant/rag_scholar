@@ -1,24 +1,37 @@
 import React, { Fragment, useEffect, useRef, useState } from 'react';
 import type { Citation } from '../../types';
 import { apiService, hostedWorkspace } from '../../services/api';
+import { locateQuote } from '../../services/citedPassage';
+import { openStudyReading } from '../../services/studyWorkspace';
 import { groupCitations } from './groupCitations';
+import './CitationRenderer.css';
 
 function Source({ citation, compact }: { citation: Citation; compact: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [original, setOriginal] = useState('');
+  const [reader, setReader] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
     if (!open || !citation.document_id) return;
     let active = true;
     let blobURL = '';
-    apiService.getOriginal(citation.document_id).then(blob => {
+    const sourceId = citation.document_id;
+    const request = hostedWorkspace ? openStudyReading(sourceId)
+      : apiService.getOriginal(sourceId).then(original => ({ original, pages: [] as string[] }));
+    request.then(({ original: blob, pages }) => {
       if (!active) return;
       blobURL = URL.createObjectURL(blob);
       setOriginal(blobURL);
+      if (hostedWorkspace) {
+        const page = citation.page || 1;
+        const range = locateQuote(pages[page - 1] || '', citation.preview);
+        const url = '/reader?' + new URLSearchParams({ source: sourceId, page: String(page) });
+        setReader(range ? url + '#passage=' + range.start + '-' + range.end : url);
+      }
     }).catch(() => { if (active) setError('The original file could not be opened.'); });
     return () => { active = false; if (blobURL) URL.revokeObjectURL(blobURL); };
-  }, [open, citation.document_id]);
+  }, [open, citation.document_id, citation.page, citation.preview]);
 
   const label = citation.source + (citation.page_label || citation.page ? ' · p. ' + (citation.page_label || citation.page) : '');
   return <>
@@ -26,17 +39,17 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
       aria-haspopup="dialog" aria-label={label} title={label}
       onClick={() => { setOpen(true); dialog.current?.showModal(); }}>{compact ? '[' + citation.id + ']' : label}</button>
     <dialog ref={dialog} aria-label={'Source passage from ' + citation.source}
-      className="rounded-xl p-6 w-[min(90vw,36rem)] bg-white text-gray-900 backdrop:bg-black/60"
-      onClose={() => { setOpen(false); setOriginal(''); setError(''); }}>
-      <div className="flex items-start gap-5 justify-between">
+      className="study-source-dialog"
+      onClose={() => { setOpen(false); setOriginal(''); setReader(''); setError(''); }}>
+      <header>
         <strong>{label}</strong>
         <button type="button" aria-label="Close source" onClick={() => dialog.current?.close()}>Close</button>
-      </div>
-      <blockquote className="my-5 border-l-2 pl-4 whitespace-pre-wrap">{citation.preview}</blockquote>
-      {original && <a className="underline" target="_blank" rel="noreferrer"
-        href={original + (citation.page && citation.document_type?.toLowerCase() === 'pdf' ? '#page=' + citation.page : '')}>Open original file</a>}
-      {hostedWorkspace && original && citation.document_id && <a className="block mt-3 underline" target="_blank" rel="noreferrer"
-        href={'/reader?' + new URLSearchParams({source: citation.document_id, page: String(citation.page || 1)})}>Read in the document reader</a>}
+      </header>
+      <blockquote>{citation.preview}</blockquote>
+      {original && <footer>
+        {reader && <a href={reader} target="_blank" rel="noreferrer">Read in context</a>}
+        <a target="_blank" rel="noreferrer" href={original + (citation.page && citation.document_type?.toLowerCase() === 'pdf' ? '#page=' + citation.page : '')}>Open original file</a>
+      </footer>}
       {!original && open && citation.document_id && <span role="status">{error || 'Loading original…'}</span>}
     </dialog>
   </>;

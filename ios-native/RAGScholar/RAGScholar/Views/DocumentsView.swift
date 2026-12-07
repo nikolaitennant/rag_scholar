@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import PDFKit
 import UniformTypeIdentifiers
 
 enum DocumentFilter: String, CaseIterable {
@@ -827,11 +828,16 @@ import QuickLook
 
 struct OriginalDocumentPreview: View {
     let url: URL
+    var page: Int? = nil
+    var quote: String? = nil
     @State private var text: String?
     @State private var couldRead = true
 
     var body: some View {
-        if ["txt", "md", "markdown"].contains(url.pathExtension.lowercased()) {
+        if url.pathExtension.lowercased() == "pdf", let page {
+            ReadingPDFView(page: page, quote: quote) { PDFDocument(url: url) }
+                .id(url)
+        } else if ["txt", "md", "markdown"].contains(url.pathExtension.lowercased()) {
             Group {
                 if let text {
                     ScrollView {

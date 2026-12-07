@@ -370,7 +370,7 @@ struct CitationCard: View {
         .sheet(isPresented: $showOriginal) {
             if let originalURL {
                 NavigationStack {
-                    OriginalDocumentPreview(url: originalURL)
+                    OriginalDocumentPreview(url: originalURL, page: citation.page, quote: citation.preview)
                         .navigationTitle(citation.source)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {

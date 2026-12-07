@@ -156,6 +156,15 @@ type Request = {
   class_name?: string;
   domain_type?: string;
 };
+export async function openStudyReading(id: string) {
+  const owner = uid();
+  const source = (await loadLibrary(owner, false)).find(reading => reading.id === id);
+  if (!source) throw new Error('This document is no longer in your library.');
+  const original = await readOriginal(owner, source);
+  if (auth.currentUser?.uid !== owner) throw new Error('Sign in again to open this reading.');
+  return { original, pages: source.pages };
+}
+
 export const studyWorkspace = {
   health: async () => {
     await read();
@@ -217,11 +226,7 @@ export const studyWorkspace = {
     await saveSource(owner, source);
     return documentInfo(source, await read(owner));
   },
-  getOriginal: async (id: string) => {
-    const source = (await loadLibrary(uid(), false)).find((d) => d.id === id);
-    if (!source) throw new Error('This document is no longer in your library.');
-    return readOriginal(uid(), source);
-  },
+  getOriginal: async (id: string) => (await openStudyReading(id)).original,
   updateDocument: async (id: string, data: { filename: string }) => {
     const owner = uid(),
       source = (await loadLibrary(owner, false)).find((d) => d.id === id);

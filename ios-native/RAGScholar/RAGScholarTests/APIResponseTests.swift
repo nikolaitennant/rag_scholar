@@ -178,6 +178,43 @@ final class APIResponseTests: XCTestCase {
         XCTAssertEqual(view.currentPage, document.page(at: 1))
     }
 
+    func testCitationQueuedBeforeSheetLayoutOpensOnceAndPreservesScrolling() throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 560, height: 840)).pdfData { pdf in
+            for text in ["First reading", "Cited passage", "Another example"] {
+                pdf.beginPage()
+                (text as NSString).draw(at: CGPoint(x: 32, y: 80), withAttributes: nil)
+            }
+        }
+        let document = try XCTUnwrap(PDFDocument(data: data))
+        let view = ReadingPDFView.CitedPageView(frame: .zero)
+        view.document = document
+        view.autoScales = true
+        view.target = .init(page: 2, quote: "Cited passage")
+        view.layoutIfNeeded()
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 740)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.rootViewController?.view.addSubview(view)
+        view.frame = window.bounds
+        XCTAssertIdentical(view.window, window)
+        window.layoutIfNeeded()
+        view.layoutIfNeeded()
+        let selected = try XCTUnwrap(view.highlightedSelections?.first)
+        XCTAssertEqual(selected.pages.first, document.page(at: 1))
+        XCTAssertEqual(view.currentPage, document.page(at: 1))
+
+        let last = try XCTUnwrap(document.page(at: 2))
+        view.go(to: last)
+        view.target = .init(page: 2, quote: "Cited passage")
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.currentPage, last)
+    }
+
     func testRecordedCourseAnswersOpenTheCitedPageAndQuoteInPDFKit() throws {
         struct Course: Decodable { let files: [String: [String]] }
         struct Dataset: Decodable { let classes: [String: Course] }

@@ -310,6 +310,8 @@ struct CitationCard: View {
                 Text(citation.preview)
                     .font(.system(size: 12))
                     .foregroundStyle(.primary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
                 if let id = citation.documentId {
                     Button(opening ? "Opening…" : originalLabel) {

@@ -306,26 +306,41 @@ struct ReadingPDFView: UIViewRepresentable {
     let quote: String?
     let loadDocument: () -> PDFDocument?
 
-    final class Coordinator {
-        var page: Int?
-        var quote: String?
+    final class CitedPageView: PDFView {
+        struct Target: Equatable {
+            let page: Int
+            let quote: String?
+        }
+
+        var target: Target? {
+            didSet { if target != oldValue { setNeedsLayout() } }
+        }
+        private var displayed: Target?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // A sheet can receive its citation before PDFKit has a viewport to scroll.
+            guard window != nil, bounds.width > 0, bounds.height > 0, document != nil,
+                  let target, displayed != target else { return }
+            displayed = target
+            ReadingPDFView.open(page: target.page, quote: target.quote, in: self)
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { setNeedsLayout() }
+        }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
+    func makeUIView(context: Context) -> CitedPageView {
+        let view = CitedPageView()
         view.document = loadDocument()
         view.autoScales = true
         return view
     }
 
-    func updateUIView(_ view: PDFView, context: Context) {
-        // Preserve the reader's scrolling and zoom when the surrounding SwiftUI view refreshes.
-        guard context.coordinator.page != page || context.coordinator.quote != quote else { return }
-        context.coordinator.page = page
-        context.coordinator.quote = quote
-        Self.open(page: page, quote: quote, in: view)
+    func updateUIView(_ view: CitedPageView, context: Context) {
+        view.target = .init(page: page, quote: quote)
     }
 
     static func open(page number: Int, quote: String?, in view: PDFView) {

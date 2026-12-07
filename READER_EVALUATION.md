@@ -1,5 +1,46 @@
 # Checking RAG Scholar’s answers
 
+## Two MIT courses with simulated students, 7 December 2026
+
+We tested four original lecture PDFs from MIT OpenCourseWare. We wrote 12 questions for each course, checked the answers against the original pages, and froze the marking guide before the first model call. Six questions from each course formed the development set. The other six stayed out of tuning. All questions and grades in this study came from the evaluator. No students participated. [Probability and statistics readings](https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/resources/readings/) · [Microeconomics lecture notes](https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/resources/lecture-notes/) · [Frozen questions, answers, pages and source hashes](https://github.com/nikolaitennant/rag_scholar/blob/7bc0bfb/dev/fixtures/mit-course-pilot.json)
+
+The published reader extracted 25 pages across the four PDFs. A private developer session ran the same OpenAI embeddings, retrieval tools, answer model and evidence review as the public service. Each question started a fresh chat and had access only to its course readings. The model received the question and retrieved reading material. The reference answers and marking guide stayed outside its input.
+
+| Measure | Development | Held out |
+| --- | ---: | ---: |
+| Answerable questions with the correct requested result | 10/10 | 10/10 |
+| Answerable questions with accurate terminology throughout the explanation | 9/10 | 10/10 |
+| Answerable questions for which the cited pages support every requested result | 10/10 | 10/10 |
+| Missing facts appropriately declined | 2/2 | 2/2 |
+| Quoted excerpts found verbatim on their cited page, after normalising whitespace | 21/21 | 23/23 |
+| First retrieval included all pages named in the marking guide, before tool calls | 10/10 | 9/10 |
+
+The tutor correctly read 45 true positives out of 543 positive tests from a screening table. In the held-out basketball example it distinguished four successful free throws from five attempts including the first miss. It declined to invent an observed sample size. On the two-reading question about cards and dice, the first search missed the expected-value example in the guide. The answer found another valid proof using the distribution of the two-dice sum. Both readings were cited.
+
+Two details would be easy to miss in a pass/fail score. In development the tutor got the expected number of tails right but called the calculation a *geometric mean*. The revised tutor used *expected value* on a separate rerun, which is excluded from the table. In the held-out run one PDF citation selected only a denominator and the result of a stacked fraction. The complete original page supports the arithmetic. The isolated excerpt is hard to interpret. Students can open the original layout to read equations and tables.
+
+The 24 scored questions used 50 generation and review calls and 33 embedding requests. The application’s usage calculation was US$0.237, or just under one cent per question. Median answer time in the private session was 6.2 seconds. Two additional development rechecks brought the measured model usage to US$0.266. These are model charges for this evaluation. They exclude the public interface checks and hosting.
+
+### Three student journeys
+
+| Scenario | What we verified |
+| --- | --- |
+| First-time probability student on a phone-sized browser | Registered, created a class, uploaded two original PDFs and asked about the screening table. The public chat generated an answer. Its citation opened the highlighted row on PDF page 10. |
+| Economics student switching devices | A desktop chat generated a two-reading answer and both source links opened their original pages. A separate cross-device replay used the recorded OpenAI answer and the temporary account’s actual document IDs. Mobile WebKit and a relaunched native iPhone simulator both reopened the saved Firestore conversation. The simulator opened its cited economics reading. |
+| Student with a full course pack in mobile WebKit | The 42-page lecture pack exceeded the 24-page upload limit. Adding the individual lecture worked and the student could ask and check a source. The old error stayed on screen and overlapped an achievement notification. The published fix puts the alert beside the upload control, identifies the page count, and clears the alert on retry. Repeating the sequence on the released site preserved both saved readings. |
+
+A repeat of the public desktop question reached the shared generation allowance. The app returned related passages with working links. That response is recorded as retrieval only and is excluded from the accuracy results. The public limits did not change. We removed the temporary accounts and their documents and conversations. These automated journeys verify concrete tasks and persistence. They do not measure whether students would discover the controls unaided or learn more from the answers.
+
+### Reproducing the course test
+
+With the reader running on localhost:3000, the first command downloads the four original PDFs and the oversized pack, verifies their hashes, and extracts text through the browser. For the two model runs, set a development `OPENAI_API_KEY` in the environment and use Node 24. The local SQLite ledger keeps both phases within a combined US$0.70 reservation cap for the same evaluation directory. Each case can be run once in that directory.
+
+```sh
+node frontend/scripts/extract-course-readings.cjs /tmp/rag-course-pilot
+node dev/evaluate-course-pilot.mjs /tmp/rag-course-pilot development
+node dev/evaluate-course-pilot.mjs /tmp/rag-course-pilot holdout
+```
+
 ## Following an answer into two published papers, 7 December 2026
 
 We uploaded the original papers by Vu and colleagues and Martin and colleagues to one temporary class. Both study sentence simplification and describe the same benchmark. Before asking the live app, we recorded the expected answers and source pages. We then asked three questions in a single conversation on a phone-sized web browser. [Vu et al.](https://aclanthology.org/N18-2013/) · [Martin et al.](https://aclanthology.org/2020.lrec-1.577/)
@@ -12,7 +53,7 @@ We uploaded the original papers by Vu and colleagues and Martin and colleagues t
 
 All six citation links opened the expected page with the quoted words highlighted. The first question indexed 108 passages with OpenAI embeddings. Both follow-ups reused those vectors. These three cases check attribution, follow-up context and an unsupported question. General coursework accuracy still needs a broader sample.
 
-For the next pilot, collect 24 questions from two real courses before changing retrieval. Include questions about one reading, comparisons across readings, tables, and questions the class material cannot answer. Have someone who knows the course record the expected answer and supporting pages first. Score factual correctness, support for each claim, and appropriate refusals separately. Keep half of the questions unseen while making changes. In a separate usability check, observe three students adding a reading, asking a question and finding the sentence that supports the answer. Record where they needed help.
+The subsequent two-course pilot is reported at the top of this page.
 
 ## Five questions in a six-reading class, 7 December 2026
 

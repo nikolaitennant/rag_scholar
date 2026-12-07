@@ -6,6 +6,7 @@ export class StudyBudget {
     this.db = storage.sql;
     this.db.exec('CREATE TABLE IF NOT EXISTS usage (period TEXT, bucket TEXT, used INTEGER NOT NULL, PRIMARY KEY(period,bucket))');
     this.db.exec('CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, day TEXT NOT NULL, micros INTEGER NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS question_slots (id TEXT PRIMARY KEY, day TEXT NOT NULL, bucket TEXT NOT NULL)');
   }
   consume(limits, now, onAccepted) {
     const day = now.toISOString().slice(0, 10);
@@ -22,8 +23,25 @@ export class StudyBudget {
       return onAccepted ? onAccepted(day, month) : true;
     });
   }
-  question(uid, now = new Date()) {
-    return this.consume([['day', 'question:' + uid, 5, 1]], now);
+  attempt(uid, now = new Date()) {
+    return this.consume([['day', 'attempt:' + uid, 10, 1]], now);
+  }
+  beginQuestion(uid, now = new Date()) {
+    const bucket = 'question:' + uid;
+    return this.consume([['day', bucket, 5, 1]], now, day => {
+      const id = crypto.randomUUID();
+      this.db.exec('DELETE FROM question_slots WHERE day < ?', day);
+      this.db.exec('INSERT INTO question_slots VALUES(?,?,?)', id, day, bucket);
+      return id;
+    });
+  }
+  finishQuestion(id, answered) {
+    this.storage.transactionSync(() => {
+      const row = this.db.exec('SELECT day,bucket FROM question_slots WHERE id=?', id).toArray()[0];
+      if (!row) return;
+      if (!answered) this.db.exec('UPDATE usage SET used=used-1 WHERE period=? AND bucket=? AND used>0', row.day, row.bucket);
+      this.db.exec('DELETE FROM question_slots WHERE id=?', id);
+    });
   }
   inference(micros, now = new Date()) {
     return this.reserve(micros, 'openai-calls', 35, 350, now);

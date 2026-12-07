@@ -100,9 +100,9 @@ export function passageResults(rows, keywordOnly = false) {
   }
   const result = render(parts);
   const message = keywordOnly
-    ? 'The shared AI search allowance has been reached. ' + (parts.length ? 'These passages match words in your question.' : 'I found no matching words in these readings.')
+    ? 'The shared AI allowance has been reached. ' + (parts.length ? 'These passages match words in your question.' : 'I found no matching words in these readings.')
     : 'The shared AI answer allowance has been reached. You can still open the closest passages from your readings.';
-  return { kind: 'search_results', content: message + (result.content ? '\n\n' + result.content : ''), citations: result.citations };
+  return { kind: 'search_results', content: message + ' This search keeps your personal answer allowance intact.' + (result.content ? '\n\n' + result.content : ''), citations: result.citations };
 }
 function render(parts, note) {
   const citations = [], indexed = new Map();

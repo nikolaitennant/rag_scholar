@@ -62,7 +62,7 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
     {filenames.includes(sampleName) && <button type="button" className="reader-question"
       disabled={disabled} onClick={() => onAsk(sampleQuestion)}>{sampleQuestion}</button>}
     <details className="reader-mode"><summary>How study answers work</summary>
-      <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to see the original passage. Each account includes five questions a day.</p>
+      <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to check the page. You can make ten requests and receive up to five answers per day. A passage-only search leaves your remaining answers available.</p>
     </details>
   </section>;
 }

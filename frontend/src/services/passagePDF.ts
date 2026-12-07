@@ -1,3 +1,27 @@
+import type { TextContent, TextItem } from 'pdfjs-dist/types/src/display/api';
+import { locateQuote } from './citedPassage';
+
+function pdfTextRuns(content: TextContent) {
+  return content.items.flatMap(item => 'str' in item ? [item] : []);
+}
+
+function runText(run: TextItem) {
+  return run.str + (run.hasEOL ? '\n' : '');
+}
+
+export function citedLineOrigin(content: TextContent, quote: string): [number, number] | null {
+  const runs = pdfTextRuns(content);
+  const range = locateQuote(runs.map(runText).join(''), quote);
+  if (!range) return null;
+  let offset = 0;
+  for (const run of runs) {
+    if (run.str.trim() && offset < range.end && offset + run.str.length > range.start)
+      return [run.transform[4], run.transform[5]];
+    offset += runText(run).length;
+  }
+  return null;
+}
+
 export async function openPDF(file: Blob) {
   const library = '/reader-engine/pdf.min.mjs';
   const pdfjs: typeof import('pdfjs-dist') = await import(/* webpackIgnore: true */ library);
@@ -17,7 +41,7 @@ export async function readPDF(file: File): Promise<string[]> {
       const page = await pdf.getPage(index);
       const content = await page.getTextContent();
       // PDF.js supplies spaces in the text itself. Adjacent items can be parts of one word.
-      const text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('').trim();
+      const text = pdfTextRuns(content).map(runText).join('').trim();
       length += text.length;
       if (length > 60000) throw new Error('Choose a document with 60,000 characters or fewer.');
       pages.push(text);

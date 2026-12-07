@@ -17,7 +17,11 @@ const exampleReading = { id: 'ingenuity-flight-note', name: 'Ingenuity’s first
 export class Allowance extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.budget = new StudyBudget(ctx.storage); }
   settle(id, cost) { return this.budget.settle(id, cost); }
-  question(uid) { return this.budget.question(uid); }
+  // Old in-flight worker versions can still consume a non-refundable question during a rollout.
+  question(uid) { return Boolean(this.budget.beginQuestion(uid)); }
+  attempt(uid) { return this.budget.attempt(uid); }
+  beginQuestion(uid) { return this.budget.beginQuestion(uid); }
+  finishQuestion(id, answered) { return this.budget.finishQuestion(id, answered); }
   inference(micros) { return this.budget.inference(micros); }
   indexing(uid) { return this.budget.indexing(uid); }
   embedding(micros) { return this.budget.embedding(micros); }
@@ -78,17 +82,25 @@ export default {
       if (!payload.sub || payload.sub.length > 128) throw Error();
       uid = payload.sub;
     } catch { return reply({ error: 'Your sign-in expired. Sign in again.' }, 401); }
+    const budget = env.QUOTA.getByName('study-pilot');
+    let slot;
+    let answered = false;
     try {
       const { question, classId, sessionId, sourceId, previous, semantic } = await readRequest(request, indexOnly);
       if (!env.OPENAI_API_KEY) throw new StudyError(503, 'The shared OpenAI service has not been connected.');
-      const budget = env.QUOTA.getByName('study-pilot');
       if (indexOnly) {
         if (!await budget.indexing(uid)) throw new StudyError(429, 'You have used your twelve document indexing requests for today.');
-      } else if (!await budget.question(uid)) throw new StudyError(429, 'You have used your five study questions for today. Your allowance renews at midnight UTC.');
+      } else if (!await budget.attempt(uid)) {
+        throw new StudyError(429, 'You have reached the daily limit of ten study requests. You can still read your documents. Requests renew at midnight UTC.');
+      }
       const workspace = !indexOnly && sourceId === exampleReading.id && !classId && !sessionId
         ? { name: 'NASA sample', history: [], files: [exampleReading] }
         : await loadClass(uid, bearer[1], classId, sessionId, sourceId, fetch, semantic);
       if (previous.length) workspace.history = previous;
+      if (!indexOnly) {
+        slot = await budget.beginQuestion(uid);
+        if (!slot) throw new StudyError(429, 'You have used your five study answers for today. Your allowance renews at midnight UTC.');
+      }
       const retrieval = {};
       let status = { mode: workspace.files.length ? 'keyword' : 'no-readings' };
       if (semantic && workspace.files.length) {
@@ -113,14 +125,22 @@ export default {
       let result;
       try {
         result = await studyAnswer(question, workspace, body => openAI(body, env, budget), retrieval);
+        answered = true;
       } catch (error) {
-        if (!['generation_limit', 'embedding_limit'].includes(error.code) || !retrieval.initial?.length) throw error;
-        result = passageResults(retrieval.initial);
+        if (!['generation_limit', 'embedding_limit'].includes(error.code) || !workspace.files.length) throw error;
+        if (retrieval.initial?.length) result = passageResults(retrieval.initial);
+        else {
+          const library = retrieval.library ?? makeLibrary(workspace.files);
+          result = passageResults(library.search(initialQuery(question, workspace.history), '', 6), true);
+          status = { mode: 'keyword', reason: error.code };
+        }
       }
       return reply({ ...result, retrieval: status });
     } catch (error) {
       if (error instanceof StudyError) return reply({ error: error.message }, error.status);
       return reply({ error: 'The study service could not finish this answer. Please try again.' }, 503);
+    } finally {
+      if (slot) await budget.finishQuestion(slot, answered);
     }
   },
 };

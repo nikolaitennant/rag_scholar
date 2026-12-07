@@ -10,10 +10,25 @@ test('question, provider-call and conservative financial limits are atomic and r
     transactionSync(callback) { db.exec('BEGIN'); try { const v = callback(); db.exec('COMMIT'); return v; } catch (e) { db.exec('ROLLBACK'); throw e; } },
   });
   try {
-    for (let i = 0; i < 5; i++) assert.equal(budget.question('one', new Date('2026-12-01')), true);
-    assert.equal(budget.question('one', new Date('2026-12-01')), false);
-    assert.equal(budget.question('two', new Date('2026-12-01')), true);
-    assert.equal(budget.question('one', new Date('2026-12-02')), true);
+    const day = new Date('2026-12-01');
+    const inFlight = Array.from({ length: 5 }, () => budget.beginQuestion('one', day));
+    assert.ok(inFlight.every(Boolean));
+    assert.equal(budget.beginQuestion('one', day), false);
+    budget.finishQuestion(inFlight[0], false);
+    budget.finishQuestion(inFlight[0], false);
+    budget.finishQuestion(inFlight[1], true);
+    budget.finishQuestion(inFlight[1], false);
+    assert.ok(budget.beginQuestion('one', day));
+    assert.equal(budget.beginQuestion('one', day), false);
+    assert.ok(budget.beginQuestion('two', day));
+    for (let i = 0; i < 10; i++) assert.ok(budget.attempt('one', day));
+    assert.equal(budget.attempt('one', day), false);
+    assert.ok(budget.attempt('two', day));
+    const tomorrow = new Date('2026-12-02');
+    assert.ok(budget.attempt('one', tomorrow));
+    assert.ok(budget.beginQuestion('one', tomorrow));
+    budget.finishQuestion(inFlight[2], false);
+    assert.equal(db.prepare("SELECT used FROM usage WHERE period='2026-12-02' AND bucket='question:one'").get().used, 1);
     assert.equal(budget.inference(-10), false);
     assert.equal(budget.embedding(0), false);
     const pilot = new Date('2026-11-15');

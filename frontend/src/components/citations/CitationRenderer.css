@@ -42,3 +42,32 @@
 .study-source-dialog footer { flex-wrap: wrap; border-top: 1px solid var(--source-rule); padding-top: .35rem; }
 .study-source-dialog footer a { text-decoration: underline; text-underline-offset: .2em; }
 .study-source-dialog footer a:first-child { color: var(--source-link); font-weight: 650; }
+.study-source-dialog footer button {
+  min-height: 44px;
+  color: var(--source-link);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.study-source-page:not([hidden]) {
+  overflow: auto;
+  border: 1px solid var(--source-rule);
+  margin-top: .75rem;
+  max-height: 60dvh;
+}
+.study-source-page canvas { display: block; width: 100%; height: auto; margin: 0; background: white; }
+.study-source-sheet { position: relative; }
+.study-source-line {
+  position: absolute; left: 2%; width: 4%; height: 3px; transform: translateY(-100%);
+  background: #774685; border-radius: 1px; pointer-events: none;
+}
+@media (min-width: 900px) {
+  .study-source-dialog.with-page { width: min(68rem, calc(100% - 3rem)); }
+  .study-source-dialog.with-page .study-source-body {
+    display: grid;
+    grid-template-columns: minmax(13rem, .64fr) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+  .study-source-page:not([hidden]) { max-height: 68dvh; }
+}

@@ -421,7 +421,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 24) {
             if !LocalDevelopment.enabled {
                 Text("OpenAI study answers").font(.headline)
-                Text("Your account includes five questions a day. When you ask, GPT-6.2 Sol can search the current workspace and cite its readings.")
+                Text("You can make ten requests and receive up to five answers per day. GPT-6.2 Sol searches this workspace and cites its readings. A passage-only search leaves your remaining answers available.")
                 if let uid = authManager.user?.uid {
                     Button("Ask before sharing with OpenAI again") {
                         UserDefaults.standard.removeObject(forKey: StudyCloudAnswers.permissionKey(uid))

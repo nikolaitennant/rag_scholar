@@ -101,6 +101,16 @@ test('a phone reader can open the highlighted PDF passage from chat and return t
   await answer.getByRole('button', { name: filename + ' · p. 2' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('link', { name: 'Open original file' })).toHaveAttribute('href', /#page=2$/);
+  const showPage = dialog.getByRole('button', { name: 'View PDF page 2' });
+  await expect(showPage).toHaveAttribute('aria-expanded', 'false');
+  await showPage.click();
+  const originalPage = dialog.getByRole('img', { name: 'Original PDF, page 2' });
+  await expect(originalPage).toBeVisible();
+  await expect.poll(() => originalPage.evaluate(element => (element as HTMLCanvasElement).width)).toBeGreaterThan(300);
+  await expect(dialog.getByRole('img', { name: 'Start of the cited passage' })).toBeInViewport();
+  await expect.poll(() => dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await dialog.getByRole('button', { name: 'Hide PDF page' }).click();
+  await expect(originalPage).toHaveCount(0);
   const [reader] = await Promise.all([
     page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Read in context' }).click(),
   ]);

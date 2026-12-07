@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PDFDocumentLoadingTask, RenderTask } from 'pdfjs-dist';
-import { openPDF } from '../services/passagePDF';
+import { citedLineOrigin, openPDF } from '../services/passagePDF';
 import { locateQuote, type TextRange } from '../services/citedPassage';
 import type { ReaderSource } from '../services/passageLibrary';
 
@@ -12,7 +12,12 @@ const report =
 const photo = 'https://science.nasa.gov/photojournal/ingenuitys-first-black-and-white-image-from-the-air/';
 export const sampleID = 'ingenuity-flight-note';
 
-function PageFacsimile({ original, page, onError }: { original: Blob; page: number; onError: () => void }) {
+type FacsimileProps = {
+  original: Blob; page: number; onError: () => void;
+  quote?: string; onCitedLine?: (fraction: number) => void;
+};
+
+export function PageFacsimile({ original, page, onError, quote, onCitedLine }: FacsimileProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [file, setFile] = useState<PDFDocumentLoadingTask | null>(null);
   useEffect(() => {
@@ -59,6 +64,15 @@ function PageFacsimile({ original, page, onError }: { original: Blob; page: numb
       if (!context) throw new Error('Canvas is unavailable');
       render = sheet.render({ canvasContext: context, viewport });
       await render.promise;
+      if (current && quote && onCitedLine) {
+        // The original page is also usable when its text has no unique match.
+        const text = await sheet.getTextContent().catch(() => null);
+        const origin = text && citedLineOrigin(text, quote);
+        if (current && origin) {
+          const [, y] = viewport.convertToViewportPoint(...origin);
+          if (y >= 0 && y <= viewport.height) onCitedLine(y / viewport.height);
+        }
+      }
     };
     draw().catch(() => {
       if (current) onError();
@@ -67,7 +81,7 @@ function PageFacsimile({ original, page, onError }: { original: Blob; page: numb
       current = false;
       render?.cancel();
     };
-  }, [file, page, onError]);
+  }, [file, page, onError, quote, onCitedLine]);
   return (
     <canvas ref={canvas} role="img" aria-label={'Original PDF, page ' + page} className="passage-canvas" />
   );

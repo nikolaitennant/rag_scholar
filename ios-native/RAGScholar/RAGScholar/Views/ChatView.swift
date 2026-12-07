@@ -312,6 +312,13 @@ struct CitationCard: View {
     @State private var opening = false
     @State private var openError: String?
 
+    private var originalLabel: String {
+        if let page = citation.page, citation.source.lowercased().hasSuffix(".pdf") {
+            return "View PDF page \(page)"
+        }
+        return "Open original file"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: onTap) {
@@ -345,7 +352,7 @@ struct CitationCard: View {
                     .foregroundStyle(.primary)
                     .padding(.top, 4)
                 if let id = citation.documentId {
-                    Button(opening ? "Opening…" : "Open original file") {
+                    Button(opening ? "Opening…" : originalLabel) {
                         Task {
                             opening = true
                             defer { opening = false }

@@ -4,7 +4,7 @@ I built RAG Scholar as a study workspace for students. Each class has its own re
 
 [Open the study workspace](https://ragscholar.nikolaitennant.com/) · [Try the document reader without an account](https://ragscholar.nikolaitennant.com/reader) · [Watch the iPhone walkthrough](https://ragscholar.nikolaitennant.com/study/ios-study-demo.mp4)
 
-[![The web workspace with a computational linguistics class, reading and conversation](frontend/public/study/web-workspace.png)](https://ragscholar.nikolaitennant.com/)
+[![The web workspace with a probability class, two MIT readings and a saved chat about expected value](frontend/public/study/web-workspace.png)](https://ragscholar.nikolaitennant.com/)
 
 ## From question to source
 
@@ -12,7 +12,7 @@ A question in a class opens only its assigned readings and recent conversation. 
 
 For a sourced answer the service checks that each quotation occurs in the original text, then makes a separate model call to check whether the evidence supports the paragraph and refers to the right subject. When evidence is missing, the reader can see which part the service could establish. Tap a citation to open the source. [Study evaluation](READER_EVALUATION.md)
 
-The web and iOS clients authenticate with Firebase before calling the answer service. A Cloudflare Worker keeps the OpenAI key in a server secret and enforces five questions per account per UTC day. The pilot allows 35 generation calls per day and 350 per month. Generation and embeddings share spending ceilings of US$1.25 per day and US$8 per month. The service reserves funds before each call and reconciles them against reported token usage. A question with evidence can need two to four generation calls.
+The web and iOS clients authenticate with Firebase before calling the answer service. Each account can make ten study requests and receive up to five answers per UTC day. A search that returns only source passages leaves all remaining answer slots available. A Cloudflare Worker keeps the OpenAI key in a server secret. The pilot allows 35 generation calls per day and 350 per month. Generation and embeddings share spending ceilings of US$1.25 per day and US$8 per month. The service reserves funds before each call and reconciles them against reported token usage. A question with evidence can need two to four generation calls.
 
 Firebase Authentication provides sign-in. Firestore stores the private classes, projects, reading material and conversations used by the web and SwiftUI apps. Each account has 12 document slots. An original can be up to 4 MB, 24 PDF pages and 60,000 bytes of extracted text. Originals larger than 768 KiB are saved in parts in one database transaction and checked when reopened. The website reads text-based PDFs, Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
 

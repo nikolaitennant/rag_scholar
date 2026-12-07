@@ -20,19 +20,10 @@ test('a visitor can preview a local document and sign in before asking OpenAI', 
   await expect(page.getByRole('heading', { name: 'Observatory memo.txt' })).toBeVisible();
   expect(requests).toEqual([]);
 });
-test('the PDF reader preserves words that span multiple glyph runs', async ({ page, browser }) => {
-  const printer = await browser.newPage();
-  let pdf: Buffer;
-  try {
-    await printer.setContent('<p style="font: 14pt sans-serif">During the final week, the plat<b>form</b> wait was nine minutes.</p>');
-    pdf = await printer.pdf();
-  } finally {
-    await printer.close();
-  }
+test('the PDF reader preserves words that span multiple glyph runs', async ({ page }) => {
   await page.goto(address);
-  await page.getByLabel('Open a document', { exact: true }).setInputFiles({
-    name: 'Field report.pdf', mimeType: 'application/pdf', buffer: pdf,
-  });
+  // In this PDF the second half of "platform" is a separate, bold glyph run.
+  await page.getByLabel('Open a document', { exact: true }).setInputFiles(path.resolve(__dirname, '../../dev/fixtures/split-glyph-runs.pdf'));
   await page.getByRole('button', { name: 'Read as text' }).click();
   await expect(page.locator('.reader-page-text')).toHaveText('During the final week, the platform wait was nine minutes.');
 });

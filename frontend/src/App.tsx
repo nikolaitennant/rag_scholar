@@ -2367,7 +2367,7 @@ const AppContent: React.FC = () => {
 
       {!isMobile && <StudyDesktop page={mobilePage} navigate={setMobilePage} name={user?.displayName?.trim() || firstName} greeting={greeting}
         theme={theme} classes={userClasses} active={activeClass} documents={documents} threads={recentChats}
-        points={userProfile?.stats?.total_points || 0} achievements={userProfile?.achievements?.filter(item => item.unlocked_at).length ?? achievements.filter(item => item.unlocked_at).length}
+        points={userProfile?.stats?.total_points || 0}
         onChoose={course => { if (course.id !== activeClass?.id) handleSelectClass(course); setMobilePage('home'); }}
         onCreate={startClassForm} onSelectThread={handleSelectSession} onAsk={handleSendMessage} onNewChat={handleNewChat}
         onSearch={() => setShowGlobalSearch(true)} onScope={() => setShowClassSwitcher(true)}

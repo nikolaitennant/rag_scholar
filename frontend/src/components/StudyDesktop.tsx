@@ -20,6 +20,7 @@ import {
   Star,
 } from 'lucide-react';
 import type { Document, UserClass } from '../types';
+import { hostedWorkspace } from '../services/api';
 import './StudyDesktop.css';
 
 export type WorkspacePage = 'home' | 'docs' | 'classes' | 'chat' | 'rewards' | 'settings';
@@ -40,7 +41,6 @@ interface Props {
   documents: Document[];
   threads: Thread[];
   points: number;
-  achievements: number;
   onChoose: (course: UserClass) => void;
   onCreate: (kind: 'class' | 'project') => void;
   onSelectThread: (id: string) => void;
@@ -233,34 +233,29 @@ export function StudyDesktop(p: Props) {
                   </section>
                 </div>
                 <aside className="studio-inspector">
-                  <button className="studio-progress-card" onClick={() => p.navigate('rewards')}>
-                    <div className="studio-progress-head">
-                      <span className="studio-star">
-                        <Star size={21} />
-                      </span>
-                      <span>Learning progress</span>
-                      <ChevronRight size={15} />
-                    </div>
-                    <strong>
-                      {p.points.toLocaleString()} <small>pts</small>
-                    </strong>
-                    <span>
-                      {p.achievements} {p.achievements === 1 ? 'achievement' : 'achievements'} unlocked
-                    </span>
-                  </button>
                   <section className="studio-sources">
                     {p.upload}
                     {files.length > 0 && (
                       <ul>
                         {files.slice(0, 3).map((doc) => (
                           <li key={doc.id}>
-                            <FileText size={14} />
-                            {doc.filename}
+                            {hostedWorkspace ? (
+                              <a href={'/reader?' + new URLSearchParams({ source: doc.id, page: '1' })} target="_blank" rel="noreferrer">
+                                <FileText size={15} /><span>{doc.filename}</span><ChevronRight size={14} />
+                              </a>
+                            ) : <span><FileText size={15} />{doc.filename}</span>}
                           </li>
                         ))}
                       </ul>
                     )}
+                    {files.length > 3 && <button className="studio-more-sources" onClick={() => p.navigate('docs')}>View all documents <ArrowRight size={14} /></button>}
                   </section>
+                  <button className="studio-progress-card" onClick={() => p.navigate('rewards')}>
+                    <Star size={17} aria-hidden="true" />
+                    <span>Learning progress</span>
+                    <small>{p.points.toLocaleString()} pts</small>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
                 </aside>
               </div>
             </div>

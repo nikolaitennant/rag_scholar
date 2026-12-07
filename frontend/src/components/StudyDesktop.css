@@ -128,8 +128,7 @@
   margin-left: auto;
 }
 .studio-initial,
-.studio-file-icon,
-.studio-star {
+.studio-file-icon {
   display: inline-grid;
   place-items: center;
   color: var(--accent);
@@ -227,8 +226,7 @@
   gap: 22px;
 }
 .studio-question,
-.studio-sources,
-.studio-progress-card {
+.studio-sources {
   border: 1px solid var(--line);
   border-radius: 17px;
   background: var(--surface);
@@ -236,8 +234,7 @@
 .studio-question {
   padding: 18px 20px;
 }
-.studio-question label,
-.studio-progress-head {
+.studio-question label {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -338,35 +335,21 @@
   padding: 4px 0 10px;
 }
 .studio-progress-card {
-  padding: 17px 19px;
-  text-align: left;
-  background: linear-gradient(128deg, var(--selected), var(--subtle));
-}
-.studio-progress-head {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-.studio-progress-head svg:last-child {
-  margin-left: auto;
-}
-.studio-progress-head .studio-star svg {
-  margin: 0;
-}
-.studio-progress-card > strong {
-  display: block;
-  font-size: 31px;
-  letter-spacing: -0.045em;
-  margin: 13px 0 1px;
-}
-.studio-progress-card strong small {
-  font-size: 16px;
   color: var(--muted);
-  letter-spacing: 0;
+  padding: 12px 2px;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+  text-align: left;
 }
-.studio-progress-card > span {
-  color: var(--muted);
-  font-size: 13px;
+.studio-progress-card small { margin-left: auto; white-space: nowrap; }
+.studio-progress-card:hover, .studio-sources a:hover { color: var(--accent); }
+.studio-sources a:hover span, .studio-more-sources:hover { text-decoration: underline; }
+.studio-more-sources {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; font-size: 13px; color: var(--accent);
 }
 .studio-sources {
   padding: 18px;
@@ -406,15 +389,17 @@
   margin-top: 12px;
   border-top: 1px solid var(--line);
 }
-.studio-sources li {
+.studio-sources li a, .studio-sources li > span {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--muted);
+  gap: 9px;
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--ink);
   overflow-wrap: anywhere;
-  padding: 3px 0;
 }
+.studio-sources li svg { flex-shrink: 0; color: var(--muted); }
+.studio-sources li a svg:last-child { margin-left: auto; }
 .studio-chat {
   min-height: 0;
   flex: 1;
@@ -468,8 +453,7 @@
   .studio-question {
     padding: 14px;
   }
-  .studio-sources,
-  .studio-progress-card {
+  .studio-sources {
     padding: 14px;
   }
 }
@@ -481,7 +465,7 @@
     grid-template-columns: 1fr;
   }
   .studio-inspector {
-    grid-template-columns: 1fr 1.15fr;
+    grid-template-columns: 1fr;
     margin-top: 4px;
   }
   .studio-rail nav button {

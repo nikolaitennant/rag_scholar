@@ -1,8 +1,9 @@
-import React, { Fragment, useEffect, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Citation } from '../../types';
 import { apiService, hostedWorkspace } from '../../services/api';
 import { locateQuote } from '../../services/citedPassage';
 import { openStudyReading } from '../../services/studyWorkspace';
+import { PageFacsimile } from '../ReaderPage';
 import { groupCitations } from './groupCitations';
 import './CitationRenderer.css';
 
@@ -11,6 +12,20 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
   const [open, setOpen] = useState(false);
   const [original, setOriginal] = useState('');
   const [reader, setReader] = useState('');
+  const [pdf, setPdf] = useState<Blob | null>(null);
+  const [showPage, setShowPage] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const [citedLine, setCitedLine] = useState<number | null>(null);
+  const pageView = useRef<HTMLDivElement>(null);
+  const pageId = useId();
+  const onPageError = useCallback(() => setPageError(true), []);
+  useEffect(() => {
+    const view = pageView.current;
+    if (!view || !showPage || citedLine === null) return;
+    const y = citedLine * view.scrollHeight;
+    if (y < view.scrollTop || y > view.scrollTop + view.clientHeight - 24)
+      view.scrollTop = Math.max(0, y - view.clientHeight * .4);
+  }, [showPage, citedLine]);
   const [error, setError] = useState('');
   useEffect(() => {
     if (!open || !citation.document_id) return;
@@ -23,6 +38,7 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
       if (!active) return;
       blobURL = URL.createObjectURL(blob);
       setOriginal(blobURL);
+      if (blob.type === 'application/pdf' || citation.document_type?.toLowerCase() === 'pdf' || /\.pdf$/i.test(citation.source)) setPdf(blob);
       if (hostedWorkspace) {
         const page = citation.page || 1;
         const range = locateQuote(pages[page - 1] || '', citation.preview);
@@ -31,26 +47,44 @@ function Source({ citation, compact }: { citation: Citation; compact: boolean })
       }
     }).catch(() => { if (active) setError('The original file could not be opened.'); });
     return () => { active = false; if (blobURL) URL.revokeObjectURL(blobURL); };
-  }, [open, citation.document_id, citation.page, citation.preview]);
+  }, [open, citation.document_id, citation.document_type, citation.source, citation.page, citation.preview]);
 
   const label = citation.source + (citation.page_label || citation.page ? ' · p. ' + (citation.page_label || citation.page) : '');
   return <>
     <button type="button" className="underline decoration-dotted underline-offset-4 text-sm font-medium"
       aria-haspopup="dialog" aria-label={label} title={label}
-      onClick={() => { setOpen(true); dialog.current?.showModal(); }}>{compact ? '[' + citation.id + ']' : label}</button>
+      onClick={() => {
+        setShowPage(window.matchMedia('(min-width: 900px)').matches);
+        setOpen(true);
+        dialog.current?.showModal();
+      }}>{compact ? '[' + citation.id + ']' : label}</button>
     <dialog ref={dialog} aria-label={'Source passage from ' + citation.source}
-      className="study-source-dialog"
-      onClose={() => { setOpen(false); setOriginal(''); setReader(''); setError(''); }}>
+      className={'study-source-dialog' + (pdf && showPage && !pageError ? ' with-page' : '')}
+      onClose={() => { setOpen(false); setOriginal(''); setReader(''); setError(''); setPdf(null); setPageError(false); setCitedLine(null); }}>
       <header>
         <strong>{label}</strong>
         <button type="button" aria-label="Close source" onClick={() => dialog.current?.close()}>Close</button>
       </header>
-      <blockquote>{citation.preview}</blockquote>
-      {original && <footer>
-        {reader && <a href={reader} target="_blank" rel="noreferrer">Read in context</a>}
-        <a target="_blank" rel="noreferrer" href={original + (citation.page && citation.document_type?.toLowerCase() === 'pdf' ? '#page=' + citation.page : '')}>Open original file</a>
-      </footer>}
-      {!original && open && citation.document_id && <span role="status">{error || 'Loading original…'}</span>}
+      <div className="study-source-body">
+        <div className="study-source-excerpt">
+          <blockquote>{citation.preview}</blockquote>
+          {original && <footer>
+            {pdf && !pageError && <button type="button" aria-expanded={showPage} aria-controls={pageId} onClick={() => setShowPage(!showPage)}>
+              {showPage ? 'Hide PDF page' : 'View PDF page ' + (citation.page || 1)}
+            </button>}
+            {reader && <a href={reader} target="_blank" rel="noreferrer">Read in context</a>}
+            <a target="_blank" rel="noreferrer" href={original + (pdf && citation.page ? '#page=' + citation.page : '')}>Open original file</a>
+          </footer>}
+          {!original && open && citation.document_id && <span role="status">{error || 'Loading original…'}</span>}
+          {pageError && <p role="status">Open the original file to view the PDF layout.</p>}
+        </div>
+        {pdf && !pageError && <div id={pageId} ref={pageView} className="study-source-page" hidden={!showPage}>
+          {showPage && <div className="study-source-sheet">
+            <PageFacsimile original={pdf} page={citation.page || 1} onError={onPageError} quote={citation.preview} onCitedLine={setCitedLine} />
+            {citedLine !== null && <span className="study-source-line" role="img" aria-label="Start of the cited passage" style={{ top: (100 * citedLine) + '%' }} />}
+          </div>}
+        </div>}
+      </div>
     </dialog>
   </>;
 }

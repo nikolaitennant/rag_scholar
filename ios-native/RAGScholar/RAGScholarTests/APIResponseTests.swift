@@ -6,6 +6,17 @@ import UIKit
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testOversizedCoursePackExplainsHowToImportAChapter() {
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let data = renderer.pdfData { context in
+            for _ in 0..<25 { context.beginPage() }
+        }
+        XCTAssertThrowsError(try ReadingSource.open(data, filename: "Course pack.pdf")) { error in
+            XCTAssertTrue(error.localizedDescription.contains("25 pages"))
+            XCTAssertTrue(error.localizedDescription.contains("Export the chapter"))
+        }
+    }
+
     func testCitedPDFOpensTheRightPageAndHighlightsOnlyAnUnambiguousQuote() throws {
         let pages = ["Forecast: three minutes.", "The other station averaged nine minutes.",
                      "At this station the median was nine minutes. Check. Check."]

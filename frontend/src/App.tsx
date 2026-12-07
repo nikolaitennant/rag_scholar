@@ -50,6 +50,7 @@ const AppContent: React.FC = () => {
   const [isDocumentLoading, setIsDocumentLoading] = useState(false);
   const [loadingDocuments, setLoadingDocuments] = useState<Set<string>>(new Set());
   const [apiError, setApiError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Comprehensive app loading state (ChatGPT style)
   const [appLoading, setAppLoading] = useState(true);
@@ -747,7 +748,8 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleUploadDocument = async (file: File) => {
+  const handleUploadDocument = async (file: File, reportError: (message: string) => void = setUploadError) => {
+    setUploadError(null);
     setIsDocumentLoading(true);
     try {
       // Always upload to 'database' collection so documents can be shared across classes
@@ -773,13 +775,13 @@ const AppContent: React.FC = () => {
     } catch (error) {
       console.error('Upload failed:', error);
       const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
-      setApiError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The upload could not be saved. Please retry.');
+      reportError(typeof detail === 'string' ? detail : error instanceof Error && !axios.isAxiosError(error) ? error.message : 'The upload could not be saved. Please retry.');
     } finally {
       setIsDocumentLoading(false);
     }
   };
 
-  const libraryUpload = <LibraryUpload busy={isDocumentLoading || isChatLoading} onUpload={handleUploadDocument} onAsk={handleSendMessage}
+  const libraryUpload = <LibraryUpload key={activeClass?.id ?? 'all'} busy={isDocumentLoading || isChatLoading} onUpload={handleUploadDocument} onAsk={handleSendMessage}
     filenames={documents.filter(d => !activeClass || d.assigned_classes?.includes(activeClass.id)).map(d => d.filename)} />;
 
   const handleDeleteDocument = async (documentId: string) => {
@@ -2341,10 +2343,10 @@ const AppContent: React.FC = () => {
     }}>
       <div className="h-screen flex">
       {/* API Error Banner */}
-      {apiError && (
-        <div className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white p-2 text-center text-sm">
+      {(apiError || uploadError) && (
+        <div role="alert" className="fixed top-0 left-0 right-0 z-50 bg-red-500 text-white p-2 text-center text-sm">
           <AlertCircle className="inline w-4 h-4 mr-2" />
-          {apiError}
+          {apiError || uploadError}
         </div>
       )}
 

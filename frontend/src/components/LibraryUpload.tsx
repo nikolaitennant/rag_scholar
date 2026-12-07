@@ -7,7 +7,7 @@ const sampleName = 'Ingenuity flight note.md';
 const sampleQuestion = 'How long was Ingenuity airborne on its first flight?';
 
 interface LibraryUploadProps {
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (file: File, reportError: (message: string) => void) => Promise<void>;
   onAsk: (question: string) => void;
   busy: boolean;
   filenames: string[];
@@ -16,19 +16,19 @@ interface LibraryUploadProps {
 export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploadProps) {
   const { theme } = useTheme();
   const [loadingSample, setLoadingSample] = useState(false);
-  const [sampleError, setSampleError] = useState('');
+  const [uploadError, setUploadError] = useState('');
   const disabled = busy || loadingSample;
   async function addSample() {
     setLoadingSample(true);
-    setSampleError('');
+    setUploadError('');
     try {
       const response = await fetch('/examples/ingenuity-flight-note.md');
       if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
         throw new Error('Sample unavailable');
       }
-      await onUpload(new File([await response.blob()], sampleName, { type: 'text/markdown' }));
+      await onUpload(new File([await response.blob()], sampleName, { type: 'text/markdown' }), setUploadError);
     } catch {
-      setSampleError('The sample could not be opened. Try again or add your own document.');
+      setUploadError('The sample could not be opened. Try again or add your own document.');
     } finally {
       setLoadingSample(false);
     }
@@ -49,17 +49,20 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
           disabled={disabled} onChange={event => {
             const file = event.target.files?.[0];
             event.target.value = '';
-            if (file) void onUpload(file);
+            if (file) {
+              setUploadError('');
+              void onUpload(file, setUploadError);
+            }
           }} />
       </label>
       {filenames.length === 0 && <button type="button" onClick={addSample} disabled={disabled}>
         <BookOpen size={16} aria-hidden="true" />Try a sample document</button>}
     </div>
+    {uploadError && <p role="alert">{uploadError}</p>}
     {filenames.includes(sampleName) && <button type="button" className="reader-question"
       disabled={disabled} onClick={() => onAsk(sampleQuestion)}>{sampleQuestion}</button>}
     <details className="reader-mode"><summary>How study answers work</summary>
       <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to see the original passage. Each account includes five questions a day.</p>
     </details>
-    {sampleError && <p role="alert">{sampleError}</p>}
   </section>;
 }

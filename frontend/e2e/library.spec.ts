@@ -66,6 +66,23 @@ test('a new reader can follow an answer back to their original document', async 
   await expect(page.getByText(question, { exact: false }).filter({ visible: true }).first()).toBeVisible();
 });
 
+test('a phone reader can recover from an oversized pack without losing a saved reading', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, 'Unused in this upload test.');
+  const library = page.getByRole('region', { name: 'Document library' }).filter({ visible: true });
+  const upload = library.getByLabel('Add a document', { exact: true });
+  const add = (name: string) => upload.setInputFiles(path.resolve(__dirname, '../../dev/fixtures', name));
+  await add('instrument-notes.pdf');
+  await expect(library.getByRole('status')).toHaveText('Ready to ask about instrument-notes.pdf');
+  await add('long-course-pack.pdf');
+  await expect(library.getByRole('alert')).toContainText('25 pages');
+  await expect(library.getByRole('alert')).toContainText('Export the chapter');
+  await expect(library.getByRole('status')).toHaveText('Ready to ask about instrument-notes.pdf');
+  await add('extended-field-notes.pdf');
+  await expect(library.getByRole('status')).toHaveText('2 documents available');
+  await expect(page.getByText(/Export the chapter/)).toHaveCount(0);
+});
+
 test('a phone reader can open the highlighted PDF passage from chat and return to the answer', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });

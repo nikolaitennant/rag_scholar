@@ -36,7 +36,7 @@ struct ReadingSource: Identifiable {
         let pages: [String], mime: String
         if kind == "pdf" {
             guard let pdf = PDFDocument(data: data), !pdf.isLocked else { throw ReadingError.unreadable }
-            guard pdf.pageCount <= 24 else { throw ReadingError.tooLarge }
+            guard pdf.pageCount <= 24 else { throw ReadingError.tooManyPages(pdf.pageCount) }
             pages = (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }
             mime = "application/pdf"
         } else {

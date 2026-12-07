@@ -9,7 +9,8 @@ export async function readPDF(file: File): Promise<string[]> {
   const loading = await openPDF(file);
   try {
     const pdf = await loading.promise;
-    if (pdf.numPages > 24) throw new Error('Choose a PDF with 24 pages or fewer.');
+    if (pdf.numPages > 24)
+      throw new Error(`This PDF has ${pdf.numPages} pages. Export the chapter you need as a PDF of 24 pages or fewer, then add it here.`);
     const pages: string[] = [];
     let length = 0;
     for (let index = 1; index <= pdf.numPages; index++) {

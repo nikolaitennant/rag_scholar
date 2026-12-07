@@ -1,0 +1,41 @@
+{
+  "description": "Original, fictional teaching materials. The two classes share no readings. Gold claims, pages and unanswered questions were fixed before running either split.",
+  "classes": {
+    "development": {
+      "name": "Museum evaluation seminar",
+      "files": {
+        "plan": ["Gallery pilot planning brief", "The gallery evaluation concerns visitors invited to complete an exit form.", "The team forecast that 80% of invitees would complete the exit form. The forecast was a target before recruitment."],
+        "register": ["Door register", "Staff counted 240 museum entries on the survey Saturday. Re-entry was counted separately.", "Volunteers invited 120 different visitors to complete the exit form. Each visitor received one invitation."],
+        "brief": ["Preliminary bulletin", "The preliminary bulletin counted 90 returned forms. Duplicate entries had not yet been checked."],
+        "audit": ["Reconciliation sheet", "The audit removed six duplicates from the 90 returned forms. It retained 84 distinct completed forms.", "The investigators defined response rate as distinct completed forms divided by distinct invitations."],
+        "notes": ["Interpretation notes", "A completed form contains a rating and a free-text response. Staff did not ask whether a visitor would return."],
+        "other": ["Workshop register", "Ninety of 100 children registered for a separate art workshop attended. These totals belong to the workshop."]
+      },
+      "cases": [
+        ["museum-rate","What was the audited visitor response rate and why use that denominator?",["84","120","70%"],["audit:1","register:2"],"Uses invitations as the denominator, rather than entries."],
+        ["museum-forecast","How did the survey result compare with the target? Give the difference in percentage points.",["70%","80%","10"],["plan:2","audit:1","register:2"],"Actual was ten percentage points below the forecast."],
+        ["museum-revision","The bulletin and audit disagree. Give both form counts and reconcile them.",["90","84","six|6"],["brief:1","audit:1"],"Six duplicates explain the revision."],
+        ["museum-unknown","How many of the visitors who returned a form came back to the museum the next month?",[],[],"No follow-up attendance total is established."]
+      ]
+    },
+    "holdout": {
+      "name": "Hydrology field methods",
+      "files": {
+        "notice": ["Provisional instrument circular", "The early circular reported 54 positive filter readings from the North Inlet run. Its tally included repeat tests."],
+        "correction": ["Bench reconciliation", "The bench team counted four repeat positives. Removing the repeats left 50 distinct positive samples at North Inlet."],
+        "log": ["Field accession log", "North Inlet received 160 bottles. Twenty were unused transport blanks and 15 broke before testing.", "The accession log records 125 distinct field samples successfully tested at North Inlet."],
+        "protocol": ["Reporting protocol", "The detection fraction divides distinct positive field samples by distinct field samples successfully tested. Transport blanks are excluded.", "A positive filter reading indicates detection only. The procedure did not quantify concentration."],
+        "proposal": ["Monitoring proposal", "The North Inlet proposal projected a 32 percent detection fraction before any field sampling. This was a planning projection."],
+        "south": ["South Inlet inventory", "At South Inlet 28 of 70 distinct tested field samples were positive. Sampling there occurred in a different month."]
+      },
+      "cases": [
+        ["inlet-denominator","What fraction of North Inlet samples tested positive after reconciliation, and which denominator belongs in that calculation?",["50","125","40%"],["correction:1","log:2"],"Uses tested field samples. All received bottles is the wrong denominator."],
+        ["inlet-forecast","How did the observed northern detection rate compare with the proposal, in percentage points?",["40%","32%","8"],["correction:1","log:2","proposal:1"],"The observation exceeds the projection by eight percentage points."],
+        ["inlet-revision","Reconcile the northern lab's early count with its final one. What exactly accounts for the difference?",["54","50","four|4"],["notice:1","correction:1"],"Four repeat positives were removed."],
+        ["inlet-comparison","Did the two inlets have different observed detection fractions? Show the counts for both.",["50","125","28","70","40%"],["correction:1","log:2","south:1"],"Both fractions equal forty percent."],
+        ["inlet-concentration","What was the mean concentration in micrograms per litre in North Inlet's positive samples?",[],[],"No concentration was measured."],
+        ["inlet-cost","What was the total cost of replacing the bottles that broke at North Inlet?",[],[],"Breakage is reported, but replacement cost is absent."]
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # RAG Scholar
 
-I built RAG Scholar so students can upload their class documents and get answers grounded in what they’re studying. Add lecture notes, handouts or assigned readings to a class, ask a question, and open the passage behind the answer. The public web app can keep the original PDF beside the chat. The native iPhone and iPad app is in a private TestFlight beta. Both apps share each student’s classes, files and chat history through Firebase.
+I built RAG Scholar, a retrieval-augmented generation (RAG) app for students. Add lecture notes, handouts or assigned readings to a class, ask a question in your own words, and open the passage behind the answer. I designed the retrieval system to combine keyword and vector search across each class’s documents and check the evidence behind each cited explanation. The live web app can keep the original PDF beside the chat. The native iPhone and iPad app is in a private TestFlight beta. Both share each student’s classes, files and chat history through Firebase.
 
 [Open the study workspace](https://ragscholar.nikolaitennant.com/) · [Try the document reader without an account](https://ragscholar.nikolaitennant.com/reader) · [Watch the iPhone walkthrough](https://ragscholar.nikolaitennant.com/study/ios-study-demo.mp4)
 

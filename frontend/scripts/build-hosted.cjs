@@ -22,9 +22,11 @@ async function firebaseWebEnv(project) {
   }
   return env;
 }
-async function build(project) {
+async function build(project, output) {
   const env = await firebaseWebEnv(project);
-  const result = spawnSync('npm', ['run', 'build'], {
+  const args = ['run', 'build'];
+  if (output) args.push('--', '--outDir', output);
+  const result = spawnSync('npm', args, {
     cwd: path.resolve(__dirname, '..'), env, stdio: 'inherit',
   });
   if (result.error) throw result.error;
@@ -32,7 +34,7 @@ async function build(project) {
 }
 
 module.exports = { firebaseWebEnv };
-if (require.main === module) build(process.argv[2]).catch(error => {
+if (require.main === module) build(process.argv[2], process.argv[3]).catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });

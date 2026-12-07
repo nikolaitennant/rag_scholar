@@ -29,25 +29,35 @@ export async function openPDF(file: Blob) {
   return pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
 }
 
-export async function readPDF(file: File): Promise<string[]> {
+export class ChoosePDFPages extends Error {
+  constructor(public total: number, message: string) { super(message); }
+}
+export type ChapterRange = { first: number; last: number };
+
+export async function readPDF(file: File, range?: ChapterRange) {
   const loading = await openPDF(file);
   try {
     const pdf = await loading.promise;
-    if (pdf.numPages > 24)
-      throw new Error(`This PDF has ${pdf.numPages} pages. Export the chapter you need as a PDF of 24 pages or fewer, then add it here.`);
-    const pages: string[] = [];
-    let length = 0;
-    for (let index = 1; index <= pdf.numPages; index++) {
+    const total = pdf.numPages;
+    const first = range?.first ?? 1, last = range?.last ?? total;
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || last > total ||
+        last < first || last - first >= 24 || first > 60000)
+      throw new ChoosePDFPages(total, 'Choose up to 24 consecutive pages to study.');
+    // Keep physical PDF positions in the text wire format, including for older readers.
+    const pages: string[] = Array(first - 1).fill('');
+    let bytes = first - 1;
+    const encoder = new TextEncoder();
+    for (let index = first; index <= last; index++) {
       const page = await pdf.getPage(index);
       const content = await page.getTextContent();
       // PDF.js supplies spaces in the text itself. Adjacent items can be parts of one word.
-      const text = pdfTextRuns(content).map(runText).join('').trim();
-      length += text.length;
-      if (length > 60000) throw new Error('Choose a document with 60,000 characters or fewer.');
+      const text = pdfTextRuns(content).map(runText).join('').replace(/\f/g, '\n').trim();
+      bytes += encoder.encode(text).length + (index > first ? 1 : 0);
+      if (bytes > 60000) throw new ChoosePDFPages(total, 'This selection contains too much text. Choose fewer pages.');
       pages.push(text);
       page.cleanup();
     }
-    return pages;
+    return { pages, first, total };
   } catch (error) {
     if (error instanceof Error && error.name === 'PasswordException') throw new Error('Unlock the PDF before adding it.');
     throw error;

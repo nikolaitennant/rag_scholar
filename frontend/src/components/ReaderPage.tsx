@@ -120,11 +120,11 @@ export function ReaderPage({ source, page, setPage, textMode, setTextMode, answe
         )}
         {pdf ? (
           <div className="reader-pages">
-            <button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <button aria-label="Previous page" disabled={page <= (source.firstPage || 1)} onClick={() => setPage(page - 1)}>
               <ChevronLeft size={15} />
             </button>
             <span>
-              Page {page} of {source.pages.length}
+              Page {page} of {source.totalPages || source.pages.length}
             </span>
             <button
               aria-label="Next page"

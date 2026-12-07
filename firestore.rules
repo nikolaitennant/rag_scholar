@@ -8,9 +8,10 @@ service cloud.firestore {
       function validSource() {
         let d = request.resource.data;
         let base = ['sourceKey','name','mime','text','savedAt'];
-        let inline = d.keys().hasOnly(base.concat(['original'])) && d.original is bytes
+        let optional = base.concat(['firstPage','totalPages']);
+        let inline = d.keys().hasOnly(optional.concat(['original'])) && d.original is bytes
           && d.original.size() > 0 && d.original.size() <= 786432;
-        let split = d.keys().hasOnly(base.concat(['partCount','size'])) && d.partCount is int
+        let split = d.keys().hasOnly(optional.concat(['partCount','size'])) && d.partCount is int
           && d.size is int && d.size > 786432 && d.size <= 4194304
           && d.partCount > 1 && d.partCount <= 6
           && d.size > (d.partCount-1) * 786432 && d.size <= d.partCount * 786432;
@@ -18,7 +19,9 @@ service cloud.firestore {
           && d.sourceKey is string && d.sourceKey.size() >= 16 && d.sourceKey.size() <= 64
           && d.name is string && d.name.size() > 0 && d.name.size() <= 180
           && d.mime in ['text/plain', 'text/markdown', 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
-          && d.text is string && d.text.size() > 0 && d.text.size() <= 60000 && d.savedAt == request.time;
+          && (!d.keys().hasAny(['firstPage','totalPages']) ||
+              (d.mime == 'application/pdf' && d.firstPage is int && d.totalPages is int && d.firstPage >= 1 && d.firstPage <= d.totalPages))
+          && d.text is string && (d.text.size() > 0 || d.mime == 'application/pdf') && d.text.size() <= 60000 && d.savedAt == request.time;
       }
       allow get, delete: if owner();
       allow list: if signedOwner(uid) && request.query.limit <= 12;
@@ -51,6 +54,28 @@ service cloud.firestore {
         && request.resource.data.version == 1 && request.resource.data.state is string
         && request.resource.data.state.size() <= 491520
         && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid));
+    }
+    match /studyWorkspaces/{uid}/threads/{thread} {
+      function liveOwner() { return signedOwner(uid) && !existsAfter(/databases/$(database)/documents/readerErasures/$(uid)); }
+      function validThread() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name','course','created','updated','count','pending','started','preview','deleting'])
+          && d.name is string && d.name.size() <= 180 && d.course is string && d.course.size() <= 100
+          && d.count is int && d.count >= 0 && d.pending is string && d.pending.size() <= 64
+          && d.created is string && d.updated is string && d.started is string;
+      }
+      allow get, delete: if signedOwner(uid);
+      allow list: if signedOwner(uid) && request.query.limit <= 100;
+      allow create, update: if liveOwner() && validThread();
+      match /turns/{turn} {
+        allow get, delete: if signedOwner(uid);
+        allow list: if signedOwner(uid) && request.query.limit <= 100;
+        allow create, update: if liveOwner() && request.resource.data.keys().hasOnly(
+          ['question','course','started','status','reason','httpStatus','answer','ordinal','finished'])
+          && request.resource.data.question is string && request.resource.data.question.size() <= 7200
+          && request.resource.data.status in ['pending','ready','failed']
+          && (!('answer' in request.resource.data) || (request.resource.data.answer is string && request.resource.data.answer.size() <= 262144));
+      }
     }
     match /readerErasures/{uid} {
       function owner() { return request.auth != null && request.auth.uid == uid; }

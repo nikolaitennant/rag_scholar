@@ -1,6 +1,7 @@
 import FirebaseAuth
 import FirebaseFirestore
 import Foundation
+import CryptoKit
 
 /// Free-hosting transport for the original classes, chat, progress and documents screens.
 /// The web client uses the same versioned record. Transactions preserve concurrent edits.
@@ -92,9 +93,9 @@ enum StudyWorkspace {
             return row
         }
     }
-    static func upload(_ data: Data, filename: String) async throws -> Document {
+    static func upload(_ data: Data, filename: String, prepared: ReadingSource? = nil) async throws -> Document {
         let uid = try owner()
-        let file = try ReadingSource.open(data, filename: filename)
+        let file = try prepared ?? ReadingSource.open(data, filename: filename)
         _ = try await ReadingNotebook.save(file, owner: uid)
         let row = docs([file], try await read(uid))[0]
         return try JSONDecoder().decode(Document.self, from: JSONSerialization.data(withJSONObject: row))
@@ -136,6 +137,7 @@ enum StudyWorkspace {
             }
             state["classes"] = rows
         }
+        if method == "DELETE" { try await StudyHistory.removeAll(uid, course: newID) }
         if method == "POST" {
             return fields.merging(["id": newID, "created_at": now(), "documents": [String]()]) { _, new in new
             }
@@ -211,19 +213,15 @@ enum StudyWorkspace {
         if method == "GET" {
             let rows = try await read(uid)["sessions"] as? [Row] ?? []
             if parts.count > 1 {
-                return [
-                    "messages": rows.first { $0["id"] as? String == parts[1] }?["messages"] as? [Row] ?? []
-                ]
+                let legacy = rows.first { $0["id"] as? String == parts[1] }?["messages"] as? [Row] ?? []
+                let before = parts.count > 3 ? Int(parts[3]) : nil
+                return try await StudyHistory.page(uid, id: parts[1], before: before, legacy: legacy)
             }
-            return rows.map { chat in
-                var result = chat
-                let messages = result.removeValue(forKey: "messages") as? [Row] ?? []
-                result["message_count"] = messages.count
-                result["preview"] = messages.last(where: { $0["role"] as? String == "user" })?["content"]
-                return result
-            }.sorted { ($0["updated_at"] as? String ?? "") > ($1["updated_at"] as? String ?? "") }
+            return try await StudyHistory.summaries(uid, legacy: rows)
         }
         guard parts.count == 2 else { throw error("Choose a chat.") }
+        if method == "DELETE" { try await StudyHistory.remove(uid, id: parts[1]) }
+        else if let name = data["name"] as? String, !name.isEmpty { try await StudyHistory.rename(uid, id: parts[1], name: name) }
         try await change(uid) { state in
             var rows = state["sessions"] as? [Row] ?? []
             if method == "DELETE" {
@@ -237,56 +235,26 @@ enum StudyWorkspace {
         }
         return Row()
     }
-    static func reply(_ uid: String, data: Row, answerStudy: (String, String?, String?) async throws -> (String, [Row]) = {
-        try await StudyCloudAnswers.answer($0, classID: $1, sessionID: $2)
-    }) async throws -> Row {
-        let state = try await read(uid)
-        let id = data["session_id"] as? String ?? UUID().uuidString
-        let classID = data["class_id"] as? String
-        let classes = state["classes"] as? [Row] ?? []
-        let course = classes.first { $0["id"] as? String == classID }
-        if classID != nil && course == nil { throw error("This class was removed.") }
-        let old = (state["sessions"] as? [Row])?.first { $0["id"] as? String == id }
-        if old != nil && (old?["class_id"] as? String) != classID {
-            throw error("Start a new chat in this class.")
-        }
+    static func reply(_ uid: String, data: Row, answerStudy: ((String, String?, String?, String, Bool) async throws -> (String, [Row]))? = nil) async throws -> Row {
+        let course = data["class_id"] as? String, session = data["session_id"] as? String
         let question = (data["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty else {
-            throw error("Enter a question.")
+        guard !question.isEmpty, question.utf16.count <= 1800 else { throw error("Enter a question of up to 1,800 characters.") }
+        let fingerprint = try JSONEncoder().encode([uid, course ?? "", session ?? "", question])
+        let key = "rag.pending-turn." + SHA256.hash(data: fingerprint).map { String(format: "%02x", $0) }.joined()
+        let existing = UserDefaults.standard.stringArray(forKey: key)
+        let id = session ?? existing?.first ?? UUID().uuidString, turn = existing?.last ?? UUID().uuidString
+        UserDefaults.standard.set([id, turn], forKey: key)
+        do {
+            let (content, citations): (String, [Row])
+            if let answerStudy { (content, citations) = try await answerStudy(question, course, id, turn, session != nil) }
+            else { (content, citations) = try await StudyCloudAnswers.answer(question, classID: course, sessionID: id, turnID: turn, continuing: session != nil) }
+            UserDefaults.standard.removeObject(forKey: key)
+            return ["response": content, "session_id": id, "chat_name": String(question.prefix(75)), "citations": citations]
+        } catch {
+            let e = error as NSError
+            if e.domain == "StudyAnswers", (400..<500).contains(e.code), e.code != 425 { UserDefaults.standard.removeObject(forKey: key) }
+            throw error
         }
-        guard question.utf16.count <= 1800 else { throw error("Keep each question to 1,800 characters or fewer.") }
-        let (content, citations) = try await answerStudy(question, classID, old == nil ? nil : id)
-        let now = now()
-        let title = old?["name"] as? String ?? String(question.prefix(75))
-        let messages: [Row] = [
-            ["role": "user", "content": question, "timestamp": now],
-            ["role": "assistant", "content": content, "timestamp": now, "citations": citations],
-        ]
-        try await change(uid) { current in
-            var rows = current["sessions"] as? [Row] ?? []
-            if let classID,
-                !(current["classes"] as? [Row] ?? []).contains(where: { $0["id"] as? String == classID })
-            {
-                throw error("This class was removed.")
-            }
-            var row =
-                rows.first { $0["id"] as? String == id } ?? [
-                    "id": id, "name": title, "created_at": now, "class_id": classID as Any? ?? NSNull(),
-                ]
-            let previous = row["messages"] as? [Row] ?? []
-            if (old != nil && rows.allSatisfy({ $0["id"] as? String != id }))
-                || previous.count != (old?["messages"] as? [Row] ?? []).count
-            {
-                throw error("The conversation changed. Reopen it before asking again.")
-            }
-            row["messages"] = previous + messages
-            row["updated_at"] = now
-            row["query"] = question
-            rows.removeAll { $0["id"] as? String == id }
-            rows.append(row)
-            current["sessions"] = rows
-        }
-        return ["response": content, "session_id": id, "chat_name": title, "citations": citations]
     }
     static func handle(endpoint: String, method: String, body: Data?) async throws -> Data {
         let uid = try owner()
@@ -303,14 +271,14 @@ enum StudyWorkspace {
         case "me":
             let state = try await read(uid)
             let files = try await ReadingNotebook.load(uid, withOriginals: false)
-            let sessions = state["sessions"] as? [Row] ?? []
+            let sessions = try await StudyHistory.summaries(uid, legacy: state["sessions"] as? [Row] ?? [])
             let classes = state["classes"] as? [Row] ?? []
             let firstUpload = files.compactMap(\.savedAt).min()
-            let wallet = StudyThemeWallet(state: state, firstUpload: firstUpload)
+            let wallet = StudyThemeWallet(state: state.merging(["sessions": sessions]) { _, n in n }, firstUpload: firstUpload)
             let savedRewards = state["themeRewards"] as? Row
             if (savedRewards?["earned"] as? [String: String] ?? [:]) != wallet.earned {
                 try await change(uid) { current in
-                    current["themeRewards"] = StudyThemeWallet(state: current, firstUpload: firstUpload).stored
+                    current["themeRewards"] = StudyThemeWallet(state: current.merging(["sessions": sessions]) { _, n in n }, firstUpload: firstUpload).stored
                 }
             }
             let milestones: [(String, String, String, Int, [String])] = [
@@ -335,9 +303,7 @@ enum StudyWorkspace {
                 ]
             }
             let points = wallet.earnedPoints
-            let questions = sessions.flatMap { $0["messages"] as? [Row] ?? [] }.filter {
-                $0["role"] as? String == "user"
-            }.count
+            let questions = sessions.reduce(0) { $0 + ($1["message_count"] as? Int ?? 0) / 2 }
             result = [
                 "id": uid, "name": Auth.auth().currentUser?.displayName ?? "",
                 "email": Auth.auth().currentUser?.email ?? "",

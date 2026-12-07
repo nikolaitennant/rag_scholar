@@ -1,11 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openAI, passageResults, studyAnswer } from './agent.js';
-import { loadClass, makeLibrary } from './library.js';
+import { loadClass, makeLibrary, unavailablePages } from './library.js';
 
 const quote = 'The reference exposure was 37 milliseconds.';
 const file = { id: 'linden-observatory', name: 'Optics.pdf', mime: 'application/pdf', pages: ['Setup.', quote] };
 const workspace = { name: 'Optics', history: [{ role: 'user', text: 'We are discussing the Linden observatory.' }], files: [file] };
+
+test('explains a known gap in a PDF before charging for an answer', () => {
+  const chapter = { ...file, name: 'Field Survey.pdf', firstPage: 2, totalPages: 12, pages: ['', quote, ''] };
+  assert.match(unavailablePages([chapter], 'Explain the diagram on p. 3.'), /Page 3 has no searchable text/);
+  assert.match(unavailablePages([chapter], 'Read page 7.'), /covers pages 2–3/);
+  assert.match(unavailablePages([chapter], 'Read page 50.'), /has 12 pages/);
+  assert.equal(unavailablePages([chapter], 'Explain pages 2 and 3.'), null);
+  assert.equal(unavailablePages([chapter, file], 'Read page 3.'), null);
+  assert.match(unavailablePages([chapter, file], 'Read page 3 of Field Survey.'), /no searchable text in Field Survey/);
+  assert.equal(unavailablePages([chapter, file], 'Compare Field Survey.pdf and Optics.pdf on page 3.'), null);
+});
 function output(value) {
   return { output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] };
 }
@@ -103,7 +114,7 @@ test('a conversation reads only its own class and loads just the text fields', a
       assert.deepEqual(fields, ['sourceKey']);
       return Response.json([row(file.id, ''), row('other-reading', '')]);
     }
-    assert.deepEqual(fields, ['sourceKey', 'name', 'mime', 'text']);
+    assert.deepEqual(fields, ['sourceKey', 'name', 'mime', 'text', 'firstPage', 'totalPages']);
     assert.deepEqual(query.where.fieldFilter, { field: { fieldPath: 'sourceKey' }, op: 'IN',
       value: { arrayValue: { values: [{ stringValue: file.id }] } } });
     return Response.json([row(file.id, quote), row('other-reading', 'Unrelated film notes.')]);
@@ -116,7 +127,7 @@ test('a conversation reads only its own class and loads just the text fields', a
   state.classes[0].documents.push(...Array.from({ length: 14 }, (_, i) => `removed-${i}`));
   const older = await loadClass('owner', 'reader-token', 'c1', null, null, request);
   assert.deepEqual(older.files.map(f => f.id), [file.id]);
-  assert.deepEqual(projections.slice(1), [['sourceKey'], ['sourceKey', 'name', 'mime', 'text']]);
+  assert.deepEqual(projections.slice(1), [['sourceKey'], ['sourceKey', 'name', 'mime', 'text', 'firstPage', 'totalPages']]);
 });
 
 test('page references scope both model evidence and limited-budget search to the named reading', () => {

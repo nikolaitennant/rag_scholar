@@ -44,8 +44,7 @@ struct DocumentsView: View {
     @State private var documentToPreview: Document?
     @State private var showingClassesSheet = false
     @State private var expandedClassesDocId: String?
-    @State private var pendingFileURL: URL?
-    @State private var showingClassAssignmentAlert = false
+    @State private var pickedReading: PickedReading?
     @State private var documentForSummary: Document?
 
     private var titleText: String {
@@ -126,45 +125,20 @@ struct DocumentsView: View {
                     )
             }
         }
-        .sheet(isPresented: $showingDocumentPicker) {
-            DocumentPicker { url in
-                // Store the file URL and show class assignment alert
-                pendingFileURL = url
-                if classManager.activeClass != nil {
-                    showingClassAssignmentAlert = true
-                } else {
-                    // Upload without class assignment
-                    Task {
-                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent)
-                        await rewardsManager.trackDocumentUploaded()
-                    }
-                }
-            }
+        .fileImporter(isPresented: $showingDocumentPicker, allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .text]) { result in
+            do { pickedReading = try PickedReading(result.get()) }
+            catch { if (error as NSError).code != NSUserCancelledError { documentManager.error = error.localizedDescription } }
         }
-        .alert("Add to Current Class?", isPresented: $showingClassAssignmentAlert) {
-            Button("Add to \(classManager.activeClass?.name ?? "Class")") {
-                if let url = pendingFileURL, let classId = classManager.activeClass?.id {
-                    Task {
-                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent, classId: classId)
+        .sheet(item: $pickedReading) { picked in
+            ChapterImportView(file: picked, className: classManager.activeClass?.name) { source, assign in
+                let classID = assign ? classManager.activeClass?.id : nil
+                pickedReading = nil
+                Task {
+                    if await documentManager.uploadDocument(data: picked.data, filename: picked.name, classId: classID, prepared: source) {
                         await rewardsManager.trackDocumentUploaded()
-                        pendingFileURL = nil
                     }
                 }
             }
-            Button("Don't Add") {
-                if let url = pendingFileURL {
-                    Task {
-                        await documentManager.uploadDocument(fileURL: url, filename: url.lastPathComponent)
-                        await rewardsManager.trackDocumentUploaded()
-                        pendingFileURL = nil
-                    }
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                pendingFileURL = nil
-            }
-        } message: {
-            Text("Would you like to add this document to your current class '\(classManager.activeClass?.name ?? "")'?")
         }
         .sheet(item: $documentForSummary) { document in
             DocumentSummaryView(

@@ -31,7 +31,7 @@ def finish(uid: str) -> None:
                 blob.delete(if_generation_match=blob.generation)
             except NotFound:
                 pass
-    for root in ("users", "user_memory", "readerNotebooks"):
+    for root in ("users", "user_memory", "readerNotebooks", "studyWorkspaces"):
         db.recursive_delete(db.collection(root).document(uid))
     feedback = db.collection("feedback").where(filter=FieldFilter("user_id", "==", uid))
     for document in feedback.stream():

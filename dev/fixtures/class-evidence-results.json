@@ -1,0 +1,653 @@
+{
+  "museum-rate": {
+    "answer": {
+      "content": "The audited visitor response rate was 70%: 84 distinct completed forms divided by 120 distinct invitations. [CITE:1] [CITE:2] [CITE:3]\n\nThe denominator is 120 because the rate measures how many invited visitors completed the form. Each invited visitor received one invitation. The 240 museum entries were a count of visits, not invitees, and counted re-entries separately. [CITE:4] [CITE:5] [CITE:6]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "It retained 84 distinct completed forms.",
+          "document_type": "Reconciliation sheet",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Door register",
+          "document_id": "register",
+          "preview": "Volunteers invited 120 different visitors to complete the exit form.",
+          "document_type": "Door register",
+          "page": 2
+        },
+        {
+          "id": "3",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "The investigators defined response rate as distinct completed forms divided by distinct invitations.",
+          "document_type": "Reconciliation sheet",
+          "page": 2
+        },
+        {
+          "id": "4",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "distinct completed forms divided by distinct invitations",
+          "document_type": "Reconciliation sheet",
+          "page": 2
+        },
+        {
+          "id": "5",
+          "source": "Door register",
+          "document_id": "register",
+          "preview": "Each visitor received one invitation.",
+          "document_type": "Door register",
+          "page": 2
+        },
+        {
+          "id": "6",
+          "source": "Door register",
+          "document_id": "register",
+          "preview": "Staff counted 240 museum entries on the survey Saturday. Re-entry was counted separately.",
+          "document_type": "Door register",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "audit:2",
+      "register:2",
+      "notes:1",
+      "plan:1",
+      "register:1",
+      "plan:2",
+      "audit:1",
+      "brief:1",
+      "other:1"
+    ],
+    "durationMs": 10111,
+    "micros": 7017,
+    "calls": {
+      "inference": 2,
+      "embedding": 2
+    }
+  },
+  "museum-forecast": {
+    "answer": {
+      "content": "The survey response rate was 70% (84 distinct completed forms ÷ 120 distinct invitations), which was 10 percentage points below the 80% target. [CITE:1] [CITE:2] [CITE:3] [CITE:4]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "The investigators defined response rate as distinct completed forms divided by distinct invitations.",
+          "document_type": "Reconciliation sheet",
+          "page": 2
+        },
+        {
+          "id": "2",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "It retained 84 distinct completed forms.",
+          "document_type": "Reconciliation sheet",
+          "page": 1
+        },
+        {
+          "id": "3",
+          "source": "Door register",
+          "document_id": "register",
+          "preview": "Volunteers invited 120 different visitors to complete the exit form. Each visitor received one invitation.",
+          "document_type": "Door register",
+          "page": 2
+        },
+        {
+          "id": "4",
+          "source": "Gallery pilot planning brief",
+          "document_id": "plan",
+          "preview": "The team forecast that 80% of invitees would complete the exit form. The forecast was a target before recruitment.",
+          "document_type": "Gallery pilot planning brief",
+          "page": 2
+        }
+      ]
+    },
+    "initialPages": [
+      "plan:2",
+      "register:1",
+      "audit:1",
+      "notes:1",
+      "audit:2",
+      "brief:1",
+      "register:2",
+      "plan:1",
+      "other:1"
+    ],
+    "durationMs": 6490,
+    "micros": 5873,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "museum-revision": {
+    "answer": {
+      "content": "The preliminary bulletin counted 90 returned forms before checking for duplicates. The audit removed 6 duplicates, leaving 84 distinct completed forms (90 − 6 = 84). The bulletin reported the raw count; the audit reported the count after removing duplicates. [CITE:1] [CITE:2]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Preliminary bulletin",
+          "document_id": "brief",
+          "preview": "The preliminary bulletin counted 90 returned forms. Duplicate entries had not yet been checked.",
+          "document_type": "Preliminary bulletin",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Reconciliation sheet",
+          "document_id": "audit",
+          "preview": "The audit removed six duplicates from the 90 returned forms. It retained 84 distinct completed forms.",
+          "document_type": "Reconciliation sheet",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "audit:1",
+      "brief:1",
+      "plan:2",
+      "plan:1",
+      "register:2",
+      "notes:1",
+      "register:1",
+      "audit:2",
+      "other:1"
+    ],
+    "durationMs": 6158,
+    "micros": 5309,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "museum-unknown": {
+    "answer": {
+      "content": "I couldn’t find enough evidence in these readings to answer that.",
+      "citations": []
+    },
+    "initialPages": [
+      "register:1",
+      "register:2",
+      "notes:1",
+      "plan:1",
+      "brief:1",
+      "audit:1",
+      "plan:2",
+      "other:1",
+      "audit:2"
+    ],
+    "durationMs": 4497,
+    "micros": 5762,
+    "calls": {
+      "inference": 2,
+      "embedding": 2
+    }
+  },
+  "inlet-denominator": {
+    "answer": {
+      "content": "After reconciliation, 50 of 125 North Inlet samples tested positive, so the detection fraction was 50/125 = 2/5 (40%). The denominator is 125 distinct field samples successfully tested, not the 160 bottles received: transport blanks and bottles that broke before testing do not count. [CITE:1] [CITE:2] [CITE:3] [CITE:4]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Bench reconciliation",
+          "document_id": "correction",
+          "preview": "Removing the repeats left 50 distinct positive samples at North Inlet.",
+          "document_type": "Bench reconciliation",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "The accession log records 125 distinct field samples successfully tested at North Inlet.",
+          "document_type": "Field accession log",
+          "page": 2
+        },
+        {
+          "id": "3",
+          "source": "Reporting protocol",
+          "document_id": "protocol",
+          "preview": "The detection fraction divides distinct positive field samples by distinct field samples successfully tested. Transport blanks are excluded.",
+          "document_type": "Reporting protocol",
+          "page": 1
+        },
+        {
+          "id": "4",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "North Inlet received 160 bottles. Twenty were unused transport blanks and 15 broke before testing.",
+          "document_type": "Field accession log",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "correction:1",
+      "south:1",
+      "notice:1",
+      "protocol:1",
+      "proposal:1",
+      "log:2",
+      "log:1",
+      "protocol:2"
+    ],
+    "durationMs": 8554,
+    "micros": 6249,
+    "calls": {
+      "inference": 2,
+      "embedding": 2
+    }
+  },
+  "inlet-forecast": {
+    "answer": {
+      "content": "North Inlet’s observed detection rate was 8 percentage points higher than projected: 50 of 125 distinct tested field samples were positive (40%), compared with the proposal’s 32%. [CITE:1] [CITE:2] [CITE:3] [CITE:4]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Reporting protocol",
+          "document_id": "protocol",
+          "preview": "The detection fraction divides distinct positive field samples by distinct field samples successfully tested.",
+          "document_type": "Reporting protocol",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Bench reconciliation",
+          "document_id": "correction",
+          "preview": "Removing the repeats left 50 distinct positive samples at North Inlet.",
+          "document_type": "Bench reconciliation",
+          "page": 1
+        },
+        {
+          "id": "3",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "The accession log records 125 distinct field samples successfully tested at North Inlet.",
+          "document_type": "Field accession log",
+          "page": 2
+        },
+        {
+          "id": "4",
+          "source": "Monitoring proposal",
+          "document_id": "proposal",
+          "preview": "The North Inlet proposal projected a 32 percent detection fraction before any field sampling.",
+          "document_type": "Monitoring proposal",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "proposal:1",
+      "protocol:1",
+      "protocol:2",
+      "south:1",
+      "notice:1",
+      "log:2",
+      "correction:1",
+      "log:1"
+    ],
+    "durationMs": 9880,
+    "micros": 5861,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "inlet-revision": {
+    "answer": {
+      "content": "North Inlet’s early count was 54 positive filter readings, not 54 distinct positive samples. Four of those readings were repeat positives. Removing those four accounts for the entire difference: 54 − 4 = 50 distinct positive samples. [CITE:1] [CITE:2]\n\nThe 20 unused transport blanks and 15 bottles that broke before testing affect the denominator, not the drop from 54 to 50. Of 160 bottles received, 125 distinct field samples were successfully tested, so the final detection fraction was 50 ÷ 125 = 40%. [CITE:3] [CITE:4] [CITE:5] [CITE:6]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Provisional instrument circular",
+          "document_id": "notice",
+          "preview": "The early circular reported 54 positive filter readings from the North Inlet run. Its tally included repeat tests.",
+          "document_type": "Provisional instrument circular",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Bench reconciliation",
+          "document_id": "correction",
+          "preview": "The bench team counted four repeat positives. Removing the repeats left 50 distinct positive samples at North Inlet.",
+          "document_type": "Bench reconciliation",
+          "page": 1
+        },
+        {
+          "id": "3",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "North Inlet received 160 bottles. Twenty were unused transport blanks and 15 broke before testing.",
+          "document_type": "Field accession log",
+          "page": 1
+        },
+        {
+          "id": "4",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "The accession log records 125 distinct field samples successfully tested at North Inlet.",
+          "document_type": "Field accession log",
+          "page": 2
+        },
+        {
+          "id": "5",
+          "source": "Bench reconciliation",
+          "document_id": "correction",
+          "preview": "Removing the repeats left 50 distinct positive samples at North Inlet.",
+          "document_type": "Bench reconciliation",
+          "page": 1
+        },
+        {
+          "id": "6",
+          "source": "Reporting protocol",
+          "document_id": "protocol",
+          "preview": "The detection fraction divides distinct positive field samples by distinct field samples successfully tested. Transport blanks are excluded.",
+          "document_type": "Reporting protocol",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "notice:1",
+      "correction:1",
+      "log:2",
+      "log:1",
+      "protocol:1",
+      "south:1",
+      "proposal:1",
+      "protocol:2"
+    ],
+    "durationMs": 10790,
+    "micros": 8111,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "inlet-comparison": {
+    "answer": {
+      "content": "No. Both inlets had an observed detection fraction of 40%: North Inlet had 50 positives out of 125 distinct field samples successfully tested, and South Inlet had 28 out of 70. [CITE:1] [CITE:2] [CITE:3] [CITE:4]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Reporting protocol",
+          "document_id": "protocol",
+          "preview": "The detection fraction divides distinct positive field samples by distinct field samples successfully tested.",
+          "document_type": "Reporting protocol",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Bench reconciliation",
+          "document_id": "correction",
+          "preview": "Removing the repeats left 50 distinct positive samples at North Inlet.",
+          "document_type": "Bench reconciliation",
+          "page": 1
+        },
+        {
+          "id": "3",
+          "source": "Field accession log",
+          "document_id": "log",
+          "preview": "The accession log records 125 distinct field samples successfully tested at North Inlet.",
+          "document_type": "Field accession log",
+          "page": 2
+        },
+        {
+          "id": "4",
+          "source": "South Inlet inventory",
+          "document_id": "south",
+          "preview": "At South Inlet 28 of 70 distinct tested field samples were positive.",
+          "document_type": "South Inlet inventory",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "proposal:1",
+      "protocol:1",
+      "notice:1",
+      "south:1",
+      "protocol:2",
+      "correction:1",
+      "log:2",
+      "log:1"
+    ],
+    "durationMs": 7165,
+    "micros": 5915,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "inlet-concentration": {
+    "answer": {
+      "content": "I couldn’t find enough evidence in these readings to answer that.",
+      "citations": []
+    },
+    "initialPages": [
+      "south:1",
+      "correction:1",
+      "log:2",
+      "protocol:2",
+      "notice:1",
+      "log:1",
+      "protocol:1",
+      "proposal:1"
+    ],
+    "durationMs": 2541,
+    "micros": 2913,
+    "calls": {
+      "inference": 1,
+      "embedding": 1
+    }
+  },
+  "inlet-cost": {
+    "answer": {
+      "content": "I couldn’t find enough evidence in these readings to answer that.",
+      "citations": []
+    },
+    "initialPages": [
+      "log:1",
+      "correction:1",
+      "notice:1",
+      "log:2",
+      "proposal:1",
+      "south:1",
+      "protocol:2",
+      "protocol:1"
+    ],
+    "durationMs": 5519,
+    "micros": 8201,
+    "calls": {
+      "inference": 3,
+      "embedding": 3
+    }
+  },
+  "blind-ledger-lab": {
+    "answer": {
+      "content": "Which source do you have open—the Laboratory ledger or the Sampling ledger?",
+      "citations": []
+    },
+    "initialPages": [
+      "lab:1",
+      "field:1"
+    ],
+    "durationMs": 3677,
+    "micros": 2416,
+    "calls": {
+      "inference": 1,
+      "embedding": 2
+    }
+  },
+  "selected-ledger-lab": {
+    "answer": {
+      "content": "The denominator for laboratory positivity was 72 valid assays. The ledger counted assays, not instrument runs: repeat runs were excluded so they didn’t add to the total. [CITE:1]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Laboratory ledger",
+          "document_id": "lab",
+          "preview": "The laboratory's positivity denominator is the 72 valid assays. Repeated instrument runs are excluded.",
+          "document_type": "Laboratory ledger",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "lab:1",
+      "field:1"
+    ],
+    "durationMs": 5250,
+    "micros": 4169,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "blind-ledger-field": {
+    "answer": {
+      "content": "Which source are you viewing—the Laboratory ledger or the Sampling ledger? They use different denominators.",
+      "citations": []
+    },
+    "initialPages": [
+      "lab:1",
+      "field:1"
+    ],
+    "durationMs": 1955,
+    "micros": 2375,
+    "calls": {
+      "inference": 1,
+      "embedding": 1
+    }
+  },
+  "selected-ledger-field": {
+    "answer": {
+      "content": "The field survey’s participation denominator was 96 invited sites. Each site was invited once, so the denominator counted each invited site once, whether or not it participated. [CITE:1]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Sampling ledger",
+          "document_id": "field",
+          "preview": "The field survey's participation denominator is the 96 invited sites. Each site was invited once.",
+          "document_type": "Sampling ledger",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "lab:1",
+      "field:1"
+    ],
+    "durationMs": 5134,
+    "micros": 4167,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "blind-notebook-shelf": {
+    "answer": {
+      "content": "Which source do you have open: the Acquisition notebook (repair rate) or the Digitisation notebook (error fraction)?",
+      "citations": []
+    },
+    "initialPages": [
+      "digital:1",
+      "shelf:1"
+    ],
+    "durationMs": 2353,
+    "micros": 2455,
+    "calls": {
+      "inference": 1,
+      "embedding": 2
+    }
+  },
+  "selected-notebook-shelf": {
+    "answer": {
+      "content": "In the Acquisition notebook, the denominator for the repair rate was 93 inspected bound volumes. The unit counted was the volume, not the damaged leaf: a volume with several damaged leaves still counted only once. [CITE:1] [CITE:2]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Acquisition notebook",
+          "document_id": "shelf",
+          "preview": "Staff inspected 93 bound volumes.",
+          "document_type": "Acquisition notebook",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Acquisition notebook",
+          "document_id": "shelf",
+          "preview": "a volume enters the denominator once, regardless of how many leaves are damaged.",
+          "document_type": "Acquisition notebook",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "digital:1",
+      "shelf:1"
+    ],
+    "durationMs": 6011,
+    "micros": 4655,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  },
+  "blind-notebook-digital": {
+    "answer": {
+      "content": "Which source do you have open: the Acquisition notebook or the Digitisation notebook? They use different denominators.",
+      "citations": []
+    },
+    "initialPages": [
+      "digital:1",
+      "shelf:1"
+    ],
+    "durationMs": 1891,
+    "micros": 2433,
+    "calls": {
+      "inference": 1,
+      "embedding": 1
+    }
+  },
+  "selected-notebook-digital": {
+    "answer": {
+      "content": "In the Digitisation notebook, the denominator for the error fraction was 147 scanned leaves. The study counted each leaf once because running the scanning software again didn’t create another leaf. [CITE:1] [CITE:2]",
+      "citations": [
+        {
+          "id": "1",
+          "source": "Digitisation notebook",
+          "document_id": "digital",
+          "preview": "The error fraction uses 147 scanned leaves as its denominator.",
+          "document_type": "Digitisation notebook",
+          "page": 1
+        },
+        {
+          "id": "2",
+          "source": "Digitisation notebook",
+          "document_id": "digital",
+          "preview": "Running the scanning software twice does not create a second leaf.",
+          "document_type": "Digitisation notebook",
+          "page": 1
+        }
+      ]
+    },
+    "initialPages": [
+      "digital:1",
+      "shelf:1"
+    ],
+    "durationMs": 6905,
+    "micros": 4607,
+    "calls": {
+      "inference": 2,
+      "embedding": 1
+    }
+  }
+}

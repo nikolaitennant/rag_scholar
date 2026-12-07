@@ -1,19 +1,28 @@
 import React, { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import { Message } from '../types';
+import { Citation, Message } from '../types';
 import { CommandSuggestions } from './CommandSuggestions';
 import { getCommandSuggestions } from '../utils/commandParser';
-import { CitationRenderer } from './citations/CitationRenderer';
+import { CitationRenderer, SourceDetails } from './citations/CitationRenderer';
 
 interface ChatInterfaceProps {
+  earlier?: React.ReactNode;
   libraryUpload: ReactNode;
   messages: Message[];
-  onSendMessage: (message: string) => Promise<void>;
+  onSendMessage: (message: string, focus?: Citation) => Promise<void>;
   isLoading: boolean;
 }
 
-export function ChatInterface({ libraryUpload, messages, onSendMessage, isLoading }: ChatInterfaceProps) {
+export function ChatInterface({ libraryUpload, earlier, messages, onSendMessage, isLoading }: ChatInterfaceProps) {
+  const [focused, setFocused] = useState<Citation | null>(null);
+  const [wide, setWide] = useState(() => matchMedia('(min-width: 900px)').matches);
+  const trigger = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const media = matchMedia('(min-width: 900px)');
+    const resize = () => { setWide(media.matches); if (!media.matches) setFocused(null); };
+    media.addEventListener('change', resize); return () => media.removeEventListener('change', resize);
+  }, []);
   const [input, setInput] = useState('');
   const [suggesting, setSuggesting] = useState(false);
   const transcript = useRef<HTMLDivElement>(null);
@@ -22,7 +31,7 @@ export function ChatInterface({ libraryUpload, messages, onSendMessage, isLoadin
   useEffect(() => {
     const panel = transcript.current;
     if (panel && messages.length) panel.scrollTop = panel.scrollHeight;
-  }, [messages]);
+  }, [messages.at(-1)]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -30,11 +39,11 @@ export function ChatInterface({ libraryUpload, messages, onSendMessage, isLoadin
     if (!question || isLoading) return;
     setInput('');
     setSuggesting(false);
-    void onSendMessage(question);
+    void onSendMessage(question, focused || undefined);
   };
 
   return (
-    <main className="studio-conversation" aria-label="Chat">
+    <main className={'studio-conversation' + (focused && wide ? ' reading-along' : '')} aria-label="Chat">
       <div className="studio-transcript" ref={transcript}>
         {messages.length === 0 && !isLoading ? (
           <section className="studio-new-chat">
@@ -43,10 +52,12 @@ export function ChatInterface({ libraryUpload, messages, onSendMessage, isLoadin
           </section>
         ) : (
           <div className="studio-thread" role="log" aria-label="Conversation">
+            {earlier}
             {messages.map((message, index) => (
               <div key={index} className="studio-turn" data-speaker={message.role}>
                 {message.role === 'assistant' ? (
-                  <CitationRenderer content={message.content} citations={message.citations || []} messageIndex={index} />
+                  <CitationRenderer content={message.content} citations={message.citations || []} messageIndex={index}
+                    inspect={wide ? citation => { trigger.current = document.activeElement as HTMLElement; setFocused(citation); } : undefined} />
                 ) : <ReactMarkdown>{message.content}</ReactMarkdown>}
               </div>
             ))}
@@ -66,6 +77,10 @@ export function ChatInterface({ libraryUpload, messages, onSendMessage, isLoadin
           </button>
         </form>
       </div>
+      {wide && focused && <aside className="study-source-dialog study-source-pane" aria-label={'Source passage from ' + focused.source}>
+        <SourceDetails key={JSON.stringify([focused.document_id, focused.page, focused.preview])}
+          citation={focused} expanded close={() => { setFocused(null); trigger.current?.focus(); }} />
+      </aside>}
     </main>
   );
 }

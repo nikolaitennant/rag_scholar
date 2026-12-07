@@ -6,8 +6,10 @@ import { parseArgs } from 'node:util';
 import { makeLibrary } from './library.js';
 
 const { values, positionals } = parseArgs({ allowPositionals: true,
-  options: { minilm: { type: 'boolean', default: false }, papers: { type: 'string' } } });
+  options: { minilm: { type: 'boolean', default: false }, papers: { type: 'string' }, offset: { type: 'string' } } });
 if (positionals.length !== 1) throw new Error('Pass the path to qasper-test-v0.3.json.');
+const offset = Number(values.offset || 0);
+if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('--offset takes a nonnegative integer.');
 const paperLimit = values.papers === undefined ? Infinity : Number(values.papers);
 if (values.papers !== undefined && (!Number.isSafeInteger(paperLimit) || paperLimit <= 0)) throw new Error('--papers takes a positive integer.');
 const dataset = JSON.parse(readFileSync(positionals[0], 'utf8'));
@@ -57,7 +59,7 @@ function measure(tally, passages, file, annotations) {
 
 const cases = ['one reading', 'class, question only', 'class, named paper'];
 const results = cases.map(() => ({ questions: 0, any: 0, complete: 0, matches: 0, returned: 0 }));
-const papers = Object.keys(dataset).sort().map(id => preparePaper(id, dataset[id])).filter(Boolean).slice(0, paperLimit);
+const papers = Object.keys(dataset).sort().map(id => preparePaper(id, dataset[id])).filter(Boolean).slice(offset, offset + paperLimit);
 
 function offlineVectors(texts) {
   const unique = [...new Set(texts)];

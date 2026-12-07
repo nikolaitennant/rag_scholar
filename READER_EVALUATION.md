@@ -1,5 +1,43 @@
 # Checking RAG Scholar’s answers
 
+## Chapter imports, semester history and answers across readings, 7 December 2026
+
+A student imported pages 29–33 of the 42-page MIT economics pack on the public service. Asked about exports and imports on page 31, the service returned three passages from page 31. The shared generation allowance had been reached. Repeating the same request and signing in again recovered the saved result. A separate mobile WebKit test opened selected pages of the original PDF on the released website. The iPhone simulator preserved the page numbering and original bytes for a 42-page PDF containing a mix of text and scans. In a second production check, the service identified the image-only page in a two-page handout and directed the student to the original before reserving model usage.
+
+### What the model answered
+
+We wrote two fictional courses with six readings each. They include an early count, a correction, a competing denominator and a forecast. We froze the [questions, required facts and expected source pages](dev/fixtures/class-evidence.json) before the first OpenAI call. A private evaluation used the production retrieval, answer and evidence-review code with an explicit model-spend ceiling. We checked the material claims against the source text and graded the completed answer separately from the first eight retrieved passages. The [recorded answers, quotes, initial pages, timings and costs](dev/fixtures/class-evidence-results.json) can be checked without calling a model.
+
+| Question set | All required pages in initial results | Final answers with correct claims and supporting pages | Correctly declined for missing evidence |
+| --- | --- | --- | --- |
+| Museum visitor survey, development | 3/3 | 3/3 | 1/1 |
+| Water sampling, held out | 4/4 | 4/4 | 2/2 |
+
+For example, the North Inlet readings reported 54 positive filter readings, including four repeats, across 125 distinct samples. The model reconciled the readings to 50 positive samples and a 40% detection rate. It declined to infer the concentration in the water. Every quotation in the seven substantive answers matched the cited source page. Median response time across the ten questions was 6.8 seconds. Model and embedding charges totalled US$0.061211. Both classes use short readings, so this sample leaves performance on longer, noisier courses open.
+
+In a separate [four-pair follow-up test](dev/fixtures/open-citation-cases.json), the student asked which denominator the open source used and why. With just the same chat history, the model asked which of the two sources was open in all four trials. With the open citation supplied, it identified the right number, unit and rationale in all four, including both previously unseen notebook cases. The eight calls used US$0.027277. Together, the two sets cost US$0.088488. We rendered the underlying test readings as PDFs and reopened all 36 recorded citations across 17 source pages. Chromium, WebKit and native PDFKit each located the recorded quote on its cited page.
+
+A separate keyword-ranking experiment increased the weight on distinctive title terms. Full annotated-evidence coverage improved from 60 to 63 out of 132 questions on the first 48 QASPER papers, then fell from 90 to 88 out of 153 on the next 60 papers. We kept the existing ranking for the release. The evaluator accepts `--offset` to repeat those disjoint tests.
+
+### What survived a disconnect
+
+A simulated student saved 62 turns containing 593,340 bytes of answers, signed back in and reopened an early citation on page 2. When the save acknowledgement was dropped, the retry recovered the completed turn with one simulated generation. Two simultaneous sends to the same conversation admitted one writer. Deleting the synthetic account’s history removed its turn records. The browser also opened the first citation from a 46-turn conversation. The native client signed back into a 42-turn conversation, paged back and reopened a citation saved in the previous format. Both the old and the new cited material remained accessible.
+
+Run the stored-answer checks without an API key:
+
+```sh
+node dev/evaluate-class-evidence.mjs dev/fixtures/class-evidence-results.json
+node dev/test-turn-history.mjs  # requires the local Firebase emulators
+```
+
+To repeat the paid evaluation, set a development `OPENAI_API_KEY` and run these commands with Node 24. The shared SQLite ledger reserves up to US$0.24 for the complete run.
+
+```sh
+evaluation_dir="$(mktemp -d)"
+node dev/evaluate-course-pilot.mjs "$evaluation_dir" development --class-evidence
+node dev/evaluate-course-pilot.mjs "$evaluation_dir" holdout --class-evidence
+```
+
 ## A class using the reader at once, 7 December 2026
 
 We registered 41 synthetic students in the local Firebase Auth and Firestore emulators, in batches of 1, 4, 12 and 24. Each uploaded two private readings, retrieved a unique calibration reference, saved a conversation, signed back in, and recovered the same history and original file bytes. All 41 completed the journey in each of two runs. At 24 simultaneous students, the 95th percentile for that workflow was 182 ms and 315 ms across the two runs. The figures cover the local database and retrieval path. Internet latency, model latency and hosting throughput require separate measurements.

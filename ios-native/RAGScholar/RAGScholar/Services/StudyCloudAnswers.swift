@@ -68,12 +68,13 @@ enum StudyCloudAnswers {
     }
 
     static func answer(_ question: String, classID: String? = nil, sessionID: String? = nil,
-                       sourceID: String? = nil, previous: [String: String]? = nil) async throws -> (String, [Row]) {
+                       sourceID: String? = nil, previous: [String: String]? = nil, turnID: String? = nil, continuing: Bool = false) async throws -> (String, [Row]) {
         guard let user = Auth.auth().currentUser else { throw ReadingError.signInAgain }
         try await consent(user.uid)
         var body: Row = ["question": question, "semanticConsentVersion": 2]
         if let classID { body["classId"] = classID }
         if let sessionID { body["sessionId"] = sessionID }
+        if let turnID { body["turnId"] = turnID; body["continuing"] = continuing }
         if let sourceID { body["sourceId"] = sourceID }
         if let previous { body["previous"] = previous }
         let (data, response) = try await send(body, to: "study", user: user, timeout: 150)
@@ -83,7 +84,7 @@ enum StudyCloudAnswers {
     static func decode(_ data: Data, status: Int?) throws -> (String, [Row]) {
         let result = try JSONSerialization.jsonObject(with: data) as? Row
         guard status == 200 else {
-            throw error(result?["error"] as? String ?? "The study service is temporarily unavailable.")
+            throw NSError(domain: "StudyAnswers", code: status ?? 503, userInfo: [NSLocalizedDescriptionKey: result?["error"] as? String ?? "The study service is temporarily unavailable."])
         }
         guard let answer = result?["content"] as? String, let citations = result?["citations"] as? [Row] else {
             throw error("The answer service returned an incomplete reply. Please try again.")

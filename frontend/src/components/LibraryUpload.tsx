@@ -10,7 +10,7 @@ const sampleQuestion = 'How long was Ingenuity airborne on its first flight?';
 
 interface LibraryUploadProps {
   user: User | null;
-  onUpload: (file: File, reportError: (message: string) => void) => Promise<void>;
+  onUpload: (file: File, reportError: (message: string) => void, choosePages?: boolean) => Promise<void>;
   onAsk: (question: string) => void;
   busy: boolean;
   filenames: string[];
@@ -58,6 +58,10 @@ export function LibraryUpload({ user, onUpload, onAsk, busy, filenames }: Librar
               void onUpload(file, setUploadError);
             }
           }} />
+      </label>
+      <label className="reader-select-range">Choose PDF pages
+        <input className="sr-only" type="file" accept=".pdf" aria-label="Choose PDF pages" disabled={disabled}
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) { setUploadError(''); void onUpload(file, setUploadError, true); } }} />
       </label>
       {filenames.length === 0 && <button type="button" onClick={addSample} disabled={disabled}>
         <BookOpen size={16} aria-hidden="true" />Try a sample document</button>}

@@ -1,3 +1,4 @@
+import { storedThreads, mergeThreads, storedPage, renameThread, removeThread, removeThreads } from './studyHistory';
 // Free Firebase Hosting serves the same class/chat UI using a private Firestore
 // workspace. Signed-in web and iOS clients call the same hosted study agent.
 import { getDoc, getFirestore, onSnapshot, runTransaction } from 'firebase/firestore';
@@ -106,16 +107,14 @@ async function profile() {
   const user = auth.currentUser;
   const owner = uid();
   const [s, sources] = await Promise.all([read(owner), loadLibrary(owner, false)]);
-  const questions = s.sessions.reduce(
-    (n, chat) => n + chat.messages.filter((m) => m.role === 'user').length,
-    0,
-  );
+  const records = mergeThreads(s.sessions.map(summary), await storedThreads(owner));
+  const questions = Math.floor(records.reduce((n, row) => n + row.message_count, 0) / 2);
   const firstDate = (dates: Array<string | undefined>) =>
     dates.filter((d): d is string => Boolean(d)).sort()[0] || null;
   const firstUpload = firstDate(sources.map(file => file.savedAt)) || undefined;
-  const wallet = walletFor(s, firstUpload);
+  const wallet = walletFor({ ...s, sessions: records }, firstUpload);
   if (Object.keys(wallet.earned).some(key => !s.themeRewards?.earned?.[key as keyof ThemeWallet['earned']])) {
-    await change(state => { state.themeRewards = walletFor(state, firstUpload); }, owner);
+    await change(state => { state.themeRewards = walletFor({ ...state, sessions: records }, firstUpload); }, owner);
   }
   const achievements = [
     {
@@ -123,7 +122,7 @@ async function profile() {
       name: 'First Steps',
       description: 'Start your first chat',
       points: 10,
-      progress: Math.max(s.sessions.length, wallet.earned.first_chat ? 1 : 0),
+      progress: Math.max(records.length, wallet.earned.first_chat ? 1 : 0),
       unlocked_at: wallet.earned.first_chat || null,
     },
     {
@@ -155,8 +154,8 @@ async function profile() {
     total_points,
     stats: {
       total_points,
-      sessions_count: s.sessions.length,
-      total_chats: s.sessions.length,
+      sessions_count: records.length,
+      total_chats: records.length,
       documents_uploaded: sources.length,
       messages_sent: questions,
     },
@@ -167,6 +166,9 @@ type Request = {
   session_id?: string;
   class_id?: string;
   class_name?: string;
+  chat_name?: string;
+  continuing?: boolean;
+    focus?: {source: string; page: number; quote?: string};
   domain_type?: string;
 };
 export async function openStudyReading(id: string) {
@@ -216,11 +218,14 @@ export const studyWorkspace = {
       });
       return course;
     }),
-  deleteClass: async (id: string) =>
-    change((s) => {
+  deleteClass: async (id: string) => {
+    const owner = uid();
+    await change((s) => {
       s.classes = s.classes.filter((c) => c.id !== id);
       s.sessions = s.sessions.filter((chat) => chat.class_id !== id);
-    }),
+    }, owner);
+    await removeThreads(owner, id);
+  },
   assignDocumentToClass: async (
     id: string,
     _name: string,
@@ -233,9 +238,9 @@ export const studyWorkspace = {
       course.documents = course.documents.filter((d) => d !== id);
       if (operation === 'add') course.documents.push(id);
     }),
-  uploadDocument: async (file: File, _collection = 'database') => {
+  uploadDocument: async (file: File, _collection = 'database', prepared?: ReaderSource) => {
     const owner = uid(),
-      source = await importSource(file);
+      source = prepared ?? await importSource(file);
     await saveSource(owner, source);
     return documentInfo(source, await read(owner));
   },
@@ -266,72 +271,53 @@ export const studyWorkspace = {
       Object.assign(s.profile, data);
     }),
   grantEarlyAdopter: async () => profile(),
-  getSessions: async () =>
-    (await read()).sessions
-      .map(summary)
-      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)),
-  getSessionMessages: async (id: string) => ({
-    messages: (await read()).sessions.find((s) => s.id === id)?.messages || [],
-  }),
-  updateSession: async (id: string, data: { name?: string }) =>
-    change((s) => {
-      const chat = s.sessions.find((c) => c.id === id);
-      if (chat && data.name?.trim()) chat.name = data.name.trim().slice(0, 100);
-    }),
-  deleteSession: async (id: string) =>
-    change((s) => {
-      s.sessions = s.sessions.filter((c) => c.id !== id);
-    }),
-  chat: async (data: Request): Promise<ChatResponse> => {
+  getSessions: async () => {
     const owner = uid();
-    const state = await read(owner);
-    const course = state.classes.find(c => c.id === data.class_id);
-    if (data.class_id && !course) throw new Error('Choose a class that is still in your workspace.');
-    const id = data.session_id || crypto.randomUUID();
-    const old = state.sessions.find(c => c.id === id);
-    if (old && old.class_id !== (course?.id ?? null)) throw new Error('Start a new chat in this class.');
+    const [state, latest] = await Promise.all([read(owner), storedThreads(owner)]);
+    return mergeThreads(state.sessions.map(summary), latest);
+  },
+  getSessionMessages: async (id: string, before?: number) => {
+    const owner = uid();
+    const page = await storedPage(owner, id, before);
+    if (page.before) return page;
+    const legacy = (await read(owner)).sessions.find(chat => chat.id === id)?.messages ?? [];
+    return { ...page, messages: [...legacy, ...page.messages].sort((a,b) => (a.timestamp || '').localeCompare(b.timestamp || '')) };
+  },
+  updateSession: async (id: string, data: { name?: string }) => {
+    const owner = uid(), name = data.name?.trim().slice(0, 100);
+    if (!name) return;
+    await renameThread(owner, id, name);
+    if ((await read(owner)).sessions.some(c => c.id === id))
+      await change(s => { const chat = s.sessions.find(c => c.id === id); if (chat) chat.name = name; }, owner);
+  },
+  deleteSession: async (id: string) => {
+    const owner = uid();
+    await removeThread(owner, id);
+    await change(s => { s.sessions = s.sessions.filter(chat => chat.id !== id); }, owner);
+  },
+  chat: async (data: Request): Promise<ChatResponse> => {
+    const owner = uid(), user = auth.currentUser;
+    if (!user || user.uid !== owner) throw new Error('Sign in again to ask a question.');
     const question = data.query.trim();
     if (!question || question.length > 1800) throw new Error('Enter a question of up to 1,800 characters.');
-    const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.uid !== owner) throw new Error('Sign in again to ask a question.');
-    const { content, citations } = await cloudStudyAnswer(currentUser, question, course?.id ?? null, old?.id ?? null);
-    const now = new Date().toISOString();
-    const chatName = await change((s) => {
-      if (course && !s.classes.some((c) => c.id === course.id))
-        throw new Error('This class was removed while the question was running.');
-      let chat = s.sessions.find((c) => c.id === id);
-      if (old && !chat) throw new Error('This conversation was removed.');
-      if (
-        chat &&
-        (chat.messages.length !== (old?.messages.length || 0) || chat.class_id !== (course?.id ?? null))
-      )
-        throw new Error('This chat changed on another device. Reopen it to continue.');
-      if (!chat) {
-        chat = {
-          id,
-          name: question.slice(0, 75),
-          class_id: course?.id ?? null,
-          created_at: now,
-          updated_at: now,
-          messages: [],
-        };
-        s.sessions.push(chat);
-      }
-      chat.messages.push(
-        { role: 'user', content: question, timestamp: now },
-        { role: 'assistant', content, citations, timestamp: now },
-      );
-      chat.query = question;
-      chat.updated_at = now;
-      return chat.name;
-    }, owner);
-    return {
-      response: content,
-      session_id: id,
-      chat_name: chatName,
-      sources: citations.map((c) => c.source),
-      citations,
-    };
+    // Keep opaque operation IDs across reloads. Never put reading text or answers in local storage.
+    const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
+      JSON.stringify([data.class_id || '', data.continuing ? data.session_id : '', question])))), b => b.toString(16).padStart(2,'0')).join('');
+    const key = 'rag.pending-turn.' + owner + '.' + fingerprint;
+    const pending: { session: string; turn: string } = JSON.parse(sessionStorage.getItem(key) || 'null') ||
+      { session: data.session_id || crypto.randomUUID(), turn: crypto.randomUUID() };
+    sessionStorage.setItem(key, JSON.stringify(pending));
+    try {
+      const { content, citations } = await cloudStudyAnswer(user, question, data.class_id || null, pending.session, null, undefined,
+        { turnId: pending.turn, continuing: Boolean(data.continuing), focus: data.focus });
+      sessionStorage.removeItem(key);
+      return { response: content, session_id: pending.session, chat_name: data.chat_name || question.slice(0,75),
+        sources: citations.map(c => c.source), citations };
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status && status < 500 && status !== 425) sessionStorage.removeItem(key);
+      throw e;
+    }
   },
   getAPISettings: async () => ({
     ...(await read()).settings,

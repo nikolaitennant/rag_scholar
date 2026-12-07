@@ -10,7 +10,7 @@ export class StudyError extends Error {
   }
 }
 
-export async function loadClass(uid, token, classId, sessionId, sourceId, request = fetch, withIndex = false) {
+export async function loadClass(uid, token, classId, sessionId, sourceId, request = fetch, withIndex = false, separateTurns = false) {
   const userPath = encodeURIComponent(uid);
   const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
   const stateResponse = await request(root + '/studyWorkspaces/' + userPath + '?mask.fieldPaths=state', { headers });
@@ -21,10 +21,10 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
   const course = (state.classes || []).find(row => row.id === classId);
   if (classId && !course) throw new StudyError(404, 'This class is no longer in your workspace.');
   const chat = sessionId && (state.sessions || []).find(row => row.id === sessionId);
-  if (sessionId && (!chat || (chat.class_id ?? null) !== classId))
+  if (sessionId && ((!chat && !separateTurns) || (chat && (chat.class_id ?? null) !== classId)))
     throw new StudyError(409, 'Reopen this conversation in its original class.');
   const history = (chat?.messages || []).filter(row => row.role === 'user' || row.role === 'assistant')
-    .slice(-8).map(row => ({ role: row.role, text: String(row.content).slice(0, 1000) }));
+    .slice(-8).map(row => ({ role: row.role, text: String(row.content).slice(0, 1000), at: row.timestamp }));
   const allowed = course ? new Set(course.documents || []) : null;
   if (sourceId && allowed && !allowed.has(sourceId))
     throw new StudyError(404, 'This document is no longer in your workspace.');
@@ -48,8 +48,8 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
     const metadata = await readSources(['sourceKey'], null);
     ids = metadata.map(row => row.document?.fields?.sourceKey?.stringValue).filter(id => allowed.has(id));
   }
-  if (ids && !ids.length) return { files: [], history, name: course.name };
-  const fields = ['sourceKey', 'name', 'mime', 'text'];
+  if (ids && !ids.length) return { files: [], history, name: course.name, legacy: chat };
+  const fields = ['sourceKey', 'name', 'mime', 'text', 'firstPage', 'totalPages'];
   if (withIndex) fields.push('vectorIndex');
   const rows = await readSources(fields, ids);
   const files = [];
@@ -57,7 +57,7 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
     const f = row.document?.fields;
     const id = f?.sourceKey?.stringValue;
     if (!id || (allowed && !allowed.has(id)) || (sourceId && id !== sourceId)) continue;
-    const file = { id, name: f.name.stringValue, mime: f.mime.stringValue, pages: f.text.stringValue.split('\f') };
+    const file = { id, name: f.name.stringValue, mime: f.mime.stringValue, pages: f.text.stringValue.split('\f'), firstPage: Number(f.firstPage?.integerValue) || 1, totalPages: Number(f.totalPages?.integerValue) || undefined };
     if (withIndex) {
       const stored = f.vectorIndex?.mapValue?.fields;
       file.index = stored && { version: stored.version?.stringValue, bytes: stored.bytes?.bytesValue };
@@ -85,7 +85,7 @@ export async function loadClass(uid, token, classId, sessionId, sourceId, reques
     files.push(file);
   }
   if (sourceId && !files.length) throw new StudyError(404, 'This document is no longer in your workspace.');
-  return { files, history, name: course?.name || 'My library' };
+  return { files, history, legacy: chat, name: course?.name || 'My library' };
 }
 
 const stop = new Set('a an the of in to and for as is are on at be did do does it how why what which who with was were can could you from this that they their study paper'.split(' '));
@@ -140,13 +140,69 @@ function requestedPages(question, count) {
   return found ? pages : null;
 }
 
+function readingScope(documents, currentQuestion) {
+  // Treat an explicit title as a document reference. Repeating title terms in the
+  // passage query otherwise rewards every paragraph of the file equally.
+  const tokens = text => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ');
+  let topic = ' ' + tokens(currentQuestion) + ' ';
+  const named = [];
+  if (documents.length > 1) {
+    const matchedTitles = new Set();
+    const titles = documents.map(doc => ({ doc, title: tokens(doc.name.replace(/\.(pdf|docx|txt|md)$/i, '')) }))
+      .sort((a, b) => b.title.length - a.title.length);
+    for (const { doc, title } of titles) {
+      if (matchedTitles.has(title)) { named.push(doc); continue; }
+      if (!title || !topic.includes(' ' + title + ' ')) continue;
+      const full = tokens(doc.name);
+      const usedFilename = full !== title && topic.includes(' ' + full + ' ');
+      const directed = topic.includes(' in ' + title + ' ') || topic.includes(' from ' + title + ' ') || topic.includes(' of ' + title + ' ');
+      if (!title.includes(' ') && !directed && !usedFilename) continue;
+      matchedTitles.add(title);
+      named.push(doc);
+      topic = topic.replaceAll(' ' + (usedFilename ? full : title) + ' ', ' ');
+    }
+  }
+  const target = documents.length === 1 ? documents[0] : named.length === 1 ? named[0] : null;
+  return { named, target, topic };
+}
+
+// A page with no searchable words is a known limitation of the import.
+export function unavailablePages(files, question) {
+  if (!/\b(?:pages?\b|pp?\.)\s*\d/iu.test(question)) return null;
+  const { target } = readingScope(files, question);
+  if (!target || target.mime !== 'application/pdf') return null;
+  const requested = requestedPages(question, 9999);
+  if (!requested?.size) return null;
+  const pages = [...requested];
+  const first = target.firstPage || 1, last = target.pages.length;
+  const included = pages.filter(page => page >= first && page <= last);
+  if (included.some(page => target.pages[page - 1].trim())) return null;
+  const parts = [];
+  if (included.length) {
+    const subject = included.length === 1 ? 'Page ' + included[0] + ' has' : 'The requested pages in this selection have';
+    parts.push(subject + ' no searchable text in ' + target.name + '. Open the original PDF to read ' + (included.length === 1 ? 'that page.' : 'those pages.'));
+  }
+  if (included.length < pages.length) {
+    const total = target.totalPages || last;
+    if (pages.some(page => page > total)) parts.push(target.name + ' has ' + total + (total === 1 ? ' page.' : ' pages.'));
+    if (pages.some(page => page <= total && (page < first || page > last))) {
+      parts.push('The searchable selection from ' + target.name + ' covers pages ' + first + '–' + last + '. Choose another range from the original PDF to study those pages.');
+    }
+  }
+  return parts.join(' ') || null;
+}
+
 // Windows never cross a page. Citations are resolved against this immutable, per-request inventory.
 export function makeLibrary(files) {
   const windows = [];
   const documents = [];
   for (const [i, file] of files.entries()) {
     const document = 'D' + (i + 1);
-    documents.push({ id: document, name: file.name, pages: file.pages.length });
+    const first = file.firstPage || 1;
+    const missing = file.pages.flatMap((text, index) => index + 1 >= first && !text.trim() ? [index + 1] : []);
+    documents.push({ id: document, name: file.name, pages: file.totalPages || file.pages.length,
+      ...(first > 1 || (file.totalPages && file.totalPages !== file.pages.length) ? { studyRange: [first, file.pages.length] } : {}),
+      ...(missing.length ? { pagesWithoutText: missing } : {}) });
     for (const [p, page] of file.pages.entries()) {
       const tokens = [...page.matchAll(/\S+/gu)];
       for (let start = 0; start < tokens.length; start += 115) {
@@ -196,28 +252,7 @@ export function makeLibrary(files) {
     return [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a)).slice(0, limit);
   }
   function seed(question, vector, { currentQuestion = question, keywordOnly = false } = {}) {
-    // Treat an explicit title as a document reference. Repeating title terms in the
-    // passage query otherwise rewards every paragraph of the file equally.
-    const tokens = text => (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ');
-    let topic = ' ' + tokens(currentQuestion) + ' ';
-    const named = [];
-    if (documents.length > 1) {
-      const matchedTitles = new Set();
-      const titles = documents.map(doc => ({ doc, title: tokens(doc.name.replace(/\.(pdf|docx|txt|md)$/i, '')) }))
-        .sort((a, b) => b.title.length - a.title.length);
-      for (const { doc, title } of titles) {
-        if (matchedTitles.has(title)) { named.push(doc); continue; }
-        if (!title || !topic.includes(' ' + title + ' ')) continue;
-        const full = tokens(doc.name);
-        const usedFilename = full !== title && topic.includes(' ' + full + ' ');
-        const directed = topic.includes(' in ' + title + ' ') || topic.includes(' from ' + title + ' ') || topic.includes(' of ' + title + ' ');
-        if (!title.includes(' ') && !directed && !usedFilename) continue;
-        matchedTitles.add(title);
-        named.push(doc);
-        topic = topic.replaceAll(' ' + (usedFilename ? full : title) + ' ', ' ');
-      }
-    }
-    const target = documents.length === 1 ? documents[0] : named.length === 1 ? named[0] : null;
+    const { named, target, topic } = readingScope(documents, currentQuestion);
     const pages = target && requestedPages(currentQuestion, target.pages);
     if (pages) {
       const scope = windows.filter(row => row.document === target.id && pages.has(row.page));

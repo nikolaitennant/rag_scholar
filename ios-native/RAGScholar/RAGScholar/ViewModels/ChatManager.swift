@@ -51,12 +51,14 @@ class ChatManager: ObservableObject {
         isLoading = false
     }
 
+    @Published var olderPage: Int?
     func loadSession(_ sessionId: String) async {
         isLoading = true
         error = nil
 
         do {
             let response = try await apiService.fetchSessionMessages(sessionId: sessionId)
+            olderPage = response.before
             messages = response.messages
             currentSession = sessions.first(where: { $0.id == sessionId })
 
@@ -70,7 +72,17 @@ class ChatManager: ObservableObject {
         isLoading = false
     }
 
+    func loadEarlier() async {
+        guard let before = olderPage, let id = currentSession?.id, !isLoading else { return }
+        isLoading = true; defer { isLoading = false }
+        do {
+            let page = try await apiService.fetchSessionMessages(sessionId: id, before: before)
+            guard currentSession?.id == id else { return }
+            messages.insert(contentsOf: page.messages, at: 0); olderPage = page.before
+        } catch { self.error = error.localizedDescription }
+    }
     func startNewSession() async {
+        olderPage = nil
         // Clear current session to start fresh
         currentSession = nil
         messages = []
@@ -98,6 +110,7 @@ class ChatManager: ObservableObject {
     }
 
     func startNewChat() {
+        olderPage = nil
         currentSession = nil
         messages = []
         HapticManager.shared.impact(.light)

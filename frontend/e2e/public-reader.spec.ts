@@ -71,3 +71,32 @@ test('a visitor can open a specific page of an original PDF on mobile', async ({
   await expect(page.locator('.reader-page-text')).toContainText('713');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('a selected chapter uses the original physical page in the reader and original file', async ({ page }) => {
+  await page.goto(address);
+  await page.getByLabel('Open a document', { exact: true }).setInputFiles(path.resolve(__dirname, '../../dev/fixtures/long-course-pack.pdf'));
+  const picker = page.getByRole('dialog', { name: 'Choose study pages' });
+  await picker.getByLabel('From page').fill('22');
+  await picker.getByLabel('To page').fill('25');
+  await expect(picker.getByRole('status')).toContainText('4 searchable pages');
+  await picker.getByRole('button', { name: 'Add selected pages' }).click();
+  const controls = page.getByRole('group', { name: 'Page controls' });
+  await expect(controls).toContainText('Page 22 of 25');
+  await expect(controls.getByLabel('Previous page')).toBeDisabled();
+  await controls.getByLabel('Next page').click();
+  await expect(controls.getByLabel('Open original file')).toHaveAttribute('href', /#page=23$/);
+});
+
+test('image-only pages stay readable and a reader sees the search coverage before importing', async ({ page }) => {
+  await page.goto(address);
+  await page.getByLabel('Open a document', { exact: true }).setInputFiles(path.resolve(__dirname, '../../dev/fixtures/mixed-text-figure.pdf'));
+  const picker = page.getByRole('dialog', { name: 'Choose study pages' });
+  await expect(picker.getByRole('status')).toContainText('1 searchable page. Image-only or blank pages: 2');
+  await picker.getByLabel('From page').fill('2');
+  await expect(picker.getByRole('status')).toContainText('no searchable text');
+  await picker.getByRole('button', { name: 'Add selected pages' }).click();
+  await expect(page.getByRole('img', { name: 'Original PDF, page 2' })).toBeVisible();
+  await page.getByLabel('Ask this document').fill('What do the axes measure?');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(page.getByText('These pages have no searchable text. Open the original PDF to read them.')).toBeVisible();
+});

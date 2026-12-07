@@ -30,6 +30,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   for (const [id, { answer }] of Object.entries(results)) {
     if (!answer) continue;
     const split = Object.keys(fixture.classes).find(key => fixture.classes[key].cases.some(c => c[0] === id));
-    console.log(JSON.stringify(scoreCase(split, id, answer)));
+    if (split) console.log(JSON.stringify(scoreCase(split, id, answer)));
   }
 }

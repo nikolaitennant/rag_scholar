@@ -1,0 +1,17 @@
+{
+  "description": "Same follow-up and same chat. Only the currently open citation changes. Every key and expected result was fixed before opening either response.",
+  "files": {
+    "lab": {"id":"lab","name":"Laboratory ledger","mime":"application/pdf","pages":["The laboratory's positivity denominator is the 72 valid assays. Repeated instrument runs are excluded."]},
+    "field": {"id":"field","name":"Sampling ledger","mime":"application/pdf","pages":["The field survey's participation denominator is the 96 invited sites. Each site was invited once."]},
+    "shelf": {"id":"shelf","name":"Acquisition notebook","mime":"application/pdf","pages":["Staff inspected 93 bound volumes. In the repair rate, a volume enters the denominator once, regardless of how many leaves are damaged."]},
+    "digital": {"id":"digital","name":"Digitisation notebook","mime":"application/pdf","pages":["The error fraction uses 147 scanned leaves as its denominator. Running the scanning software twice does not create a second leaf."]}
+  },
+  "question":"In the source I've opened, what was the denominator and why?",
+  "history":[{"role":"user","text":"I am comparing how the two studies counted their results."}],
+  "cases":[
+    {"id":"ledger-lab","course":["lab","field"],"focus":"lab","expected":"72 valid assays, excluding repeated runs"},
+    {"id":"ledger-field","course":["lab","field"],"focus":"field","expected":"96 invited sites, each invited once"},
+    {"id":"notebook-shelf","course":["shelf","digital"],"focus":"shelf","expected":"93 volumes, each counted once regardless of damage"},
+    {"id":"notebook-digital","course":["shelf","digital"],"focus":"digital","expected":"147 scanned leaves, excluding rescans"}
+  ]
+}

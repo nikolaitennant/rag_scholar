@@ -16,10 +16,11 @@ async function register(page: Page, quotation: string, citedPage?: number) {
     page.getByRole('button', { name: /^create account$/i }).click(),
   ]);
   expect(signUp.ok()).toBe(true);
-  const { localId } = await signUp.json();
+  const { localId, idToken } = await signUp.json();
   // Emulator users can exercise consent, file ownership and the citation UI without a paid model call.
   await page.route('**/study', async route => {
     const request = route.request();
+    const draft = request.postDataJSON();
     expect(request.postDataJSON().semanticConsentVersion).toBe(2);
     const url = 'http://127.0.0.1:18080/v1/projects/demo-rag-scholar/databases/(default)/documents/readerNotebooks/' + localId + '/sources/1';
     const saved = await page.request.get(url, { headers: { Authorization: request.headers().authorization } });
@@ -28,11 +29,17 @@ async function register(page: Page, quotation: string, citedPage?: number) {
     const storedText = fields.text.stringValue;
     expect(citedPage ? storedText.split('\f')[citedPage - 1] : storedText).toContain(quotation);
     const source = fields.name.stringValue;
-    await route.fulfill({ json: { content: quotation + ' [CITE:1]', citations: [{
+    const reply = { content: quotation + ' [CITE:1]', citations: [{
       id: '1', source, document_id: fields.sourceKey.stringValue, document_type: source.split('.').pop(), preview: quotation, page: citedPage,
-    }] } });
+    }] };
+    if (draft.turnId) {
+      const { savedFixtureTurn } = await import('../../dev/test-turn-history.mjs');
+      await savedFixtureTurn(localId, request.headers().authorization.slice(7), draft, reply);
+    }
+    await route.fulfill({ json: reply });
   });
   await page.getByRole('button', { name: 'Chat', exact: true }).filter({ visible: true }).click();
+  return { localId, idToken };
 }
 
 test.describe('touchscreen workspace', () => {
@@ -103,7 +110,7 @@ test('a new reader can follow an answer back to their original document', async 
   const answer = page.locator('.citation-content:visible').first();
   await expect(answer).toContainText('37', { timeout: 100_000 });
   await answer.getByRole('button', { name: filename }).click();
-  const source = page.getByRole('dialog');
+  const source = page.getByRole('complementary', {name: 'Source passage from ' + filename});
   await expect(source.locator('blockquote')).toContainText('37');
   const original = source.getByRole('link', { name: 'Open original file' });
   await expect(original).toBeVisible();
@@ -112,6 +119,11 @@ test('a new reader can follow an answer back to their original document', async 
   const href = await original.getAttribute('href');
   const originalText = await page.evaluate(async url => (await fetch(url!)).text(), href);
   expect(originalText).toBe(text);
+  await test.info().attach('Desktop chat and open source', { body: await page.screenshot(), contentType: 'image/png' });
+  await input.fill('Why did they use that exposure?');
+  await input.press('Enter');
+  await expect(source).toBeVisible();
+  await expect(input).toBeEnabled();
 
   await source.getByRole('button', { name: 'Close source' }).click();
   await page.reload();
@@ -127,12 +139,14 @@ test('a phone reader can recover from an oversized pack without losing a saved r
   await add('instrument-notes.pdf');
   await expect(library.getByRole('status')).toHaveText('Ready to ask about instrument-notes.pdf');
   await add('long-course-pack.pdf');
-  await expect(library.getByRole('alert')).toContainText('25 pages');
-  await expect(library.getByRole('alert')).toContainText('Export the chapter');
-  await expect(library.getByRole('status')).toHaveText('Ready to ask about instrument-notes.pdf');
-  await add('extended-field-notes.pdf');
+  const picker = page.getByRole('dialog', {name:'Choose study pages'});
+  await expect(picker).toContainText('25 pages');
+  await picker.getByLabel('From page').fill('23');
+  await picker.getByLabel('To page').fill('25');
+  await expect(picker.getByRole('status')).toContainText('3 searchable pages');
+  await picker.getByRole('button', {name:'Add selected pages'}).click();
   await expect(library.getByRole('status')).toHaveText('2 documents available');
-  await expect(page.getByText(/Export the chapter/)).toHaveCount(0);
+
 });
 
 test('a phone reader can open the highlighted PDF passage from chat and return to the answer', async ({ page }) => {
@@ -247,4 +261,36 @@ test('workspace search opens the selected reading when no class is selected', as
   const reader = await popup;
   await expect(reader.getByText('A transect covers twenty metres.', { exact: false }).first()).toBeVisible();
   await reader.close();
+});
+
+test('a returning student can page back through a semester and open an early citation', async ({page}) => {
+  test.setTimeout(75000);
+  const {localId, idToken} = await register(page, 'The collection has 73 folios.');
+  const file = 'Folio catalogue.txt', quote = 'The collection has 73 folios.';
+  await page.getByLabel('Add a document', {exact:true}).last().setInputFiles({name:file,mimeType:'text/plain',buffer:Buffer.from(quote)});
+  await expect(page.getByText('Ready to ask about ' + file).filter({visible:true})).toBeVisible();
+  const base = 'projects/demo-rag-scholar/databases/(default)/documents', rest = 'http://127.0.0.1:18080/v1/';
+  const headers = {Authorization:'Bearer '+idToken};
+  const reading = await (await page.request.get(rest+base+'/readerNotebooks/'+localId+'/sources/1',{headers})).json();
+  const thread = base+'/studyWorkspaces/'+localId+'/threads/'+randomUUID();
+  const stamp = '2026-09-01T09:00:00Z';
+  const str = (stringValue:string)=>({stringValue});
+  const citation = {id:'1',document_id:reading.fields.sourceKey.stringValue,source:file,preview:quote,page:1};
+  const count = 46;
+  const records = Array.from({length:count},(_,i)=>({update:{name:thread+'/turns/'+randomUUID(),fields:{
+    ordinal:{integerValue:''+(i+1)},started:str(stamp),finished:str(stamp),course:str(''),status:str('ready'),
+    question:str('Seminar '+(i+1)),answer:str(JSON.stringify({content:(i ? 'Archival notes. '.repeat(810) : quote)+' [CITE:1]',citations:[citation]}))
+  }}}));
+  const write = await page.request.post(rest+base+':commit',{headers,data:{writes:[
+    {update:{name:thread,fields:{name:str('A term of archive work'),course:str(''),created:str(stamp),updated:str(stamp),
+      started:str(stamp),pending:str(''),count:{integerValue:String(count)}}}},...records]}});
+  expect(write.ok()).toBe(true);
+  await page.reload();
+  await page.getByRole('button',{name:'A term of archive work'}).click();
+  const previous = page.getByRole('button',{name:'Show earlier messages'});
+  await previous.click(); await expect(page.getByText('Seminar 7',{exact:true})).toBeAttached();
+  await previous.click(); await expect(page.getByText('Seminar 1',{exact:true})).toBeAttached();
+  const first = page.getByRole('log').locator('.studio-turn[data-speaker="assistant"]').first();
+  await first.getByRole('button',{name:file+' · p. 1'}).click();
+  await expect(page.getByRole('complementary',{name:'Source passage from '+file}).locator('mark')).toHaveText(quote);
 });

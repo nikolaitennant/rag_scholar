@@ -18,6 +18,7 @@ struct NotebookReaderView: View {
     @State private var notice = ""
     @State private var showLibrary = false
     @State private var showImport = false
+    @State private var pickedReading: PickedReading?
     @State private var showEvidence = false
     @State private var showLogin = false
     @State private var showRemove = false
@@ -111,9 +112,13 @@ struct NotebookReaderView: View {
             .fileImporter(isPresented: $showImport, allowedContentTypes: [.pdf,.plainText,UTType(filenameExtension: "md") ?? .plainText]) { result in
                 do {
                     guard documents.filter({ $0.original != nil }).count < 6 else { throw ReadingError.full }
-                    let file = try ReadingSource.open(result.get())
-                    documents.append(file); choose(file)
+                    pickedReading = try PickedReading(result.get())
                 } catch { if (error as NSError).code != NSUserCancelledError { notice = error.localizedDescription } }
+            }
+            .sheet(item: $pickedReading) { picked in
+                ChapterImportView(file: picked, className: nil) { file, _ in
+                    documents.append(file); choose(file); pickedReading = nil
+                }
             }
             .confirmationDialog("Remove this document from your saved library?", isPresented: $showRemove) {
                 Button("Remove", role: .destructive) { Task { await remove() } }
@@ -157,7 +162,13 @@ struct NotebookReaderView: View {
 
     @ViewBuilder private func fileActions(_ file: ReadingSource) -> some View {
         HStack {
-            Text(file.mime == "application/pdf" ? "\(file.pages.count) pages" : "Text document").foregroundStyle(.secondary)
+            if file.mime == "application/pdf" {
+                VStack(alignment: .leading) {
+                    Text("Pages \(file.firstPage ?? 1)–\(file.pages.count) of \(file.totalPages ?? file.pages.count)")
+                    Text(file.searchSummary).font(.caption)
+                    Button("Open original PDF") { showOriginal = true }
+                }
+            } else { Text("Text document").foregroundStyle(.secondary) }
             Spacer()
             if file.slot == nil {
                 Button("Save to library") {
@@ -184,7 +195,7 @@ struct NotebookReaderView: View {
                         }
                     }
                 }
-                Text("Questions run on your device. Sign in to save up to 12 documents across devices.").font(.footnote).foregroundStyle(.secondary)
+                Text("Study answers use the readings you select. Sign in to save up to 12 documents across devices.").font(.footnote).foregroundStyle(.secondary)
             }.navigationTitle("Documents").toolbar { Button("Done") { showLibrary = false } }
         }.presentationDetents([.medium,.large])
     }
@@ -216,7 +227,7 @@ struct NotebookReaderView: View {
             Group {
                 if let file = source, let bytes = file.original {
                     if file.mime == "application/pdf" {
-                        ReadingPDFView(page: result?.page ?? 1, quote: result?.passage) { PDFDocument(data: bytes) }
+                        ReadingPDFView(page: result?.page ?? file.firstPage ?? 1, quote: result?.passage) { PDFDocument(data: bytes) }
                             .id(file.id)
                     }
                     else { ScrollView { Text(String(decoding: bytes, as: UTF8.self)).textSelection(.enabled).padding() } }
@@ -232,6 +243,9 @@ struct NotebookReaderView: View {
     private func ask(_ query: String) {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let source, !busy, !q.isEmpty else { return }
+        guard source.pages.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            notice = source.searchSummary; return
+        }
         guard q.utf16.count <= 1800 else { notice = "Keep your question under 1,800 characters."; return }
         guard let uid = authentication.user?.uid else { showLogin = true; return }
         guard source.id == "ingenuity-flight-note" || source.slot != nil else {

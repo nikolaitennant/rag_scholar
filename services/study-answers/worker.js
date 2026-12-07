@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { accountLimits, isStudyOwner, StudyBudget } from './allowance.js';
-import { loadClass, makeLibrary, StudyError } from './library.js';
+import { turnStore } from './turn-store.js';
+import { loadClass, makeLibrary, unavailablePages, StudyError } from './library.js';
 import { initialQuery, openAI, passageResults, studyAnswer } from './agent.js';
 import { embed, indexPassages, queryEmbeddings } from './embeddings.js';
 import sample from '../../frontend/public/examples/ingenuity-flight-note.md';
@@ -16,6 +17,28 @@ const exampleReading = { id: 'ingenuity-flight-note', name: 'Ingenuity’s first
 
 export class Allowance extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.budget = new StudyBudget(ctx.storage, Boolean(env.STUDY_OWNER_UID)); }
+  // Short-lived recovery buffer for an already-generated answer, scoped to one user.
+  // Firestore remains authoritative. An outage during finalisation must not trigger a second inference.
+  async remember(key, result) {
+    const expiry = Date.now() + 7 * 60 * 1000;
+    const scheduled = await this.ctx.storage.getAlarm();
+    if (!scheduled || scheduled > expiry) await this.ctx.storage.setAlarm(expiry);
+    await this.ctx.storage.put('reply:' + key, { result, expiry });
+  }
+  async recover(key) {
+    const row = await this.ctx.storage.get('reply:' + key);
+    return row && row.expiry > Date.now() ? row.result : null;
+  }
+  forget(key) { return this.ctx.storage.delete('reply:' + key); }
+  async alarm() {
+    const rows = await this.ctx.storage.list({prefix: 'reply:'});
+    let next = Infinity;
+    for (const [key,row] of rows) {
+      if (row.expiry <= Date.now()) await this.ctx.storage.delete(key);
+      else next = Math.min(next,row.expiry);
+    }
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+  }
   settle(id, cost) { return this.budget.settle(id, cost); }
   // Old in-flight worker versions can still consume a non-refundable question during a rollout.
   question(uid) { return Boolean(this.budget.beginQuestion(uid)); }
@@ -51,17 +74,28 @@ async function readRequest(request, indexOnly) {
     if (body[key] != null && (typeof body[key] !== 'string' || !/^[\w-]{1,100}$/.test(body[key])))
       throw new StudyError(400, 'Reopen your study workspace and try again.');
   }
+  if (body.turnId != null && (indexOnly || !body.sessionId || body.sourceId || typeof body.turnId !== 'string'
+      || !/^[0-9a-f-]{36}$/i.test(body.turnId))) throw new StudyError(400, 'Choose a valid study turn.');
   const previous = !body.sessionId && !body.classId && typeof body.previous?.question === 'string' && typeof body.previous?.answer === 'string'
     ? [{ role: 'user', text: body.previous.question.slice(0, 600) }, { role: 'assistant', text: body.previous.answer.slice(0, 850) }] : [];
   const semantic = body.semanticConsentVersion === 2;
   if (indexOnly && (!semantic || !body.sourceId || body.sessionId))
     throw new StudyError(400, 'Choose a saved reading and allow semantic search first.');
-  return { previous, semantic, question: indexOnly ? '' : body.question.trim(), classId: body.classId ?? null,
+  const focus = body.focus && typeof body.focus.source === 'string' && /^[\w-]{1,100}$/.test(body.focus.source)
+    && Number.isSafeInteger(body.focus.page) && body.focus.page > 0 && body.focus.page <= 60000
+    ? { source: body.focus.source, page: body.focus.page, quote: typeof body.focus.quote === 'string' ? body.focus.quote.slice(0, 280) : '' } : undefined;
+  return { previous, semantic, focus, turnId: body.turnId, continuing: body.continuing === true, question: indexOnly ? '' : body.question.trim(), classId: body.classId ?? null,
     sessionId: body.sessionId ?? null, sourceId: body.sourceId ?? null };
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const work = respond(request, env);
+    ctx.waitUntil(work.then(() => {}, () => {}));
+    return work;
+  },
+};
+async function respond(request, env) {
     const origin = request.headers.get('Origin');
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     if (origins.has(origin)) Object.assign(headers, { 'Access-Control-Allow-Origin': origin,
@@ -88,7 +122,8 @@ export default {
       owner = isStudyOwner(payload, env.STUDY_OWNER_UID);
     } catch { return reply({ error: 'Your sign-in expired. Sign in again.' }, 401); }
     const budget = env.QUOTA.getByName('study-pilot');
-    let slot;
+    let slot, store, claimed, delivery, deliveryKey;
+    let savingAnswer = false;
     let answered = false;
     try {
       const burst = await env.STUDY_RATE.limit({ key: uid });
@@ -97,9 +132,16 @@ export default {
         return reply({ error: 'Too many study requests. Try again in a minute.' }, 429);
       }
       if (allowanceOnly) return reply(await budget.allowance(uid, owner));
-      const { question, classId, sessionId, sourceId, previous, semantic } = await readRequest(request, indexOnly);
+      const { question, classId, sessionId, sourceId, previous, semantic, focus, turnId, continuing } = await readRequest(request, indexOnly);
       if (!env.OPENAI_API_KEY) throw new StudyError(503, 'The shared OpenAI service has not been connected.');
       const limits = accountLimits(owner);
+      if (turnId) {
+        store = turnStore(uid, bearer[1], sessionId);
+        delivery = env.QUOTA.getByName('turn-delivery:' + uid);
+        deliveryKey = sessionId + ':' + turnId;
+        const previousResult = await store.lookup(turnId, question, classId, () => delivery.recover(deliveryKey));
+        if (previousResult) { await delivery.forget(deliveryKey).catch(() => {}); return reply(previousResult); }
+      }
       if (indexOnly) {
         if (!await budget.indexing(uid, owner)) throw new StudyError(429, 'You have used your ' + limits.indexes + ' document indexing requests for today.');
       } else if (!await budget.attempt(uid, owner)) {
@@ -107,9 +149,29 @@ export default {
       }
       const workspace = !indexOnly && sourceId === exampleReading.id && !classId && !sessionId
         ? { name: 'NASA sample', history: [], files: [exampleReading] }
-        : await loadClass(uid, bearer[1], classId, sessionId, sourceId, fetch, semantic);
+        : await loadClass(uid, bearer[1], classId, sessionId, sourceId, fetch, semantic, Boolean(turnId));
+      if (turnId) {
+        const turn = await store.begin(turnId, question, classId, workspace.legacy, continuing);
+        if (turn.result) return reply(turn.result);
+        claimed = turnId;
+        workspace.history = [...workspace.history, ...await store.recent()].sort((a,b) => (a.at || '').localeCompare(b.at || '')).slice(-8)
+          .map(({ role, text }) => ({ role, text }));
+      }
+      async function deliver(result) {
+        if (claimed) {
+          savingAnswer = true;
+          await delivery.remember(deliveryKey, result);
+          await store.finish(claimed, result);
+          await delivery.forget(deliveryKey).catch(() => {});
+        }
+        return reply(result);
+      }
       if (previous.length) workspace.history = previous;
       if (!indexOnly) {
+        const notice = unavailablePages(workspace.files, question);
+        if (notice) return await deliver({ content: notice, citations: [], retrieval: { mode: 'no-text' } });
+        if (workspace.files.length && !workspace.files.some(file => file.pages.some(page => page.trim())))
+          return await deliver({ content: 'These readings have no searchable text. Open the original PDF or add pages with a text layer.', citations: [], retrieval: { mode: 'no-text' } });
         slot = await budget.beginQuestion(uid, owner);
         if (!slot) throw new StudyError(429, 'You have used your ' + limits.answers + ' study answers for today. Your allowance renews at midnight UTC.');
       }
@@ -118,7 +180,7 @@ export default {
         embedding: micros => budget.embedding(micros, owner),
         settle: (id, cost) => budget.settle(id, cost),
       };
-      const retrieval = {};
+      const retrieval = { focus };
       let status = { mode: workspace.files.length ? 'keyword' : 'no-readings' };
       if (semantic && workspace.files.length) {
         retrieval.library = makeLibrary(workspace.files);
@@ -135,7 +197,7 @@ export default {
         } catch (error) {
           if (indexOnly || error.code !== 'embedding_limit') throw error;
           const matches = retrieval.library.seed(query, undefined, { currentQuestion: question, keywordOnly: true });
-          return reply({ ...passageResults(matches, true, question), retrieval: { mode: 'keyword', reason: 'embedding_limit' } });
+          return await deliver({ ...passageResults(matches, true, question), retrieval: { mode: 'keyword', reason: 'embedding_limit' } });
         }
       }
       if (indexOnly) return reply({ retrieval: status });
@@ -152,12 +214,16 @@ export default {
           status = { mode: 'keyword', reason: error.code };
         }
       }
-      return reply({ ...result, retrieval: status });
+      return await deliver({ ...result, retrieval: status });
     } catch (error) {
+      if (claimed && !savingAnswer) {
+        const failure = error instanceof StudyError ? error : new StudyError(503, 'This question could not be completed.');
+        try { await store.finish(claimed, null, failure); } catch { /* A removed thread cannot be written again. */ }
+      }
+      if (savingAnswer) answered = false;
       if (error instanceof StudyError) return reply({ error: error.message }, error.status);
       return reply({ error: 'The study service could not finish this answer. Please try again.' }, 503);
     } finally {
       if (slot) await budget.finishQuestion(slot, answered);
     }
-  },
-};
+}

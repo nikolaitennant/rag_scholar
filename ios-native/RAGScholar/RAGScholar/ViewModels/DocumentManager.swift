@@ -57,25 +57,18 @@ class DocumentManager: ObservableObject {
 
     // MARK: - Document Upload
 
-    func uploadDocument(fileURL: URL, filename: String, classId: String? = nil) async {
+    func uploadDocument(data: Data, filename: String, classId: String? = nil, prepared: ReadingSource? = nil) async -> Bool {
         isUploading = true
         uploadProgress = 0.0
         error = nil
 
         do {
-            let data = try Data(contentsOf: fileURL)
-
-            // Simulate progress (real implementation would track actual upload)
             uploadProgress = 0.3
             HapticManager.shared.impact(.light)
-
-            // Get API key from UserDefaults
-
-
             let document = try await apiService.uploadDocument(
                 file: data,
                 filename: filename,
-                collection: "database"
+                collection: "database", prepared: prepared
             )
 
             uploadProgress = 1.0
@@ -108,6 +101,7 @@ class DocumentManager: ObservableObject {
 
         isUploading = false
         uploadProgress = 0.0
+        return self.error == nil
     }
 
     // MARK: - Document Management

@@ -16,7 +16,9 @@ The web and iOS clients authenticate with Firebase before calling the answer ser
 
 The pilot caps combined generation and embedding spend at US$1.25 per day and US$8 per month. When one verified account is configured as the owner, it can make 50 requests and receive up to 25 answers per day. Its provider calls are counted separately. Only that account can draw on the final US$0.25 of the daily budget or US$2 of the monthly budget. The service reserves funds before each call and reconciles them against reported token usage.
 
-Firebase Authentication provides sign-in. Firestore stores the private classes, projects, reading material and conversations used by the web and SwiftUI apps. Each account has 12 document slots. An original can be up to 4 MB, 24 PDF pages and 60,000 bytes of extracted text. Originals larger than 768 KiB are saved in parts in one database transaction and checked when reopened. The website reads text-based PDFs, Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
+Firebase Authentication provides sign-in. Firestore stores private classes, projects, readings and conversations for both apps. Each account has 12 reading slots. A PDF can be up to 4 MB. Pick up to 24 consecutive pages and 60,000 bytes of searchable text per reading. Citations use the original PDF page numbers, and the full original remains available, including scanned pages. The web app also accepts Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
+
+Each new question and answer is saved as its own Firestore record. Both apps load 20 turns at a time and can reopen conversations saved by earlier versions. Reconnecting after a dropped acknowledgement recovers the same saved answer. On desktop, a citation can stay open beside the conversation while the student asks a follow-up.
 
 The Rewards Store uses study points. The first chat earns 10, the first reading earns 15 and the first class or project earns 20. A theme unlocked on the web is available on the same account on iPhone. Switching between owned themes is free.
 

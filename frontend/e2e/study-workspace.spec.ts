@@ -63,8 +63,11 @@ test('classes keep source-backed conversations separate and restore across a new
     expect(sent.classId).toBeTruthy();
     expect(sent.semanticConsentVersion).toBe(2);
     expect(sent.question).toMatch(/reference exposure/);
-    await route.fulfill({ json: { content: 'The exposure is 37 milliseconds. [CITE:1]',
-      citations: [{ id: '1', source: 'Optics lab.docx', document_id: sourceId, document_type: 'docx', preview: 'The Linden observatory uses a reference exposure of 37 milliseconds.' }] } });
+    const result = { content: 'The exposure is 37 milliseconds. [CITE:1]',
+      citations: [{ id: '1', source: 'Optics lab.docx', document_id: sourceId, document_type: 'docx', preview: 'The Linden observatory uses a reference exposure of 37 milliseconds.' }] };
+    const { savedFixtureTurn } = await import('../../dev/test-turn-history.mjs');
+    await savedFixtureTurn(token.localId, route.request().headers().authorization.slice(7), sent, result);
+    await route.fulfill({ json: result });
   });
   // The public document id comes from Firebase, exactly as it does for a live answer.
   const token = await fetch('http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=test', {
@@ -181,6 +184,11 @@ test('theme unlocks and the available balance follow one student between phone a
           .filter({ visible: true }).click({ timeout: 10_000 });
         await Promise.all([press(page, phoneTheme), press(desktop, desktopTheme)]);
         await expect.poll(() => arrived, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
+        // A losing transaction can retry after the winning balance is already visible.
+        // Both clients must finish the first purchase before the next theme selection.
+        await Promise.all(clients.map(p => expect(
+          p.locator('.theme-purchase:visible').filter({ hasText: 'Saving…' }),
+        ).toHaveCount(0, { timeout: 20_000 })));
       } finally {
         release();
         for (const client of clients) await client.unroute(pattern);

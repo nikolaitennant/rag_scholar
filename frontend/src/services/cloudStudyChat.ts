@@ -35,15 +35,15 @@ export async function indexSavedReading(user: User, sourceId: string) {
 
 export async function cloudStudyAnswer(
   user: User, question: string, classId: string | null, sessionId: string | null, sourceId: string | null = null,
-  previous?: { question: string; answer: string },
+  previous?: { question: string; answer: string }, turn?: { turnId: string; continuing: boolean; focus?: {source: string; page: number; quote?: string} },
 ): Promise<{ content: string; citations: Citation[] }> {
   await allowStudyAI(user.uid);
   const response = await fetch(endpoint + '/study', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await user.getIdToken() },
-    body: JSON.stringify({ question, classId, sessionId, sourceId, semanticConsentVersion: 2, previous: previous ? { question: previous.question.slice(0, 600), answer: previous.answer.slice(0, 850) } : undefined }), signal: AbortSignal.timeout(150000),
+    body: JSON.stringify({ question, classId, sessionId, sourceId, semanticConsentVersion: 2, ...turn, previous: previous ? { question: previous.question.slice(0, 600), answer: previous.answer.slice(0, 850) } : undefined }), signal: AbortSignal.timeout(150000),
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || 'The study service is unavailable. Please try again.');
+  if (!response.ok) throw Object.assign(new Error(body.error || 'The study service is unavailable. Please try again.'), { status: response.status });
   if (!body || typeof body.content !== 'string' || !Array.isArray(body.citations))
     throw new Error('The answer service returned an incomplete reply. Please try again.');
   return { content: body.content, citations: body.citations };

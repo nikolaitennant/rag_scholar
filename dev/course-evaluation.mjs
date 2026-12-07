@@ -1,4 +1,4 @@
-import { openAI, studyAnswer } from '../services/study-answers/agent.js';
+import { initialQuery, openAI, studyAnswer } from '../services/study-answers/agent.js';
 import { embed, indexPassages, queryEmbeddings } from '../services/study-answers/embeddings.js';
 import { makeLibrary } from '../services/study-answers/library.js';
 
@@ -26,16 +26,17 @@ export class EvaluationAllowance {
   }
 }
 
-export async function runCourseQuestion(question, course, documents, env, budget) {
+export async function runCourseQuestion(question, course, documents, env, budget, { history = [], focus } = {}) {
   const files = course.documents.map(id => documents[id]);
-  const workspace = { name: course.name, files, history: [] };
+  const workspace = { name: course.name, files, history };
   const library = makeLibrary(files);
   const generate = input => embed(input, env, budget);
   const indexing = await indexPassages(library, generate);
   const queries = queryEmbeddings(generate);
-  const [vector] = await queries([question]);
-  const initial = library.seed(question, vector);
-  const answer = await studyAnswer(question, workspace, body => openAI(body, env, budget), { library, initial, queries });
+  const lookup = initialQuery(question, history);
+  const [vector] = await queries([lookup]);
+  const initial = library.seed(lookup, vector, { currentQuestion: question });
+  const answer = await studyAnswer(question, workspace, body => openAI(body, env, budget), { library, initial, queries, focus });
   return {
     answer, indexing,
     initialPages: initial.map(p => p.file.id + ':' + p.page),

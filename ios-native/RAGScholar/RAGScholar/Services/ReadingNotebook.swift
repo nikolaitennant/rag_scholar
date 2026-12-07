@@ -13,6 +13,16 @@ struct ReadingSource: Identifiable {
     var partCount: Int?
     var slot: String?
     var savedAt: String?
+    var firstPage: Int?
+    var totalPages: Int?
+    var searchSummary: String {
+        let first = firstPage ?? 1
+        let selected = pages.indices.filter { $0 + 1 >= first }
+        let missing = selected.filter { pages[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map { String($0 + 1) }
+        let count = selected.count - missing.count
+        if count == 0 { return "These pages have no searchable text. You can still read the original PDF." }
+        return "\(count) searchable page" + (count == 1 ? "." : "s.") + (missing.isEmpty ? "" : " Image-only or blank pages: " + missing.joined(separator: ", ") + ".")
+    }
 
     static func firstFlight() throws -> Self {
         guard let url = Bundle.main.url(forResource: "ingenuity-flight-note", withExtension: "md") else { throw ReadingError.resources }
@@ -30,14 +40,21 @@ struct ReadingSource: Identifiable {
         return try open(data, filename: url.lastPathComponent)
     }
 
-    static func open(_ data: Data, filename: String) throws -> Self {
+    static func open(_ data: Data, filename: String, range: ClosedRange<Int>? = nil) throws -> Self {
         guard data.count <= 4 * 1024 * 1024 else { throw ReadingError.tooLarge }
         let kind = (filename as NSString).pathExtension.lowercased()
         let pages: [String], mime: String
+        var first: Int?, total: Int?
         if kind == "pdf" {
             guard let pdf = PDFDocument(data: data), !pdf.isLocked else { throw ReadingError.unreadable }
-            guard pdf.pageCount <= 24 else { throw ReadingError.tooManyPages(pdf.pageCount) }
-            pages = (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }
+            guard pdf.pageCount >= 1 else { throw ReadingError.unreadable }
+            let selection = range ?? 1...pdf.pageCount
+            guard selection.lowerBound >= 1, selection.upperBound <= pdf.pageCount, selection.count <= 24,
+                  selection.lowerBound <= 60000 else { throw ReadingError.tooManyPages(pdf.pageCount) }
+            first = selection.lowerBound; total = pdf.pageCount
+            pages = Array(repeating: "", count: selection.lowerBound - 1) + selection.map {
+                (pdf.page(at: $0 - 1)?.string ?? "").replacingOccurrences(of: "\u{c}", with: "\n")
+            }
             mime = "application/pdf"
         } else {
             guard ["md", "txt"].contains(kind), let raw = String(data: data, encoding: .utf8) else { throw ReadingError.unreadable }
@@ -45,10 +62,10 @@ struct ReadingSource: Identifiable {
             mime = kind == "md" ? "text/markdown" : "text/plain"
         }
         let text = pages.joined(separator: "\u{c}")
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReadingError.unreadable }
+        guard kind == "pdf" || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ReadingError.unreadable }
         guard text.utf8.count <= 60000 else { throw ReadingError.tooLarge }
         return Self(id: UUID().uuidString, name: String(filename.prefix(160)), mime: mime,
-                    pages: pages, original: data)
+                    pages: pages, original: data, firstPage: first, totalPages: total)
     }
 }
 
@@ -86,6 +103,7 @@ enum ReadingNotebook {
             var file = ReadingSource(id: id, name: name, mime: mime, pages: text.components(separatedBy: "\u{c}"),
                 original: inline, fileSize: d["size"] as? Int ?? inline?.count, partCount: d["partCount"] as? Int,
                 slot: record.documentID, savedAt: (d["savedAt"] as? Timestamp).map { ISO8601DateFormatter().string(from: $0.dateValue()) })
+            file.firstPage = d["firstPage"] as? Int; file.totalPages = d["totalPages"] as? Int
             if withOriginals && inline == nil { file.original = try await original(file, owner: uid) }
             result.append(file)
         }
@@ -105,6 +123,7 @@ enum ReadingNotebook {
                 guard let free = existing.first(where: { !$0.exists }) else { throw ReadingError.full }
                 var row: [String: Any] = ["sourceKey": source.id, "name": source.name, "mime": source.mime,
                     "text": source.pages.joined(separator: "\u{c}"), "savedAt": FieldValue.serverTimestamp()]
+                if let first = source.firstPage, let total = source.totalPages { row["firstPage"] = first; row["totalPages"] = total }
                 if count == 1 { row["original"] = original } else {
                     row["partCount"] = count; row["size"] = original.count
                     for index in 0..<count {
@@ -158,6 +177,7 @@ enum ReadingNotebook {
             } catch let failure { error?.pointee = failure as NSError }
             return nil
         }
+        try await StudyHistory.removeAll(user.uid)
         try await user.delete()
     }
 }

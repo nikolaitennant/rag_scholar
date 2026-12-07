@@ -16,6 +16,9 @@
 		AB3456B486D70000AAA00001 /* ingenuity-shadow.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */; };
 		AD4CB25ED9F2250EB6B9EA51 /* APIResponseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */; };
 		C052B94476B1EA1998D79DEA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B9F215BBA041DB30CFFF46D /* Foundation.framework */; };
+		B441C844C415B00000000000 /* class-evidence.json in Resources */ = {isa = PBXBuildFile; fileRef = B441C844C415E00000000000 /* class-evidence.json */; };
+		B441C844C415B00000000001 /* class-evidence-results.json in Resources */ = {isa = PBXBuildFile; fileRef = B441C844C415E00000000001 /* class-evidence-results.json */; };
+		B441C844C415B00000000002 /* open-citation-cases.json in Resources */ = {isa = PBXBuildFile; fileRef = B441C844C415E00000000002 /* open-citation-cases.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -35,6 +38,9 @@
 		AB3456F486D70000AAA00000 /* ingenuity-flight-note.md */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ingenuity-flight-note.md"; path = "../../frontend/public/examples/ingenuity-flight-note.md"; sourceTree = SOURCE_ROOT; };
 		AB3456F486D70000AAA00001 /* ingenuity-shadow.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = "ingenuity-shadow.jpg"; path = "../../frontend/public/examples/ingenuity-shadow.jpg"; sourceTree = SOURCE_ROOT; };
 		D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = APIResponseTests.swift; sourceTree = "<group>"; };
+		B441C844C415E00000000000 /* class-evidence.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "class-evidence.json"; path = "../../dev/fixtures/class-evidence.json"; sourceTree = SOURCE_ROOT; };
+		B441C844C415E00000000001 /* class-evidence-results.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "class-evidence-results.json"; path = "../../dev/fixtures/class-evidence-results.json"; sourceTree = SOURCE_ROOT; };
+		B441C844C415E00000000002 /* open-citation-cases.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "open-citation-cases.json"; path = "../../dev/fixtures/open-citation-cases.json"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -73,6 +79,9 @@
 			isa = PBXGroup;
 			children = (
 				D000C74273F7A4ECC0C9AC2C /* APIResponseTests.swift */,
+				B441C844C415E00000000002 /* open-citation-cases.json */,
+				B441C844C415E00000000001 /* class-evidence-results.json */,
+				B441C844C415E00000000000 /* class-evidence.json */,
 			);
 			path = RAGScholarTests;
 			sourceTree = "<group>";
@@ -222,6 +231,9 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B441C844C415B00000000002 /* open-citation-cases.json in Resources */,
+				B441C844C415B00000000001 /* class-evidence-results.json in Resources */,
+				B441C844C415B00000000000 /* class-evidence.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -384,7 +396,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 246X8X6457;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -416,7 +428,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 246X8X6457;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;

@@ -49,6 +49,9 @@ const serverAPI = {
     session_id?: string;
     class_id?: string;
     class_name?: string;
+    chat_name?: string;
+    continuing?: boolean;
+    focus?: {source: string; page: number; quote?: string};
     domain_type?: string;
     k?: number;
   }): Promise<ChatResponse> => {

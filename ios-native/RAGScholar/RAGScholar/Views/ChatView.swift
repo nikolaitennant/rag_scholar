@@ -33,6 +33,10 @@ struct ChatView: View {
                                     Color.clear
                                         .frame(height: geometry.size.height * 0.35)
                                 } else {
+                                    if chatManager.olderPage != nil {
+                                        Button("Show earlier messages") { Task { await chatManager.loadEarlier() } }
+                                            .disabled(chatManager.isLoading)
+                                    }
                                     ForEach(chatManager.messages) { message in
                                         MessageBubble(message: message)
                                             .id(message.id)
@@ -58,7 +62,7 @@ struct ChatView: View {
                         .onAppear {
                             scrollProxy = proxy
                         }
-                        .onChange(of: chatManager.messages.count) { _, _ in
+                        .onChange(of: chatManager.messages.last?.id) { _, _ in
                             scrollToBottom(proxy: proxy)
                         }
 

@@ -135,3 +135,19 @@
 .study-permission div { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.2rem; }
 .study-permission button { padding: .55rem .85rem; border: 1px solid currentColor; border-radius: .5rem; }
 .study-permission button:last-child { background: CanvasText; color: Canvas; }
+
+.reading-chapter { margin: auto; width: min(29rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; border: 1px solid #b8afb8; border-radius: .85rem; padding: 1.5rem; background: Canvas; color: CanvasText; }
+.reading-chapter::backdrop { background: rgb(15 12 18 / 55%); }
+.reading-chapter h2 { font-size: 1.35rem; font-weight: 650; }
+.reading-chapter p { margin-block: .6rem 1rem; }
+.chapter-range, .reading-chapter footer { display: flex; gap: 1rem; }
+.chapter-range label { flex: 1; min-width: 0; }
+.chapter-range input { display: block; width: 100%; border: 1px solid #8c838b; padding: .55rem; border-radius: .35rem; background: transparent; }
+.reading-chapter footer { justify-content: flex-end; }
+.reading-chapter button { padding: .6rem .8rem; border-radius: .4rem; }
+.reading-chapter button:last-child { background: #534264; color: white; }
+.reading-chapter button:disabled { opacity: .5; }
+
+.reader-select-range { display: inline-flex; align-items: center; min-height: 44px; font-size: .84rem; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.reader-select-range:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.study-older-turns { align-self: center; padding: .6rem; text-decoration: underline; }

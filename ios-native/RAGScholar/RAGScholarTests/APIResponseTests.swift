@@ -46,15 +46,21 @@ final class APIResponseTests: XCTestCase {
         XCTAssertEqual(phone.earnedPoints, 35)
     }
 
-    func testOversizedCoursePackExplainsHowToImportAChapter() {
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
-        let data = renderer.pdfData { context in
-            for _ in 0..<25 { context.beginPage() }
+    func testCoursePackRetainsOriginalPageNumbersAndReportsScans() throws {
+        let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 220, height: 320)).pdfData { context in
+            for number in 1...42 {
+                context.beginPage()
+                if number == 31 { ("Referenced on page 31" as NSString).draw(at: CGPoint(x: 12,y: 25), withAttributes: nil) }
+            }
         }
-        XCTAssertThrowsError(try ReadingSource.open(data, filename: "Course pack.pdf")) { error in
-            XCTAssertTrue(error.localizedDescription.contains("25 pages"))
-            XCTAssertTrue(error.localizedDescription.contains("Export the chapter"))
-        }
+        XCTAssertThrowsError(try ReadingSource.open(data, filename: "Course pack.pdf"))
+        let chapter = try ReadingSource.open(data, filename: "Course pack.pdf", range: 30...32)
+        XCTAssertEqual(chapter.firstPage, 30); XCTAssertEqual(chapter.totalPages, 42)
+        XCTAssertEqual(chapter.pages.count, 32); XCTAssertTrue(chapter.pages[30].contains("page 31"))
+        XCTAssertTrue(chapter.searchSummary.contains("1 searchable page"))
+        XCTAssertTrue(chapter.searchSummary.contains("30, 32"))
+        let scan = try ReadingSource.open(data, filename: "Course pack.pdf", range: 32...32)
+        XCTAssertEqual(scan.original, data); XCTAssertTrue(scan.searchSummary.contains("no searchable text"))
     }
 
     func testCitedPDFOpensTheRightPageAndHighlightsOnlyAnUnambiguousQuote() throws {
@@ -84,6 +90,47 @@ final class APIResponseTests: XCTestCase {
         ReadingPDFView.open(page: 2, quote: "three minutes", in: view)
         XCTAssertTrue(view.highlightedSelections?.isEmpty ?? true)
         XCTAssertEqual(view.currentPage, document.page(at: 1))
+    }
+
+    func testRecordedCourseAnswersOpenTheCitedPageAndQuoteInPDFKit() throws {
+        struct Course: Decodable { let files: [String: [String]] }
+        struct Dataset: Decodable { let classes: [String: Course] }
+        struct Reading: Decodable { let pages: [String] }
+        struct Pairs: Decodable { let files: [String: Reading] }
+        struct Reference: Decodable { let document_id: String; let page: Int; let preview: String }
+        struct Answer: Decodable { let citations: [Reference] }
+        struct Result: Decodable { let answer: Answer }
+        func fixture<T: Decodable>(_ name: String, _ type: T.Type) throws -> T {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+            return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+        }
+        let courses = try fixture("class-evidence", Dataset.self)
+        var sources = try fixture("open-citation-cases", Pairs.self).files.mapValues(\.pages)
+        for course in courses.classes.values {
+            for (id, file) in course.files { sources[id] = Array(file.dropFirst()) }
+        }
+        let answers = try fixture("class-evidence-results", [String: Result].self)
+        let references = answers.values.flatMap { $0.answer.citations }
+        let originals = sources.mapValues { pages in
+            UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 1400, height: 600)).pdfData { context in
+                for text in pages {
+                    context.beginPage()
+                    (text as NSString).draw(at: CGPoint(x: 20, y: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 12)])
+                }
+            }
+        }
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        view.displayMode = .singlePage
+        XCTAssertEqual(references.count, 36)
+        for ref in references {
+            let bytes = try XCTUnwrap(originals[ref.document_id])
+            let document = try XCTUnwrap(PDFDocument(data: bytes))
+            view.document = document
+            view.layoutIfNeeded()
+            ReadingPDFView.open(page: ref.page, quote: ref.preview, in: view)
+            XCTAssertEqual(view.currentPage, document.page(at: ref.page - 1), ref.document_id)
+            XCTAssertEqual(view.highlightedSelections?.first?.string, ref.preview, ref.document_id)
+        }
     }
 
     func testStudyServicePreservesQuotedEvidenceAndReportsItsBudget() throws {
@@ -149,10 +196,20 @@ final class APIResponseTests: XCTestCase {
         let source = ReadingSource(id:UUID().uuidString,name:"Observatory.txt",mime:"text/plain",pages:[text],original:Data(text.utf8))
         _ = try await ReadingNotebook.save(source, owner:user.uid)
         _ = try await call("/documents/\(source.id)/assign-class","POST",["class_id":courseID,"operation":"add"])
-        let reply = try await StudyWorkspace.reply(user.uid, data: ["query": "What reference exposure does the Linden observatory use?", "class_id": courseID]) { _, classID, sessionID in
-            XCTAssertEqual(classID, courseID)
-            XCTAssertNil(sessionID)
-            return ("37 milliseconds. [CITE:1]", [["id": "1", "document_id": source.id, "source": source.name, "preview": text]])
+        let reply = try await StudyWorkspace.reply(user.uid, data: ["query": "What reference exposure does the Linden observatory use?", "class_id": courseID]) { question, classID, sessionID, turn, continuing in
+            XCTAssertEqual(classID, courseID); XCTAssertFalse(continuing)
+            let session = try XCTUnwrap(sessionID)
+            let result = "37 milliseconds. [CITE:1]"
+            let citations = [["id":"1","document_id":source.id,"source":source.name,"preview":text]]
+            let encoded = try JSONSerialization.data(withJSONObject: ["content":result,"citations":citations])
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            let ref = Firestore.firestore().collection("studyWorkspaces").document(user.uid).collection("threads").document(session)
+            let batch = Firestore.firestore().batch()
+            batch.setData(["name":question,"created":stamp,"updated":stamp,"started":stamp,"pending":"","course":courseID,"count":1],forDocument:ref)
+            batch.setData(["status":"ready","ordinal":1,"started":stamp,"finished":stamp,"question":question,"course":courseID,
+                           "answer":String(decoding:encoded,as:UTF8.self)],forDocument:ref.collection("turns").document(turn))
+            try await batch.commit()
+            return (result,citations)
         }
         XCTAssertTrue((reply["response"] as? String)?.contains("37") == true)
         XCTAssertEqual((reply["citations"] as? [[String:Any]])?.first?["document_id"] as? String,source.id)
@@ -170,6 +227,61 @@ final class APIResponseTests: XCTestCase {
         let afterDeletion = try await call("/me","GET")
         XCTAssertEqual(afterDeletion["total_points"] as? Int, 45)
         try await ReadingNotebook.eraseAccount(try XCTUnwrap(account.user),password:password)
+    }
+
+    func testReopenedSemesterIncludesLegacyAndPagedCitations() async throws {
+        guard LocalDevelopment.enabled else { throw XCTSkip("Uses isolated Firebase emulators") }
+        let account = AuthenticationManager.shared
+        let email = "semester-\(UUID().uuidString)@example.test", password = UUID().uuidString
+        try await account.signUp(email: email, password: password, displayName: "Reader")
+        defer { try? account.signOut() }
+        let uid = try XCTUnwrap(account.user?.uid)
+        let db = Firestore.firestore(), session = UUID().uuidString
+        let root = db.collection("studyWorkspaces").document(uid)
+        let thread = root.collection("threads").document(session)
+        let passage = "The original count was seven."
+        let source = ReadingSource(id: UUID().uuidString, name: "Field notebook.txt", mime: "text/plain",
+                                   pages: [passage], original: Data(passage.utf8))
+        _ = try await ReadingNotebook.save(source, owner: uid)
+        let citation: [String: Any] = ["id": "1", "document_id": source.id, "source": source.name, "page": 1, "preview": passage]
+        let legacy: [String: Any] = ["id": session, "name": "Fieldwork", "messages": [
+            ["role": "assistant", "content": "Seven. [CITE:1]", "timestamp": "2025-09-01T09:00:00Z", "citations": [citation]]]]
+        let oldState = try JSONSerialization.data(withJSONObject: ["classes": [], "sessions": [legacy]])
+        try await root.setData(["version": 1, "state": String(decoding: oldState, as: UTF8.self)])
+        let stamp = "2026-01-12T10:00:00Z"
+        let batch = db.batch()
+        batch.setData(["name": "Fieldwork", "course": "", "created": stamp, "updated": stamp,
+                       "pending": "", "started": stamp, "count": 42], forDocument: thread)
+        for number in 1...42 {
+            let answer = try JSONSerialization.data(withJSONObject: [
+                "content": String(repeating: "field notes ", count: 1024), "citations": [citation]] as [String: Any])
+            batch.setData(["status": "ready", "ordinal": number, "started": stamp, "finished": stamp,
+                           "question": "Week \(number)", "course": "", "answer": String(decoding: answer, as: UTF8.self)],
+                          forDocument: thread.collection("turns").document(UUID().uuidString))
+        }
+        try await batch.commit()
+        try account.signOut()
+        try await account.signIn(email: email, password: password)
+
+        func page(_ before: Int? = nil) async throws -> [String: Any] {
+            let path = "/sessions/\(session)/messages" + (before.map { "/\($0)" } ?? "")
+            let data = try await StudyWorkspace.handle(endpoint: path, method: "GET", body: nil)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        }
+        let newest = try await page()
+        XCTAssertEqual((newest["messages"] as? [[String: Any]])?.count, 40)
+        let middle = try await page(try XCTUnwrap(newest["before"] as? Int))
+        XCTAssertEqual((middle["messages"] as? [[String: Any]])?.count, 40)
+        let oldest = try await page(try XCTUnwrap(middle["before"] as? Int))
+        let rows = try XCTUnwrap(oldest["messages"] as? [[String: Any]])
+        XCTAssertNil(oldest["before"])
+        XCTAssertEqual(rows.count, 5)
+        let saved = try XCTUnwrap((rows.first?["citations"] as? [[String: Any]])?.first)
+        let library = try await ReadingNotebook.load(uid)
+        let original = try XCTUnwrap(library.first { $0.id == saved["document_id"] as? String })
+        XCTAssertEqual(original.pages.first, saved["preview"] as? String)
+        XCTAssertEqual(original.original, Data(passage.utf8))
+        try await ReadingNotebook.eraseAccount(try XCTUnwrap(account.user), password: password)
     }
 
     func testLocalReaderCanOpenEvidenceAndReturnToTheirChat() async throws {

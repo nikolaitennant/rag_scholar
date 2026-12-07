@@ -10,6 +10,7 @@ import ReactMarkdown from 'react-markdown';
 
 
 interface MobileChatInterfaceProps {
+  earlier?: React.ReactNode;
   libraryUpload: React.ReactNode;
   messages: Message[];
   mobileInput: string;
@@ -23,7 +24,7 @@ interface MobileChatInterfaceProps {
 }
 
 export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
-  libraryUpload,
+  libraryUpload, earlier,
   messages,
   mobileInput,
   setMobileInput,
@@ -47,7 +48,7 @@ export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
       // Bring the start of a new answer into view, including when it is several screens long.
       pane.scrollTop += item.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
     }
-  }, [messages.length]);
+  }, [messages.at(-1)]);
 
   return (
     <div className="study-phone-chat">
@@ -81,6 +82,7 @@ export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
             <div className="study-empty-chat">{libraryUpload}</div>
           ) : (
             <div className="space-y-4">
+              {earlier}
               {messages.map((message, index) => (
                 <div
                   key={index} ref={index === messages.length - 1 ? lastMessage : undefined}

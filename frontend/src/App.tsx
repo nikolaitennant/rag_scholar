@@ -1,3 +1,4 @@
+import { useReadingImport } from './components/PDFChapterPicker';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { createPortal } from 'react-dom';
@@ -546,7 +547,8 @@ const AppContent: React.FC = () => {
   };
 
   // Handlers
-  const handleSendMessage = async (content: string) => {
+  const [olderPage, setOlderPage] = useState<{ id: string; before: number } | null>(null);
+  const handleSendMessage = async (content: string, citation?: import('./types').Citation) => {
     const revision = ++threadRevision.current;
     setMobilePage('chat');
     // Parse for special commands
@@ -588,6 +590,9 @@ const AppContent: React.FC = () => {
     try {
       const response = await apiService.chat({
         query: messageToSend,
+        focus: citation?.document_id ? {source: citation.document_id, page: citation.page || 1, quote: citation.preview} : undefined,
+        continuing: Boolean(currentSessionId && sessions.some(s => s.id === currentSessionId && !s.isOptimistic)),
+        chat_name: sessions.find(s => s.id === currentSessionId)?.name,
         session_id: currentSessionId || undefined,
         class_id: activeClass?.id,
         class_name: activeClass?.name, // Send the human-readable class name
@@ -653,6 +658,10 @@ const AppContent: React.FC = () => {
       // No need to refresh sessions - we update them instantly above
 
     } catch (error) {
+      if (revision === threadRevision.current) {
+        setMessages(messages);
+        if (currentSessionId) setSessionChatHistory(prev => ({...prev, [currentSessionId]: messages}));
+      }
       // If this was an optimistic session that failed, remove it from the UI
       setSessions(prev => prev.filter(session =>
         !(session.id === currentSessionId && session.isOptimistic)
@@ -703,6 +712,7 @@ const AppContent: React.FC = () => {
     apiService.getSessionMessages(sessionId)
       .then((session) => {
         if (revision !== threadRevision.current) return;
+        setOlderPage(session.before ? { id: sessionId, before: session.before } : null);
         const fresh = session.messages || [];
         setMessages(fresh);
         setSessionChatHistory(prev => ({ ...prev, [sessionId]: fresh }));
@@ -728,13 +738,30 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleUploadDocument = async (file: File, reportError: (message: string) => void = setUploadError) => {
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const earlier = olderPage && olderPage.id === currentSessionId && <button type="button" disabled={loadingEarlier} className="study-older-turns"
+    onClick={async () => {
+      const revision = threadRevision.current;
+      setLoadingEarlier(true);
+      try {
+        const batch = await apiService.getSessionMessages(olderPage.id, olderPage.before);
+        if (revision === threadRevision.current) {
+          setMessages(previous => [...batch.messages, ...previous]);
+          setOlderPage(batch.before ? { id: olderPage.id, before: batch.before } : null);
+        }
+      } catch { if (revision === threadRevision.current) setApiError('Earlier messages could not load. Try again.'); }
+      finally { setLoadingEarlier(false); }
+    }}>{loadingEarlier ? 'Loading earlier messages…' : 'Show earlier messages'}</button>;
+  const readingImport = useReadingImport();
+  const handleUploadDocument = async (file: File, reportError: (message: string) => void = setUploadError, choosePages = false) => {
     setUploadError(null);
     setIsDocumentLoading(true);
     try {
       // Always upload to 'database' collection so documents can be shared across classes
       const collection = 'database';
-      const uploadResponse = await apiService.uploadDocument(file, collection);
+      const prepared = hostedWorkspace ? await readingImport.prepare(file, choosePages) : undefined;
+      if (prepared === null) return;
+      const uploadResponse = await apiService.uploadDocument(file, collection, prepared);
       // Refresh document list
       await loadDocuments();
 
@@ -1142,7 +1169,7 @@ const AppContent: React.FC = () => {
       case 'chat':
         return (
           <MobileChatInterface
-            libraryUpload={libraryUpload}
+            libraryUpload={libraryUpload} earlier={earlier}
             messages={messages}
             mobileInput={mobileInput}
             setMobileInput={setMobileInput}
@@ -2034,6 +2061,7 @@ const AppContent: React.FC = () => {
       paddingLeft: 'env(safe-area-inset-left)',
       paddingRight: 'env(safe-area-inset-right)'
     }}>
+      {readingImport.picker}
       <div className="h-screen flex">
       {/* API Error Banner */}
       {(apiError || uploadError) && (
@@ -2066,8 +2094,8 @@ const AppContent: React.FC = () => {
         onSearch={() => setShowGlobalSearch(true)} onScope={() => setShowClassSwitcher(true)}
         onSettings={() => setSettingsOpen(true)} onTools={() => { setSidebarOpen(true); setLibraryToolsOpen(true); }}
         upload={libraryUpload} detail={['classes','docs','rewards','settings'].includes(mobilePage) ? renderMobilePage() : null}
-        chat={<ChatInterface
-              libraryUpload={libraryUpload}
+        chat={<ChatInterface key={(activeClass?.id ?? 'all') + (currentSessionId ?? 'new')}
+              libraryUpload={libraryUpload} earlier={earlier}
               messages={messages}
               onSendMessage={handleSendMessage}
               isLoading={isChatLoading}

@@ -1,3 +1,4 @@
+import { removeThreads } from './studyHistory';
 import {
   Bytes,
   collection,
@@ -13,7 +14,7 @@ import {
 } from 'firebase/firestore';
 import { creditUpload } from './themeRewards';
 import { readWord } from './passageWord';
-import { readPDF } from './passagePDF';
+import { readPDF, type ChapterRange } from './passagePDF';
 import firebaseApp, { auth } from '../config/firebase';
 import { indexSavedReading } from './cloudStudyChat';
 import { deleteUser, EmailAuthProvider, reauthenticateWithCredential, User } from 'firebase/auth';
@@ -23,6 +24,8 @@ export interface ReaderSource {
   name: string;
   mime: string;
   pages: string[];
+  firstPage?: number;
+  totalPages?: number;
   original?: Blob;
   slot?: string;
   fileSize?: number;
@@ -35,7 +38,7 @@ const slots = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const ref = (uid: string, slot: string) => doc(db, 'readerNotebooks', uid, 'sources', slot);
 const savedFileLimit = 768 * 1024;
 
-export async function importSource(file: File): Promise<ReaderSource> {
+export async function importSource(file: File, range?: ChapterRange): Promise<ReaderSource> {
   if (file.size > 4 * 1024 * 1024) throw new Error('Choose a file smaller than 4 MB.');
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (!['pdf', 'docx', 'md', 'txt'].includes(extension || ''))
@@ -48,14 +51,10 @@ export async function importSource(file: File): Promise<ReaderSource> {
         : extension === 'md'
           ? 'text/markdown'
           : 'text/plain';
-  const pages =
-    extension === 'pdf'
-      ? await readPDF(file)
-      : extension === 'docx'
-        ? [await readWord(file)]
-        : [(await file.text()).replace(/\f/g, '\n')];
-  if (!pages.some((page) => page.trim()))
-    throw new Error('This file has no readable text. For a scan, use a PDF with a text layer.');
+  const pdf = extension === 'pdf' ? await readPDF(file, range) : undefined;
+  const pages = pdf?.pages ?? (extension === 'docx'
+    ? [await readWord(file)] : [(await file.text()).replace(/\f/g, '\n')]);
+  if (!pdf && !pages.some(page => page.trim())) throw new Error('This document has no readable text.');
   if (new TextEncoder().encode(pages.join('\f')).length > 60000)
     throw new Error('Choose a document with 60,000 characters or fewer.');
   return {
@@ -63,6 +62,7 @@ export async function importSource(file: File): Promise<ReaderSource> {
     name: file.name.slice(0, 180),
     mime,
     pages,
+    ...(pdf && { firstPage: pdf.first, totalPages: pdf.total }),
     original: new Blob([file], { type: mime }),
   };
 }
@@ -107,6 +107,7 @@ export async function loadLibrary(uid: string, withOriginals = true): Promise<Re
         name: row.name,
         mime: row.mime,
         pages: row.text.split('\f'),
+        firstPage: row.firstPage, totalPages: row.totalPages,
         original: row.original ? new Blob([row.original.toUint8Array()], { type: row.mime }) : undefined,
         slot: record.id,
         fileSize: row.size || row.original?.toUint8Array().byteLength,
@@ -141,6 +142,7 @@ export async function saveSource(uid: string, source: ReaderSource): Promise<str
       mime: source.mime,
       text: source.pages.join('\f'),
       savedAt: serverTimestamp(),
+      ...(source.firstPage && source.totalPages ? { firstPage: source.firstPage, totalPages: source.totalPages } : {}),
       ...payload,
     });
     if (count > 1) {
@@ -183,5 +185,6 @@ export async function eraseReaderAccount(user: User, password: string) {
       transaction.delete(location);
     }
   });
+  await removeThreads(user.uid);
   await deleteUser(user);
 }

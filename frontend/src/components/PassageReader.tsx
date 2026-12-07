@@ -1,8 +1,9 @@
+import { searchablePages, useReadingImport } from './PDFChapterPicker';
 import React, { FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowRight, BookOpen, ChevronRight, ClipboardList, FileText, LibraryBig, Moon, Plus, Sun } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
-import { eraseReaderAccount, importSource, loadLibrary, ReaderSource, removeSource, saveSource } from '../services/passageLibrary';
+import { eraseReaderAccount, loadLibrary, ReaderSource, removeSource, saveSource } from '../services/passageLibrary';
 import { LoginPage } from './LoginPage';
 import { Passage, ReaderPage, sampleID } from './ReaderPage';
 import './PassageReader.css';
@@ -104,7 +105,7 @@ export function PassageReader() {
         setSelection(requested.id);
         setPreviewID(requested.id);
         const requestedPage = Number(url.get('page'));
-        const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(requested.pages.length, requestedPage)) : 1;
+        const page = Number.isInteger(requestedPage) ? Math.max(requested.firstPage || 1, Math.min(requested.pages.length, requestedPage)) : requested.firstPage || 1;
         const text = requested.pages[page - 1] || '';
         const range = requestedPage === page ? selectionFromFragment(window.location.hash, text) : null;
         if (range) {
@@ -129,8 +130,8 @@ export function PassageReader() {
     return () => { current = false; setBusy(false); setStatus(''); };
   }, [userId]); // Local documents remain available while a visitor signs in.
 
-  function choose(id: string) {
-    setMarked(null); setSelection(id); setPreviewID(id); setPage(1); setTextMode(false); setTurnIndex(0);
+  function choose(id: string, first = sources.find(source => source.id === id)?.firstPage || 1) {
+    setMarked(null); setSelection(id); setPreviewID(id); setPage(first); setTextMode(false); setTurnIndex(0);
     setAcross(false); setQuestion(''); setConfirmRemoval(false); setNotice('');
   }
 
@@ -140,14 +141,16 @@ export function PassageReader() {
     setMarked(target); setPreviewID(target.sourceId); setPage(target.page); setTextMode(true); setConfirmRemoval(false);
   }
 
-  async function addFile(file?: File) {
+  const readingImport = useReadingImport();
+  async function addFile(file?: File, choosePages = false) {
     if (!file || busy) return;
     const owner = ownerRef.current;
     setNotice(''); setBusy(true); setStatus('Reading your document…');
     try {
       if (sources.filter(s => s.id !== sampleID).length >= 6) throw new Error('Close a document before adding another.');
-      const added = await importSource(file);
-      if (ownerRef.current === owner) { setSources(previous => [...previous, added]); choose(added.id); }
+      const added = await readingImport.prepare(file, choosePages);
+      if (!added) return;
+      if (ownerRef.current === owner) { setSources(previous => [...previous, added]); choose(added.id, added.firstPage); }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'The document could not be read.'); }
     finally { setBusy(false); setStatus(''); }
   }
@@ -155,6 +158,7 @@ export function PassageReader() {
   async function ask(query: string) {
     const submitted = query.trim();
     if (!scope.length || busy || !submitted) return;
+    if (!scope.some(s => s.pages.some(text => text.trim()))) { setNotice('These pages have no searchable text. Open the original PDF to read them.'); return; }
     if (!user) { setQuestion(submitted); setAccount(true); return; }
     if (scope.some(s => s.id !== sampleID && !s.slot)) {
       setNotice('Save the document to your library before asking about it.'); return;
@@ -220,11 +224,16 @@ export function PassageReader() {
           <button className="reader-account" onClick={() => setAccount(true)}>Sign in <ArrowRight size={14}/></button>}
       </nav>
     </header>
+    {readingImport.picker}
     <div className="passage-layout">
       <aside className="passage-shelf" aria-label="Documents">
         <div className="shelf-heading"><h2>Library</h2><span>{sources.length}</span></div>
         <button className="passage-import" onClick={() => pickRef.current?.click()} disabled={busy || syncing}><Plus size={16}/> Open a document</button>
         <input ref={pickRef} type="file" aria-label="Open a document" hidden accept=".pdf,.docx,.md,.txt" onChange={e => { void addFile(e.target.files?.[0]); e.target.value=''; }} />
+        <label className="reader-select-range">Choose pages from a PDF
+          <input type="file" className="sr-only" aria-label="Choose pages from a PDF" accept=".pdf" disabled={busy || syncing}
+            onChange={e => { void addFile(e.target.files?.[0], true); e.target.value = ''; }} />
+        </label>
         <ul>{sources.map(s => <li key={s.id}><button aria-current={s.id === selection ? 'true' : undefined} disabled={busy || syncing} onClick={() => choose(s.id)}>
           {s.id === sampleID ? <BookOpen size={16}/> : <FileText size={16}/>}<span>{s.name}<small>{s.id === sampleID ? 'Sample · NASA' : s.slot ? 'Saved to library' : 'On this device'}</small></span>
         </button></li>)}</ul>
@@ -235,7 +244,7 @@ export function PassageReader() {
           {shown?.id === sampleID && <p className="reader-dateline"><span>NASA / JPL-Caltech</span><time dateTime="2021-04-19">19 April 2021</time></p>}
           <h1>{shown?.name || 'Open a document'}</h1>
           {shown && shown.id !== sampleID && <div className="passage-meta">
-            <span>{shown.mime === 'application/pdf' ? shown.pages.length + (shown.pages.length === 1 ? ' page · PDF' : ' pages · PDF') : 'Text document'}</span>
+            <span>{shown.mime === 'application/pdf' ? (shown.firstPage && (shown.firstPage > 1 || shown.totalPages !== shown.pages.length) ? 'Pages ' + shown.firstPage + '–' + shown.pages.length + ' · ' + searchablePages(shown) : shown.pages.length + (shown.pages.length === 1 ? ' page · PDF' : ' pages · PDF')) : 'Text document'}</span>
             {!shown.slot && <button disabled={syncing || (!!user && !synced) || busy} onClick={save}>Save to library</button>}
             <button disabled={busy || syncing} onClick={() => shown.slot ? setConfirmRemoval(true) : void remove()}>{shown.slot ? 'Remove from library' : 'Close document'}</button>
           </div>}

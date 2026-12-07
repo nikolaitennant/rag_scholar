@@ -153,8 +153,8 @@ class APIService {
         try await request(endpoint: "/sessions", responseType: [ChatSession].self)
     }
 
-    func fetchSessionMessages(sessionId: String) async throws -> SessionMessagesResponse {
-        try await request(endpoint: "/sessions/\(sessionId)/messages", responseType: SessionMessagesResponse.self)
+    func fetchSessionMessages(sessionId: String, before: Int? = nil) async throws -> SessionMessagesResponse {
+        try await request(endpoint: "/sessions/\(sessionId)/messages" + (before.map { "/\($0)" } ?? ""), responseType: SessionMessagesResponse.self)
     }
 
     func updateSession(id: String, name: String) async throws {
@@ -173,8 +173,8 @@ class APIService {
         try await request(endpoint: "/documents/", responseType: [Document].self)
     }
 
-    func uploadDocument(file: Data, filename: String, collection: String = "database") async throws -> Document {
-        if !LocalDevelopment.enabled { return try await StudyWorkspace.upload(file, filename:filename) }
+    func uploadDocument(file: Data, filename: String, collection: String = "database", prepared: ReadingSource? = nil) async throws -> Document {
+        if !LocalDevelopment.enabled { return try await StudyWorkspace.upload(file, filename:filename, prepared: prepared) }
         guard let url = URL(string: "\(baseURL)/documents/upload") else {
             throw APIError.invalidURL
         }
@@ -375,6 +375,7 @@ struct ChatResponse: Codable {
 
 struct SessionMessagesResponse: Codable {
     let messages: [Message]
+    let before: Int?
 }
 
 struct EmptyResponse: Codable {}

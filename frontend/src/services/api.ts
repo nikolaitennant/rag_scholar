@@ -3,7 +3,7 @@ import axios from 'axios';
 import { ChatResponse, Document } from '../types';
 import { auth } from '../config/firebase';
 
-const API_BASE = process.env.REACT_APP_API_URL || (process.env.NODE_ENV === 'production' ? '/api/v1' : 'http://localhost:8000/api/v1');
+const API_BASE = import.meta.env.REACT_APP_API_URL || (import.meta.env.PROD ? '/api/v1' : 'http://localhost:8000/api/v1');
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -14,7 +14,7 @@ const api = axios.create({
 api.interceptors.request.use(
   async (config) => {
     const origin = new URL(config.baseURL || API_BASE, window.location.origin);
-    if (process.env.NODE_ENV === 'production' && origin.protocol !== 'https:' &&
+    if (import.meta.env.PROD && origin.protocol !== 'https:' &&
         !['localhost', '127.0.0.1'].includes(origin.hostname)) {
       throw new Error('Sign-in requires a secure API connection.');
     }
@@ -214,7 +214,7 @@ const serverAPI = {
   },
 };
 
-export const hostedWorkspace = process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true';
+export const hostedWorkspace = import.meta.env.REACT_APP_HOSTED_READER_ONLY === 'true' || import.meta.env.REACT_APP_STUDY_WORKSPACE === 'true';
 export const apiService = hostedWorkspace ? { ...serverAPI, ...studyWorkspace } : serverAPI;
 
 // Error interceptor

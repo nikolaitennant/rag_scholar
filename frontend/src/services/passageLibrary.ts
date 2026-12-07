@@ -29,7 +29,7 @@ export interface ReaderSource {
   savedAt?: string;
 }
 const db = getFirestore(firebaseApp);
-if (process.env.REACT_APP_USE_EMULATORS === 'true') connectFirestoreEmulator(db, '127.0.0.1', 18080);
+if (import.meta.env.REACT_APP_USE_EMULATORS === 'true') connectFirestoreEmulator(db, '127.0.0.1', 18080);
 const slots = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const ref = (uid: string, slot: string) => doc(db, 'readerNotebooks', uid, 'sources', slot);
 const savedFileLimit = 768 * 1024;
@@ -85,7 +85,7 @@ export async function readOriginal(uid: string, source: ReaderSource): Promise<B
       const data = (await getDoc(doc(location, 'parts', String(i)))).data();
       if (!data || data.sourceKey !== source.id)
         throw new Error('The saved file changed. Reopen your library.');
-      return data.bytes.toUint8Array() as Uint8Array;
+      return new Uint8Array(data.bytes.toUint8Array());
     }),
   );
   const original = new Blob(parts, { type: source.mime });

@@ -13,6 +13,7 @@ function run(program, args, env = process.env) {
   if (p.status !== 0) throw new Error(program + ' exited with status ' + p.status);
 }
 try {
+  run('npm', ['run', 'audit:dependencies']);
   run(process.execPath, [path.join(__dirname, 'build-hosted.cjs'), project], { ...process.env, REACT_APP_HOSTED_READER_ONLY: 'true' });
   const { hosting } = JSON.parse(readFileSync(path.join(frontend, 'firebase.json')));
   hosting.site = project;

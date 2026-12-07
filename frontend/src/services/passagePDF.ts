@@ -23,8 +23,8 @@ export function citedLineOrigin(content: TextContent, quote: string): [number, n
 }
 
 export async function openPDF(file: Blob) {
-  const library = '/reader-engine/pdf.min.mjs';
-  const pdfjs: typeof import('pdfjs-dist') = await import(/* webpackIgnore: true */ library);
+  const library = new URL('/reader-engine/pdf.min.mjs', window.location.origin).href;
+  const pdfjs: typeof import('pdfjs-dist') = await import(/* @vite-ignore */ library);
   pdfjs.GlobalWorkerOptions.workerSrc = '/reader-engine/pdf.worker.min.mjs';
   return pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
 }

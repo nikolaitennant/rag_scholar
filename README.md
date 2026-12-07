@@ -20,7 +20,7 @@ Firebase Authentication provides sign-in. Firestore stores the private classes, 
 
 ## Run the shared workspace
 
-Install the web dependencies with `npm ci --prefix frontend --legacy-peer-deps` and run `npm run dev` in the repository root. Open [localhost:3000](http://localhost:3000). Sign in with the same account as the published app. Both use the hosted study agent.
+Use Node.js 22.12+ on the 22.x line, or Node.js 24 LTS. Install the web dependencies with `npm ci --prefix frontend` and run `npm run dev` in the repository root. Open [localhost:3000](http://localhost:3000). Sign in with the same account as the published app. Both use the hosted study agent.
 
 For iPhone or iPad, open `ios-native/RAGScholar/RAGScholar.xcodeproj` in Xcode and run the `RAGScholar` scheme. The native client shares the web library and opens cited PDFs with PDFKit. A signed build is required for TestFlight. [iOS setup](ios-native/RAGScholar/README.md)
 

@@ -3,55 +3,30 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
-    "@capacitor/cli": "^7.4.3",
     "@capacitor/core": "^7.4.3",
     "@capacitor/ios": "^7.4.3",
     "@capacitor/keyboard": "^7.0.3",
     "@capacitor/status-bar": "^7.0.3",
-    "@craco/craco": "^7.1.0",
-    "@huggingface/transformers": "3.8.1",
-    "@tailwindcss/forms": "^0.5.10",
-    "@testing-library/dom": "^10.4.1",
-    "@testing-library/jest-dom": "^6.8.0",
-    "@testing-library/react": "^16.3.0",
-    "@testing-library/user-event": "^13.5.0",
-    "@types/jest": "^27.5.2",
-    "@types/node": "^16.18.126",
-    "@types/react": "^19.1.12",
-    "@types/react-dom": "^19.1.9",
-    "autoprefixer": "^10.4.21",
     "axios": "^1.11.0",
     "fflate": "0.8.4",
     "firebase": "^12.3.0",
     "framer-motion": "^12.23.22",
     "lucide-react": "^0.542.0",
     "pdfjs-dist": "4.10.38",
-    "postcss": "^8.5.6",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-easy-crop": "^5.5.2",
     "react-image-crop": "^11.0.10",
     "react-markdown": "^10.1.0",
-    "react-scripts": "5.0.1",
-    "react-swipeable-list": "^1.10.0",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^4.9.5",
-    "web-vitals": "^2.1.4"
+    "react-swipeable-list": "^1.10.0"
   },
   "scripts": {
-    "start": "craco start",
-    "build": "craco build",
-    "test": "craco test",
-    "eject": "react-scripts eject",
+    "start": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
     "test:connected": "playwright test e2e --workers=1",
     "prestart": "node scripts/bundle-reader.cjs",
     "prebuild": "node scripts/bundle-reader.cjs"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
   },
   "browserslist": {
     "production": [
@@ -66,10 +41,30 @@
     ]
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
     "@playwright/test": "^1.65.2",
-    "http-proxy-middleware": "^3.0.5"
+    "@tailwindcss/forms": "^0.5.10",
+    "@types/node": "^22.19.0",
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^6.3.1",
+    "autoprefixer": "^10.4.21",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.17",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "overrides": {
-    "websocket-driver": "0.8.3"
+    "websocket-driver": "0.8.3",
+    "@capacitor/cli": {
+      "tar": "^8.1.4"
+    },
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    }
+  },
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   }
 }

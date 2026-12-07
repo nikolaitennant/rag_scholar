@@ -14,7 +14,7 @@ docker compose -f compose.local.yaml exec -T ollama sh -c 'cat > /tmp/library.Mo
 if [ ! -x .venv/bin/python ]; then uv venv --python 3.11 .venv; fi
 uv pip install --python .venv/bin/python -e ".[hosted]"
 .venv/bin/python dev/bundle-encoder.py "$RAG_ENCODER_DIR"
-npm ci --prefix frontend --legacy-peer-deps --no-audit --no-fund
+npm ci --prefix frontend --no-audit --no-fund
 .venv/bin/uvicorn rag_scholar.main:app --reload --reload-dir src --host 127.0.0.1 --port 8000 &
 api_pid=$!
 trap 'kill "$api_pid" 2>/dev/null || true' EXIT

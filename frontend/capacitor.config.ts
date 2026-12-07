@@ -4,10 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.ragscholar.app',
   appName: 'RAG Scholar',
   webDir: 'build',
-  server: {
-    url: 'https://ragscholar.ngrok.app',
-    cleartext: true
-  },
   plugins: {
     StatusBar: {
       style: 'dark',

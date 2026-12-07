@@ -1,3 +1,4 @@
+import { expect, test } from 'vitest';
 import { locateQuote, selectionFromFragment } from './citedPassage';
 
 test('opens a verbatim quotation across PDF line breaks without treating punctuation as a pattern', () => {

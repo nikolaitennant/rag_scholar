@@ -9,9 +9,9 @@ async function start() {
   await bundle();
   const env = await firebaseWebEnv('ragscholarai');
   const frontend = path.resolve(__dirname, '../frontend');
-  const server = spawn(process.execPath, [path.join(frontend, 'node_modules/.bin/craco'), 'start'], {
+  const server = spawn(process.execPath, [path.join(frontend, 'node_modules/.bin/vite')], {
     cwd: frontend,
-    env: { ...env, HOST: '127.0.0.1', PORT: '3000', BROWSER: 'none', REACT_APP_STUDY_WORKSPACE: 'true' },
+    env: { ...env, HOST: '127.0.0.1', PORT: '3000', REACT_APP_STUDY_WORKSPACE: 'true' },
     stdio: 'inherit',
   });
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.kill(signal));

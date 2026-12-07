@@ -1,3 +1,4 @@
+import { expect, test } from 'vitest';
 import { groupCitations } from './groupCitations';
 
 const second = { id: '2', source: 'Field notes', preview: 'Seven samples.' };

@@ -5,7 +5,7 @@ steps:
     args:
       - '-euc'
       - |
-        npm ci --prefix frontend --include=dev --legacy-peer-deps
+        npm ci --prefix frontend --include=dev
         node frontend/scripts/build-hosted.cjs ${_FIREBASE_PROJECT_ID}
 
   - name: 'node:22'

@@ -269,21 +269,6 @@
 
   /* Mobile Chat Container & Keyboard Handling */
   @media screen and (max-width: 768px) {
-    /* Chat container fixes for keyboard overlay */
-    .chat-container {
-      height: 100vh !important;
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      bottom: 0 !important;
-    }
-
-    /* Ensure messages don't overlap input area */
-    .chat-container .flex-1.overflow-y-auto {
-      max-height: calc(100vh - 265px) !important;
-    }
-
     /* iOS Input Focus and Background Fixes */
     .ios-input:focus {
       background: rgba(255, 255, 255, 0.12) !important;

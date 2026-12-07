@@ -21,7 +21,9 @@ import { TopNavigationBar } from './components/TopNavigationBar';
 import { ClassSwitcherDropdown } from './components/ClassSwitcherDropdown';
 import { GlobalSearchOverlay } from './components/GlobalSearchOverlay';
 import { useAchievements } from './hooks/useAchievements';
-import { apiService } from './services/api';
+import { apiService, hostedWorkspace } from './services/api';
+import { usePhoneLayout } from './hooks/usePhoneLayout';
+import './components/PhoneWorkspace.css';
 import { getCommandSuggestions } from './utils/commandParser';
 import { Message, DomainType, Document, UserClass } from './types';
 import { DOMAIN_TYPE_INFO } from './constants/domains';
@@ -108,7 +110,7 @@ const AppContent: React.FC = () => {
   const [editingSessionName, setEditingSessionName] = useState('');
   const [editingDocumentId, setEditingDocumentId] = useState<string | null>(null);
   const [editingDocumentName, setEditingDocumentName] = useState('');
-  const isMobile = window.innerWidth < 768;
+  const isMobile = usePhoneLayout();
 
   // New navigation components state
   const [showClassSwitcher, setShowClassSwitcher] = useState(false);
@@ -225,61 +227,36 @@ const AppContent: React.FC = () => {
 
   // Configure Capacitor Keyboard (only on native platforms)
   useEffect(() => {
-    const configureKeyboard = async () => {
-      // Only run on native platforms (iOS/Android)
-      if (!Capacitor.isNativePlatform()) {
-        return;
-      }
-
-      try {
-        const { Keyboard, KeyboardResize, KeyboardStyle } = await import('@capacitor/keyboard');
-
-        // 1. Stop WKWebView from resizing abruptly
-        await Keyboard.setResizeMode({ mode: KeyboardResize.None });
-
-        // 2. Hide that annoying accessory bar (arrows/check)
-        await Keyboard.setAccessoryBarVisible({ isVisible: false });
-
-        // 3. Set keyboard style to match app theme (dark mode for frosted glass effect)
-        await Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light });
-
-        // 4. Track keyboard height for smooth motion and hide/show dock
-        const keyboardWillShow = (info: any) => {
-          document.body.style.setProperty('--keyboard-height', `${info.keyboardHeight}px`);
-
-          // Hide dock when keyboard appears
-          const dockElement = document.querySelector('div[style*="bottom: -10px"]');
-          if (dockElement) {
-            (dockElement as HTMLElement).style.display = 'none';
-          }
-        };
-
-        const keyboardWillHide = () => {
-          document.body.style.setProperty('--keyboard-height', '0px');
-
-          // Show dock when keyboard disappears
-          const dockElement = document.querySelector('div[style*="bottom: -10px"]');
-          if (dockElement) {
-            (dockElement as HTMLElement).style.display = 'block';
-          }
-        };
-
-        await Keyboard.addListener('keyboardWillShow', keyboardWillShow);
-        await Keyboard.addListener('keyboardWillHide', keyboardWillHide);
-
-        // Cleanup function
-        return () => {
-          Keyboard.removeAllListeners();
-        };
-      } catch (error) {
-        // Keyboard plugin error on native platform
-        console.error('Failed to configure keyboard:', error);
-      }
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    const listeners: Array<{ remove: () => Promise<void> }> = [];
+    const root = document.documentElement;
+    async function configureKeyboard() {
+      const { Keyboard, KeyboardResize, KeyboardStyle } = await import('@capacitor/keyboard');
+      await Keyboard.setResizeMode({ mode: KeyboardResize.None });
+      await Keyboard.setAccessoryBarVisible({ isVisible: false });
+      await Keyboard.setStyle({ style: theme === 'dark' ? KeyboardStyle.Dark : KeyboardStyle.Light });
+      const added = await Promise.all([
+        Keyboard.addListener('keyboardWillShow', ({ keyboardHeight }) => {
+          root.style.setProperty('--keyboard-height', keyboardHeight + 'px');
+          root.setAttribute('data-study-keyboard', '');
+        }),
+        Keyboard.addListener('keyboardWillHide', () => {
+          root.style.removeProperty('--keyboard-height');
+          root.removeAttribute('data-study-keyboard');
+        }),
+      ]);
+      if (cancelled) added.forEach(listener => { void listener.remove(); });
+      else listeners.push(...added);
+    }
+    void configureKeyboard().catch(error => console.error('Keyboard configuration failed:', error));
+    return () => {
+      cancelled = true;
+      listeners.forEach(listener => { void listener.remove(); });
+      root.style.removeProperty('--keyboard-height');
+      root.removeAttribute('data-study-keyboard');
     };
-
-    configureKeyboard();
   }, [theme]);
-
 
   // Auto-save profile changes
   useEffect(() => {
@@ -1196,15 +1173,20 @@ const AppContent: React.FC = () => {
             </div>
             <div>
               <div className="space-y-4 px-5">
+              {libraryUpload}
+
               {/* Learning Progress Card */}
               <button
-                className="w-full px-4 py-3 animate-slide-in-bottom bg-[#1C1C1E]/50 backdrop-blur-xl border border-white/10 rounded-2xl text-left transition-all duration-200 active:scale-[0.98] shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+                className="study-progress-card w-full px-4 py-3 animate-slide-in-bottom bg-[#1C1C1E]/50 backdrop-blur-xl border border-white/10 rounded-2xl text-left transition-all duration-200 active:scale-[0.98] shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
                 style={{
                   animationDelay: '0.1s',
                   animationFillMode: 'both',
                   WebkitTapHighlightColor: 'transparent'
                 }}
-                onClick={() => setMobilePage('rewards')}
+                onClick={() => {
+                  newlyUnlocked.forEach(achievement => dismissNotification(achievement.id));
+                  setMobilePage('rewards');
+                }}
               >
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-white/80">
@@ -1218,6 +1200,11 @@ const AppContent: React.FC = () => {
                   </div>
                 </div>
 
+                {newlyUnlocked.length > 0 && (
+                  <p role="status" className="study-earned"><Trophy size={16} aria-hidden="true" />
+                    {newlyUnlocked[newlyUnlocked.length - 1].name} unlocked
+                  </p>
+                )}
                 {/* Progress toward next achievement or current stats */}
                 {(() => {
                   const inProgress = achievements.filter(a => a.unlocked_at === null && (a.progress || 0) > 0);
@@ -1271,7 +1258,7 @@ const AppContent: React.FC = () => {
                   : sessions.filter(session => !session.class_id || session.class_id === null);
 
                 return (
-                  <div className="flex flex-col flex-1 min-h-0 space-y-3 mt-2 animate-slide-in-bottom"
+                  <div className="study-phone-recent flex flex-col flex-1 min-h-0 space-y-3 mt-2 animate-slide-in-bottom"
                     style={{
                       animationDelay: '0.2s',
                       animationFillMode: 'both'
@@ -1312,7 +1299,7 @@ const AppContent: React.FC = () => {
                           {filteredSessions.map((session) => (
                             <div
                               key={session.id}
-                              className="px-4 py-2.5 transition-all duration-300 active:scale-[0.98] active:bg-white/5 hover:bg-white/8 rounded-2xl bg-[#1C1C1E]/30 backdrop-blur-md"
+                              className="study-chat-row px-4 py-2.5 transition-all duration-300 active:scale-[0.98] active:bg-white/5 hover:bg-white/8 rounded-2xl bg-[#1C1C1E]/30 backdrop-blur-md"
                               style={{
                                 WebkitTapHighlightColor: 'transparent',
                                 boxShadow: '0 2px 6px rgba(0,0,0,0.2)'
@@ -1444,24 +1431,8 @@ const AppContent: React.FC = () => {
 
       case 'docs':
         return (
-          <div className="relative" style={{
-            height: '100vh',
-            paddingTop: 'calc(56px + env(safe-area-inset-top))', // Account for top navigation bar (56px)
-            zIndex: 10
-          }}>
-            {/* Header */}
-            <div
-              className="px-5 flex items-center justify-between"
-              style={{
-                paddingTop: '8px',
-                paddingBottom: '16px',
-                background: 'transparent',
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                zIndex: 20
-              }}>
+          <div className="study-document-list">
+            <div className="study-document-heading px-5 flex items-center justify-between">
               <div>
                 <h2 className="ios-large-title text-white">
                   Documents
@@ -1480,7 +1451,7 @@ const AppContent: React.FC = () => {
                 </p>
               </div>
               {/* iOS-Style Upload Button */}
-              <label className="w-12 h-12 rounded-full bg-gradient-to-r from-[#6D5FFD] to-[#9E78FF] shadow-lg shadow-purple-500/30 flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 active:scale-[0.92] hover:shadow-purple-500/40"
+              <label title="Upload a document" className="w-12 h-12 rounded-full bg-gradient-to-r from-[#6D5FFD] to-[#9E78FF] shadow-lg shadow-purple-500/30 flex items-center justify-center cursor-pointer transition-all duration-150 hover:scale-105 active:scale-[0.92] hover:shadow-purple-500/40"
                 style={{
                   WebkitTapHighlightColor: 'transparent',
                   touchAction: 'manipulation'
@@ -1496,37 +1467,21 @@ const AppContent: React.FC = () => {
                       e.target.value = '';
                     }
                   }}
-                  className="hidden"
+                  aria-label="Upload a document" className="sr-only"
                 />
               </label>
             </div>
 
 
-            {/* Scrollable Documents Area */}
-            <div
-              className="overflow-y-scroll"
-              style={{
-                height: '100%',
-                paddingTop: '120px', // Space for fixed header
-                WebkitOverflowScrolling: 'touch',
-                overscrollBehavior: 'auto',
-                scrollSnapType: 'y mandatory',
-                mask: 'linear-gradient(to bottom, transparent 0px, black 40px, black 100%)',
-                WebkitMask: 'linear-gradient(to bottom, transparent 0px, black 40px, black 100%)'
-              }}>
-              {/* Content with scroll snap for perfect return */}
-              <div style={{
-                minHeight: 'calc(100% + 40px)',
-                paddingBottom: '40px',
-                scrollSnapAlign: 'start'
-              }}>
+            <div className="study-document-scroll">
+              <div>
               {/* Documents Content Area */}
               <div className="space-y-4 px-5">
               {/* Class Filter - Clean */}
               {userClasses.length > 0 && (
                 <div className="relative" ref={mobileFilterRef}>
                     <button
-                      ref={mobileFilterButtonRef}
+                      ref={mobileFilterButtonRef} aria-expanded={mobileFilterDropdownOpen}
                       onClick={() => {
                         if (!mobileFilterDropdownOpen && mobileFilterButtonRef.current) {
                           const rect = mobileFilterButtonRef.current.getBoundingClientRect();
@@ -1538,7 +1493,7 @@ const AppContent: React.FC = () => {
                         }
                         setMobileFilterDropdownOpen(!mobileFilterDropdownOpen);
                       }}
-                      className="w-full px-5 py-3.5 rounded-full text-sm bg-[#1C1C1E]/30 backdrop-blur-md border border-white/10 text-white focus:outline-none focus:bg-[#1C1C1E]/40 transition-all duration-150 flex items-center justify-between active:scale-[0.97] hover:bg-[#1C1C1E]/35 ios-body"
+                      className="study-document-filter w-full px-5 py-3.5 rounded-full text-sm bg-[#1C1C1E]/30 backdrop-blur-md border border-white/10 text-white focus:outline-none focus:bg-[#1C1C1E]/40 transition-all duration-150 flex items-center justify-between active:scale-[0.97] hover:bg-[#1C1C1E]/35 ios-body"
                       style={{
                         WebkitTapHighlightColor: 'transparent',
                         fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
@@ -1643,7 +1598,7 @@ const AppContent: React.FC = () => {
 
               {/* Documents List */}
               {documents.filter(doc => !mobileDocumentFilter || doc.assigned_classes?.includes(mobileDocumentFilter)).length === 0 && !isDocumentLoading ? (
-                <div className="text-center py-8 space-y-2 animate-fade-in">
+                <div className="study-empty-documents text-center py-8 space-y-2 animate-fade-in">
                   <div className="w-10 h-10 mx-auto rounded-full bg-white/10 flex items-center justify-center">
                     <FileText className="w-4 h-4 text-white/60" />
                   </div>
@@ -1666,52 +1621,7 @@ const AppContent: React.FC = () => {
                     .map((doc, index) => (
                     <div
                       key={doc.id}
-                      className="p-4 transition-transform duration-150 ease-out rounded-2xl bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] hover:bg-[#1C1C1E]/50 cursor-pointer"
-                      style={{
-                        WebkitTapHighlightColor: 'transparent',
-                        touchAction: 'manipulation'
-                      }}
-                      onTouchStart={(e) => {
-                        // Don't spring if touching interactive elements
-                        const target = e.target as HTMLElement;
-                        if (target.closest('button, input, [contenteditable]')) {
-                          return;
-                        }
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(0.98)';
-                      }}
-                      onTouchEnd={(e) => {
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(1)';
-                      }}
-                      onTouchCancel={(e) => {
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(1)';
-                      }}
-                      onMouseDown={(e) => {
-                        // Don't spring if clicking interactive elements
-                        const target = e.target as HTMLElement;
-                        if (target.closest('button, input, [contenteditable]')) {
-                          return;
-                        }
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(0.98)';
-                      }}
-                      onMouseUp={(e) => {
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(1)';
-                      }}
-                      onMouseLeave={(e) => {
-                        const element = e.currentTarget;
-                        element.style.transform = 'scale(1)';
-                      }}
-                      onClick={(e) => {
-                        // Only trigger if not clicking on interactive elements
-                        const target = e.target as HTMLElement;
-                        if (!target.closest('button, input, [contenteditable]')) {
-                          console.log(`Clicked document: ${doc.filename}`);
-                        }
-                      }}>
+                      className="study-file-row p-4 rounded-2xl bg-[#1C1C1E]/40 border border-white/5">
                       <div className="flex items-start justify-between">
                         {editingDocumentId === doc.id ? (
                           <div className="flex-1 flex items-center gap-2">
@@ -1749,7 +1659,7 @@ const AppContent: React.FC = () => {
                               autoFocus
                             />
                             <button
-                              onClick={() => handleEditDocument(doc.id, editingDocumentName)}
+                              onClick={() => handleEditDocument(doc.id, editingDocumentName)} aria-label="Save document name"
                               className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-green-500/15 flex items-center justify-center text-green-400 hover:bg-green-500/25 transition-all duration-200 active:scale-95"
                               style={{ WebkitTapHighlightColor: 'transparent' }}
                               data-edit-action="save"
@@ -1759,7 +1669,7 @@ const AppContent: React.FC = () => {
                               </svg>
                             </button>
                             <button
-                              onClick={handleCancelEditingDocument}
+                              onClick={handleCancelEditingDocument} aria-label="Cancel rename"
                               className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-white/5 flex items-center justify-center text-white/60 hover:bg-white/10 transition-all duration-200 active:scale-95"
                               style={{ WebkitTapHighlightColor: 'transparent' }}
                               data-edit-action="cancel"
@@ -1771,7 +1681,9 @@ const AppContent: React.FC = () => {
                           <>
                             <div className="flex-1 min-w-0">
                               <h4 className="ios-title text-white truncate">
-                                {doc.filename}
+                                {hostedWorkspace ? (
+                                  <a href={'/reader?' + new URLSearchParams({ source: doc.id, page: '1' })} target="_blank" rel="noreferrer">{doc.filename}</a>
+                                ) : doc.filename}
                               </h4>
                               <div className="flex items-center flex-wrap gap-2 mt-2">
                                 {doc.assigned_classes && doc.assigned_classes.length > 0 &&
@@ -1788,7 +1700,7 @@ const AppContent: React.FC = () => {
                             </div>
                             <div className="flex space-x-2">
                               <button
-                                onClick={() => handleStartEditingDocument(doc.id, doc.filename)}
+                                onClick={() => handleStartEditingDocument(doc.id, doc.filename)} aria-label={'Rename ' + doc.filename}
                                 className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-white/5 flex items-center justify-center text-white/70 hover:text-white hover:bg-white/15 transition-all duration-200 active:scale-95"
                                 style={{
                                   WebkitTapHighlightColor: 'transparent'
@@ -1797,7 +1709,7 @@ const AppContent: React.FC = () => {
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
                               <button
-                                onClick={() => handleDeleteDocument(doc.id)}
+                                onClick={() => handleDeleteDocument(doc.id)} aria-label={'Delete ' + doc.filename}
                                 className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-white/5 flex items-center justify-center text-white/70 hover:text-red-400 hover:bg-red-500/15 transition-all duration-200 active:scale-95"
                                 style={{
                                   WebkitTapHighlightColor: 'transparent'
@@ -1821,9 +1733,7 @@ const AppContent: React.FC = () => {
 
       case 'rewards':
         return (
-          <div className="h-full flex flex-col" style={{
-            paddingTop: 'calc(56px + env(safe-area-inset-top))' // Account for top navigation bar (56px)
-          }}>
+          <div className="h-full flex flex-col">
             {/* Header */}
             <div
               className="px-5 flex items-center justify-between"
@@ -2351,7 +2261,7 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Achievement Notifications */}
-      {newlyUnlocked.slice(0, 1).map((achievement) => (
+      {!isMobile && newlyUnlocked.slice(0, 1).map((achievement) => (
         <AchievementNotification
           key={`${achievement.id}-${achievement.unlocked_at}`}
           achievement={{
@@ -2426,9 +2336,9 @@ const AppContent: React.FC = () => {
       </>}
 
       {/* Mobile Layout */}
-      <div className="md:hidden w-full h-screen relative bg-transparent">
+      {isMobile && <div className="study-phone" data-theme={theme}>
         {/* Top Navigation Bar - Only on mobile */}
-        {isMobile && mobilePage !== 'chat' && (
+        {mobilePage !== 'chat' && (
           <TopNavigationBar
             activeClass={activeClass}
             onClassSwitcherClick={() => setShowClassSwitcher(true)}
@@ -2440,32 +2350,10 @@ const AppContent: React.FC = () => {
           />
         )}
 
-        {isMobile && renderMobilePage()}
+        <div className="study-phone-page">{renderMobilePage()}</div>
 
-        {/* Real WhatsApp-style Bottom Navigation Dock */}
-        <div
-          className="fixed left-0 right-0 z-50"
-          style={{
-            display: isMobile ? 'block' : 'none',
-            bottom: 0,
-            background: 'rgba(28, 28, 30, 0.6)',
-            backdropFilter: 'blur(22px) saturate(160%)',
-            WebkitBackdropFilter: 'blur(22px) saturate(160%)',
-            borderTop: '0.5px solid rgba(255, 255, 255, 0.1)',
-            transform: 'translateY(0)',
-            transition: 'transform 0.3s ease-out',
-            pointerEvents: 'auto'
-          }}
-        >
-          <div
-            className="flex justify-around items-end"
-            style={{
-              paddingTop: '4px',
-              paddingBottom: 'calc(4px + env(safe-area-inset-bottom))',
-              paddingLeft: 'env(safe-area-inset-left)',
-              paddingRight: 'env(safe-area-inset-right)',
-            }}
-          >
+        <nav aria-label="Workspace" className="study-phone-dock">
+          <div className="flex justify-around items-end">
             {[
               { page: 'home', icon: Home, label: 'Home' },
               { page: 'docs', icon: FileText, label: 'Docs' },
@@ -2498,7 +2386,7 @@ const AppContent: React.FC = () => {
                   <Icon
                     className="w-7 h-7 mb-1 mt-1 transition-colors duration-200"
                     style={{
-                      color: isActive ? '#FFFFFF' : '#8E8E93',
+                      color: 'inherit',
                       fill: 'none',
                       stroke: 'currentColor',
                       strokeWidth: isActive ? '1.8' : '1.5',
@@ -2507,7 +2395,7 @@ const AppContent: React.FC = () => {
                   <span
                     className="text-xs leading-tight transition-colors duration-200"
                     style={{
-                      color: isActive ? '#FFFFFF' : '#8E8E93',
+                      color: 'inherit',
                       fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
                       fontWeight: isActive ? '500' : '400',
                       fontSize: '10px',
@@ -2519,8 +2407,8 @@ const AppContent: React.FC = () => {
               );
             })}
           </div>
-        </div>
-      </div>
+        </nav>
+      </div>}
 
       {/* Settings Modal */}
       {settingsOpen && (
@@ -2678,33 +2566,13 @@ const AppContent: React.FC = () => {
                     {/* Soft overlay behind form - covers entire screen */}
                     <div className="fixed inset-0 bg-black/40 backdrop-blur-md animate-fade-in" style={{ zIndex: 999 }} />
 
-                    {/* Form container - centered */}
-                    <div
-                      className="fixed inset-0 flex items-center justify-center p-4 pt-[calc(env(safe-area-inset-top)+8px)] pb-6"
-                      style={{
-                        zIndex: 1000,
-                        height: '100vh',
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0
-                      }}>
-                      <div
-                        className="w-full max-w-sm rounded-[20px] border border-white/10 animate-slide-in-bottom duration-500 ease-out"
-                        style={{
-                          background: 'rgba(28, 28, 30, 0.4)',
-                          backdropFilter: 'blur(20px) saturate(120%)',
-                          WebkitBackdropFilter: 'blur(20px) saturate(120%)',
-                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
-                          padding: '20px 24px'
-                        }}
-                      >
+                    <div className="study-form-viewport">
+                      <div className="study-form-panel" role="dialog" aria-modal="true" aria-labelledby="study-form-title">
                       <div className="space-y-4">
                         {mobileFormStep === 'class' ? (
                           <div className="space-y-4">
                             <div className="text-center pb-2">
-                              <h3 className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : (workspaceKind === 'project' ? 'Create a project' : 'Create New Class')}</h3>
+                              <h3 id="study-form-title" className="text-lg font-medium text-white mb-1">{editingMobileClass ? 'Edit Class' : (workspaceKind === 'project' ? 'Create a project' : 'Create New Class')}</h3>
                               <p className="text-gray-400 text-sm">Choose a name and subject type</p>
                             </div>
                             <input
@@ -2713,9 +2581,9 @@ const AppContent: React.FC = () => {
                               onChange={(e) => setMobileClassFormData(prev => ({ ...prev, name: e.target.value }))}
                               placeholder={workspaceKind === 'project' ? 'Project name' : 'Class name (e.g., History 101)'}
                               className="w-full px-4 py-3 rounded-full text-sm bg-[#2C2C2E]/70 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/60 caret-purple-500 backdrop-blur-sm transition-all duration-200"
-                              autoFocus
+                              autoFocus={!isMobile}
                             />
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="study-subjects grid grid-cols-3 gap-2">
                               {Object.entries(DOMAIN_TYPE_INFO).map(([type, info]) => {
                                 const Icon = info.icon;
                                 return (
@@ -2741,7 +2609,7 @@ const AppContent: React.FC = () => {
                         ) : (
                           <div className="space-y-4">
                             <div className="text-center pb-2">
-                              <h4 className="text-lg font-medium text-white mb-1">Add Documents</h4>
+                              <h4 id="study-form-title" className="text-lg font-medium text-white mb-1">Add Documents</h4>
                               <p className="text-gray-400 text-sm">Upload or select documents for your class</p>
                             </div>
 

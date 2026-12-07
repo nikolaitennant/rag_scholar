@@ -35,6 +35,36 @@ async function register(page: Page, quotation: string, citedPage?: number) {
   await page.getByRole('button', { name: 'Chat', exact: true }).filter({ visible: true }).click();
 }
 
+test.describe('touchscreen workspace', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 667 } });
+
+  test('a student can rotate with a draft, then open a reading from Documents', async ({ page }) => {
+    await register(page, 'unused');
+    const nav = page.getByRole('navigation', { name: 'Workspace' });
+    const question = page.getByRole('textbox', { name: 'Your question' });
+    await question.fill('Keep my draft when I turn the phone.');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(nav).toBeInViewport({ ratio: 1 });
+    await expect(question).toBeInViewport({ ratio: 1 });
+    await expect(question).toHaveValue('Keep my draft when I turn the phone.');
+    await expect(page.getByRole('button', { name: 'Send question' })).toBeInViewport({ ratio: 1 });
+
+    await nav.getByRole('button', { name: 'Docs' }).tap();
+    const picker = page.getByTitle('Upload a document', { exact: true });
+    const chooser = page.waitForEvent('filechooser');
+    await picker.tap();
+    await (await chooser).setFiles(path.resolve(__dirname, '../../dev/fixtures/extended-field-notes.pdf'));
+    const file = page.getByRole('link', { name: 'extended-field-notes.pdf' });
+    await expect(file).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 667 });
+    const [reader] = await Promise.all([page.waitForEvent('popup'), file.tap()]);
+    await expect(reader.getByRole('region', { name: 'Document page' })).toContainText('Page 1 of 2');
+    await reader.close();
+    await nav.getByRole('button', { name: 'Chat' }).tap();
+    await expect(question).toHaveValue('Keep my draft when I turn the phone.');
+  });
+});
+
 test('the signed-in reader can check their own allowance without asking a question', async ({ page }) => {
   let checks = 0;
   await page.route('**/allowance', async route => {

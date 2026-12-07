@@ -264,10 +264,10 @@ private struct StudyHelpView: View {
     var body: some View {
         List {
             Section("Add your material") {
-                Text("Create a class in Classes. Open Documents, choose your class, then use the add button to upload lecture notes, handouts or assigned readings.")
+                Text("Tap the class name at the top to switch classes or create one. Use the plus beside your question to add lecture notes, handouts or readings to that class.")
             }
             Section("Ask a question") {
-                Text("Open Chat in that class and ask about what you’re studying. You can ask a follow-up in the same conversation.")
+                Text("Type a question in the class workspace. Tap New chat to start another conversation, or open a previous one from the class list.")
             }
             Section("Check the answer") {
                 Text("Tap a citation to open the passage it came from. If the documents don’t cover your question, try adding the relevant material.")

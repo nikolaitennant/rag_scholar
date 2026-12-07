@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import FirebaseAuth
 
 struct ContentView: View {
     @EnvironmentObject var authManager: AuthenticationManager
@@ -28,7 +29,7 @@ struct ContentView: View {
             if authManager.isLoading {
                 SplashScreenView()
             } else if authManager.isAuthenticated {
-                MainTabView()
+                ClassWorkspaceView().id(authManager.user?.uid)
             } else {
                 VStack(spacing: 0) {
                     LoginView()
@@ -76,5 +77,4 @@ struct ContentView: View {
         .environmentObject(ClassManager.shared)
         .environmentObject(DocumentManager.shared)
         .environmentObject(RewardsManager.shared)
-        .environmentObject(NavigationManager.shared)
 }

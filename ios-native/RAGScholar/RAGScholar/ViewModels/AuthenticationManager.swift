@@ -72,6 +72,8 @@ class AuthenticationManager: ObservableObject {
         authStateHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             Task { @MainActor in
                 RewardsManager.shared.selectReader(user?.uid)
+                ClassManager.shared.selectReader(user?.uid)
+                ChatManager.shared.selectAccount(user?.uid)
                 self?.user = user
                 self?.isAuthenticated = user != nil
                 self?.isLoading = false
@@ -154,12 +156,9 @@ class AuthenticationManager: ObservableObject {
 
     func signOut() throws {
         try Auth.auth().signOut()
-        ClassManager.shared.classes = []
-        ClassManager.shared.activeClass = nil
+        ClassManager.shared.selectReader(nil)
         DocumentManager.shared.documents = []
-        ChatManager.shared.currentSession = nil
-        ChatManager.shared.messages = []
-        ChatManager.shared.sessions = []
+        ChatManager.shared.selectAccount(nil)
         RewardsManager.shared.clearCache()
         user = nil
         userProfile = nil

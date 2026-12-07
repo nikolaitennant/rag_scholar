@@ -13,13 +13,19 @@ struct HomeView: View {
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var chatManager: ChatManager
     @EnvironmentObject var rewardsManager: RewardsManager
-    @EnvironmentObject var navigationManager: NavigationManager
+    let openClasses: () -> Void
+    let createClass: () -> Void
+    let addReadings: () -> Void
+    let openNewChat: () -> Void
+    let openChat: (ChatSession) -> Void
     @EnvironmentObject var authManager: AuthenticationManager
     @Environment(\.colorScheme) var colorScheme
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isEditingSession: ChatSession?
     @State private var editedSessionName: String = ""
+    @State private var deleting: ChatSession?
+    @State private var problem: String?
     @AppStorage("userTimezone") private var timeZone = ""
     @State private var showSettings = false
     @State private var searchText = ""
@@ -40,10 +46,10 @@ struct HomeView: View {
                     Text(greetingTextWithUsername)
                         .font(.system(.title, design: .serif).weight(.medium))
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("home-greeting")
                     if classManager.activeClass != nil {
                         Button {
-                            navigationManager.selectTab(.docs)
-                            navigationManager.requestDocumentUpload = true
+                            addReadings()
                         } label: {
                             Label("Upload class documents", systemImage: "doc.badge.plus")
                                 .frame(minHeight: 32)
@@ -52,7 +58,7 @@ struct HomeView: View {
                         .tint(themeManager.workspaceAccent(colorScheme))
                     } else {
                         Button {
-                            navigationManager.selectTab(.classes)
+                            if classManager.classes.isEmpty { createClass() } else { openClasses() }
                         } label: {
                             Label(classManager.classes.isEmpty ? "Create your first class" : "Choose a class",
                                   systemImage: "folder.badge.plus").frame(minHeight: 32)
@@ -67,10 +73,10 @@ struct HomeView: View {
                 if let stats = rewardsManager.userStats {
                     LearningProgressCard(stats: stats, nextAchievement: rewardsManager.lockedAchievements.first?.name)
                         .padding(.horizontal)
-                        .onTapGesture {
-                            showRewardsPopup = true
-                            HapticManager.shared.impact(.light)
-                        }
+                        .onTapGesture { showRewardsPopup = true; HapticManager.shared.impact(.light) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { showRewardsPopup = true }
                 }
 
                 // Recent Chats Section
@@ -84,8 +90,7 @@ struct HomeView: View {
 
                         GlassEffectContainer {
                             Button(action: {
-                                chatManager.startNewChat()
-                                navigationManager.openChat()
+                                openNewChat()
                                 HapticManager.shared.impact(.light)
                             }) {
                                 Image(systemName: "square.and.pencil")
@@ -94,6 +99,8 @@ struct HomeView: View {
                                     .padding(10)
                             }
                             .glassEffect(in: Circle())
+                            .accessibilityLabel("Start a new chat")
+                            .accessibilityIdentifier("home-new-chat")
                         }
                     }
                     .padding(.horizontal)
@@ -101,7 +108,12 @@ struct HomeView: View {
                     // Chat List
                     let recentChats = filteredChats
 
-                    if recentChats.isEmpty {
+                    if let error = chatManager.historyError, recentChats.isEmpty {
+                        Text(error).foregroundStyle(.secondary).padding(.horizontal)
+                        Button("Reload chats") { Task { await chatManager.refreshHistory() } }.padding(.horizontal)
+                    } else if !searchText.isEmpty && recentChats.isEmpty {
+                        ContentUnavailableView.search(text: searchText)
+                    } else if recentChats.isEmpty {
                         EmptyChatState()
                             .padding(.horizontal)
                     } else {
@@ -111,30 +123,29 @@ struct HomeView: View {
                                 isEditing: isEditingSession?.id == session.id,
                                 editedName: $editedSessionName,
                                 onTap: {
-                                    Task {
-                                        await chatManager.loadSession(session.id)
-                                        navigationManager.openChat()
-                                    }
+                                    openChat(session)
                                 },
                                 onEdit: {
                                     isEditingSession = session
                                     editedSessionName = session.name
                                 },
                                 onSaveEdit: {
-                                    // TODO: Implement session name update API
-                                    isEditingSession = nil
+                                    let name = editedSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard !name.isEmpty else { return }
+                                    Task {
+                                        do { try await chatManager.rename(session, to: name); isEditingSession = nil }
+                                        catch { problem = error.localizedDescription }
+                                    }
                                 },
                                 onDelete: {
-                                    Task {
-                                        await chatManager.deleteSession(session.id)
-                                    }
+                                    deleting = session
                                 }
                             )
                             .padding(.horizontal)
                         }
                     }
                 }
-                .padding(.bottom, 100) // Extra padding for tab bar
+                .padding(.bottom, 20)
             }
             .padding(.vertical)
         }
@@ -195,28 +206,7 @@ struct HomeView: View {
             } else {
                 // Normal mode - class dropdown, search icon, settings
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(classManager.classes) { userClass in
-                            Button(action: {
-                                classManager.selectClass(userClass)
-                            }) {
-                                HStack {
-                                    Text(userClass.name)
-                                    if classManager.activeClass?.id == userClass.id {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-
-                        Divider()
-
-                        Button(action: {
-                            navigationManager.selectTab(.classes)
-                        }) {
-                            Label("Manage Classes", systemImage: "folder.badge.gearshape")
-                        }
-                    } label: {
+                    Button(action: openClasses) {
                         if typeSize.isAccessibilitySize {
                             Image(systemName: "folder")
                         } else {
@@ -228,7 +218,8 @@ struct HomeView: View {
                             .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-                    .accessibilityLabel(classManager.activeClass?.name ?? "Select class")
+                    .accessibilityLabel("Switch class, " + (classManager.activeClass?.name ?? "Classes"))
+                    .accessibilityIdentifier("class-switcher")
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -249,16 +240,23 @@ struct HomeView: View {
         .sheet(isPresented: $showRewardsPopup) {
             RewardsPopupView()
         }
-        .onAppear {
-            Task {
-                await rewardsManager.fetchUserStats()
-                await chatManager.fetchSessions(for: classManager.activeClass?.id)
-            }
+        .task { await rewardsManager.fetchUserStats() }
+        .onChange(of: classManager.activeClass?.id) { _, _ in
+            searchText = ""
+            isEditingSession = nil
         }
+        .confirmationDialog("Delete this chat?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { session in
+            Button("Delete chat", role: .destructive) {
+                Task { do { try await chatManager.delete(session) } catch { problem = error.localizedDescription } }
+            }
+        } message: { Text($0.name) }
+        .alert("Couldn’t update the chat", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: { Text(problem ?? "") }
     }
 
     private var filteredChats: [ChatSession] {
-        let allChats = chatManager.getRecentSessions(for: classManager.activeClass?.id, limit: 100)
+        let allChats = chatManager.history(for: classManager.activeClass?.id)
 
         if searchText.isEmpty {
             return Array(allChats.prefix(5))
@@ -456,16 +454,16 @@ struct ChatListItem: View {
                 onTap()
             }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive, action: onDelete) {
-                Label("Delete", systemImage: "trash")
-            }
-
-            Button(action: onEdit) {
-                Label("Edit", systemImage: "pencil")
-            }
-            .tint(.blue)
+        .contextMenu {
+            Button("Rename", systemImage: "pencil", action: onEdit)
+            Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
         }
+        .accessibilityElement(children: isEditing ? .contain : .ignore)
+        .accessibilityLabel(isEditing ? "Rename chat" : session.name)
+        .accessibilityAddTraits(isEditing ? [] : .isButton)
+        .accessibilityAction { if !isEditing { onTap() } }
+        .accessibilityAction(named: "Rename", onEdit)
+        .accessibilityAction(named: "Delete", onDelete)
     }
 
     private func formatTimestamp(_ date: Date) -> String {
@@ -498,22 +496,4 @@ struct EmptyChatState: View {
         .padding(.top, 100)
         .padding(.bottom, 40)
     }
-}
-
-#Preview("Dark Mode") {
-    HomeView()
-        .environmentObject(ClassManager.shared)
-        .environmentObject(ChatManager.shared)
-        .environmentObject(RewardsManager.shared)
-        .environmentObject(NavigationManager.shared)
-        .preferredColorScheme(.dark)
-}
-
-#Preview("Light Mode") {
-    HomeView()
-        .environmentObject(ClassManager.shared)
-        .environmentObject(ChatManager.shared)
-        .environmentObject(RewardsManager.shared)
-        .environmentObject(NavigationManager.shared)
-        .preferredColorScheme(.light)
 }

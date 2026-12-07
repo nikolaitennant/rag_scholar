@@ -7,6 +7,75 @@ import UIKit
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    @MainActor
+    func testClassDraftsSurviveRelaunchAndStayPrivateToEachReader() throws {
+        let suite = "class-navigation-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = ChatManager(defaults: defaults)
+        manager.selectAccount("one")
+        manager.newChat(in: "film")
+        manager.setDraft("What is a J-cut?", in: manager.active)
+        manager.newChat(in: "stats")
+        manager.setDraft("What is the denominator?", in: manager.active)
+        manager.showClass("film")
+        XCTAssertEqual(manager.active.draft, "What is a J-cut?")
+        let restored = ChatManager(defaults: defaults)
+        restored.selectAccount("two")
+        restored.showClass("film")
+        XCTAssertEqual(restored.active.draft, "")
+        restored.selectAccount("one")
+        restored.showClass("stats")
+        XCTAssertEqual(restored.active.draft, "What is the denominator?")
+        restored.forgetClass("stats")
+        let reopened = ChatManager(defaults: defaults)
+        reopened.selectAccount("one")
+        reopened.showClass("stats")
+        XCTAssertTrue(reopened.active.draft.isEmpty)
+        reopened.showClass("film")
+        XCTAssertEqual(reopened.active.draft, "What is a J-cut?")
+    }
+
+    @MainActor
+    func testReplyArrivingAfterClassSwitchKeepsItsOriginalThread() async throws {
+        let suite = "pending-class-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var delayed: CheckedContinuation<ChatResponse, Error>?
+        let sent = expectation(description: "Class question submitted")
+        let manager = ChatManager(defaults: defaults) { request in
+            XCTAssertEqual(request.classId, "film")
+            XCTAssertNil(request.sessionId)
+            return try await withCheckedThrowingContinuation { delayed = $0; sent.fulfill() }
+        }
+        manager.selectAccount("isolated-reader")
+        manager.newChat(in: "film")
+        let film = manager.active
+        manager.setDraft("What is a J-cut?", in: film)
+        let course = UserClass(id: "film", name: "Film Editing", domainType: .general,
+                               description: nil, documents: [], createdAt: nil, updatedAt: nil)
+        let delivery = Task { await manager.send(in: film, course: course) }
+        await fulfillment(of: [sent], timeout: 3)
+        manager.setDraft("What about an L-cut?", in: film)
+        manager.newChat(in: "stats")
+        let stats = manager.active
+        delayed?.resume(returning: ChatResponse(response: "The sound leads.", sessionId: "film-turn", chatName: nil, citations: nil))
+        await delivery.value
+        XCTAssertTrue(manager.active === stats)
+        XCTAssertTrue(stats.messages.isEmpty)
+        manager.showClass("film")
+        XCTAssertTrue(manager.active === film)
+        XCTAssertEqual(film.sessionID, "film-turn")
+        XCTAssertEqual(film.messages.last?.content, "The sound leads.")
+        let restarted = ChatManager(defaults: defaults)
+        restarted.selectAccount("isolated-reader")
+        restarted.showClass("film")
+        XCTAssertEqual(restarted.active.sessionID, "film-turn")
+        XCTAssertEqual(restarted.active.draft, "What about an L-cut?")
+        restarted.newChat(in: "film")
+        XCTAssertEqual(restarted.active.draft, "")
+    }
+
     func testThemeCatalogueAndExistingStudyHistory() throws {
         XCTAssertEqual(StudyTheme.catalogue.map(\.id), ["classic", "space", "blossom", "cyberpunk"])
         var wallet = StudyThemeWallet(state: ["classes": [["created_at": "2025-01-01"]]])

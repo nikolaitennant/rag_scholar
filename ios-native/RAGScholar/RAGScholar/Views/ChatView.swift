@@ -1,203 +1,159 @@
-//
-//  ChatView.swift
-//  RAGScholar
-//
-//  Chat interface with message display, input, and citations
-//
-
 import SwiftUI
 
 struct ChatView: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @EnvironmentObject var chatManager: ChatManager
-    @EnvironmentObject var classManager: ClassManager
-    @EnvironmentObject var rewardsManager: RewardsManager
-    @EnvironmentObject var navigationManager: NavigationManager
-    @Environment(\.colorScheme) var colorScheme
+    @ObservedObject var thread: StudyConversation
+    let course: UserClass?
+    let showRecentChats: Bool
+    let addDocuments: () -> Void
+    let openSession: (ChatSession) -> Void
+    @EnvironmentObject private var chats: ChatManager
+    @EnvironmentObject private var documents: DocumentManager
+    @EnvironmentObject private var themes: ThemeManager
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var writing: Bool
+    @State private var selectedReading: Document?
 
-    @State private var inputText: String = ""
-    @State private var scrollProxy: ScrollViewProxy?
-    @FocusState private var isInputFocused: Bool
+    private var readings: [Document] { documents.getDocuments(for: course?.id) }
+    private var canSend: Bool {
+        !thread.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !thread.isLoading && !thread.isSending && (thread.sessionID == nil || thread.loaded) &&
+        (course == nil || !readings.isEmpty)
+    }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                // Messages ScrollView
-                ScrollViewReader { proxy in
-                GeometryReader { geometry in
-                    ZStack {
-                        ScrollView {
-                            LazyVStack(spacing: 16) {
-                                if chatManager.messages.isEmpty {
-                                    // Spacer to push content down
-                                    Color.clear
-                                        .frame(height: geometry.size.height * 0.35)
-                                } else {
-                                    if chatManager.olderPage != nil {
-                                        Button("Show earlier messages") { Task { await chatManager.loadEarlier() } }
-                                            .disabled(chatManager.isLoading)
-                                    }
-                                    ForEach(chatManager.messages) { message in
-                                        MessageBubble(message: message)
-                                            .id(message.id)
-                                    }
-
-                                    // Loading indicator
-                                    if chatManager.isSendingMessage {
-                                        LoadingBubble()
-                                    }
-                                }
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if thread.isLoading && thread.messages.isEmpty {
+                            ProgressView("Opening conversation").frame(maxWidth: .infinity).padding(.top, 32)
+                        } else if thread.messages.isEmpty && thread.sessionID == nil {
+                            classStart
+                        } else {
+                            if thread.olderPage != nil {
+                                Button("Show earlier messages") { Task { await chats.loadMessages(in: thread, earlier: true) } }
+                                    .disabled(thread.isLoading)
                             }
-                            .padding()
-                            .padding(.bottom, 20)
-                        }
-                        .simultaneousGesture(
-                            DragGesture()
-                                .onChanged { gesture in
-                                    if gesture.translation.height > 50 {
-                                        isInputFocused = false
-                                    }
-                                }
-                        )
-                        .onAppear {
-                            scrollProxy = proxy
-                        }
-                        .onChange(of: chatManager.messages.last?.id) { _, _ in
-                            scrollToBottom(proxy: proxy)
-                        }
-
-                        // Welcome message centered
-                        if chatManager.messages.isEmpty {
-                            VStack {
-                                Spacer()
-                                EmptyChatPlaceholder()
-                                    .opacity(inputText.isEmpty ? 1.0 : 0.0)
-                                    .animation(.easeInOut(duration: 0.3), value: inputText.isEmpty)
-                                Spacer()
+                            ForEach(thread.messages) { message in MessageBubble(message: message).id(message.id) }
+                            if thread.isSending {
+                                ProgressView("Checking your readings…").font(.footnote).padding(.vertical, 6)
                             }
-                            .allowsHitTesting(false)
                         }
-                    }
-                }
-            }
-
-            // Input Area with Glass Effect
-            GlassEffectContainer(spacing: 8) {
-                VStack(spacing: 0) {
-                    HStack(alignment: .center, spacing: 0) {
-                        TextField("Ask a question...", text: $inputText, axis: .vertical)
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                            .tint(themeManager.workspaceAccent(colorScheme))
-                            .font(.system(size: 16))
-                            .focused($isInputFocused)
-                            .lineLimit(1...5)
-                            .frame(maxWidth: .infinity)
-                            .padding(.leading, 16)
-                            .padding(.vertical, 10)
-
-                        Button(action: sendMessage) {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.system(size: 26))
-                                .foregroundColor(canSend ? themeManager.workspaceAccent(colorScheme) : Color.gray.opacity(0.3))
+                        if let error = thread.error {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(error).font(.callout).foregroundStyle(.secondary)
+                                if thread.sessionID != nil && !thread.loaded {
+                                    Button("Reload conversation") { Task { await chats.loadMessages(in: thread) } }
+                                }
+                            }.accessibilityElement(children: .contain)
                         }
-                        .disabled(!canSend)
-                        .padding(.trailing, 12)
-                        .padding(.vertical, 10)
+                        Color.clear.frame(height: 1).id("latest")
                     }
-                    .glassEffect(in: Capsule())
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .shadow(color: themeManager.workspaceAccent(colorScheme).opacity(0.4), radius: 8, x: 0, y: 0)
+                    .frame(maxWidth: 740, alignment: .leading)
+                    .padding(.horizontal, 18).padding(.vertical, 14)
+                    .frame(maxWidth: .infinity)
                 }
-                .background(
-                    Rectangle()
-                        .fill(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color.white)
-                        .ignoresSafeArea(edges: .bottom)
-                )
-            }
-            }
-            .background(themeManager.workspacePaper(colorScheme))
-            .toolbar(isInputFocused ? .hidden : .visible, for: .tabBar)
-        }
-        .onAppear {
-            // Fetch initial data if needed
-            if chatManager.sessions.isEmpty {
-                Task {
-                    await chatManager.fetchSessions(for: classManager.activeClass?.id)
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear { if !thread.messages.isEmpty { proxy.scrollTo("latest", anchor: .bottom) } }
+                .onChange(of: thread.messages.last?.id) { previous, newest in
+                    guard newest != nil else { return }
+                    if previous == nil || reduceMotion { proxy.scrollTo("latest", anchor: .bottom) }
+                    else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("latest", anchor: .bottom) } }
                 }
             }
-        }
-        .toolbar {
-            // Leading - Back button
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    navigationManager.closeChat()
-                    HapticManager.shared.impact(.light)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                }
-            }
-
-            // Principal - Active class name
-            ToolbarItem(placement: .principal) {
-                if let className = classManager.activeClass?.name {
-                    Text(className)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                } else {
-                    Text("Chat")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                }
-            }
-
-            // Trailing - New Chat button
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task {
-                        await chatManager.startNewSession()
-                        HapticManager.shared.impact(.medium)
+            if documents.isUploading { ProgressView("Adding your document…").font(.footnote).padding(.vertical, 4) }
+            Divider()
+            HStack(alignment: .bottom, spacing: 9) {
+                if course != nil {
+                    Button { writing = false; addDocuments() } label: {
+                        Image(systemName: "plus").font(.title3).frame(width: 44, height: 44)
+                            .background(.quaternary, in: Circle())
                     }
-                } label: {
-                    Image(systemName: "square.and.pencil")
+                    .accessibilityLabel("Add documents").accessibilityIdentifier("composer-add")
+                }
+                HStack(alignment: .bottom, spacing: 6) {
+                    TextField("Ask your class…", text: Binding(get: { thread.draft }, set: { chats.setDraft($0, in: thread) }),
+                              axis: .vertical)
+                        .accessibilityLabel("Ask your class")
+                        .accessibilityIdentifier("class-question")
+                        .focused($writing).lineLimit(1...5).font(.body)
+                        .padding(.leading, 14).padding(.vertical, 11)
+                    Spacer(minLength: 0)
+                    Button {
+                        writing = false
+                        Task { await chats.send(in: thread, course: course) }
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.title)
+                            .foregroundStyle(canSend ? themes.workspaceAccent(scheme) : .secondary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .disabled(!canSend).accessibilityLabel("Send question")
+                }
+                .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.16)) }
+            }
+            .frame(maxWidth: 740)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .background(themes.workspacePaper(scheme))
+        .sheet(item: $selectedReading) { DocumentPreviewView(document: $0) }
+    }
+
+    @ViewBuilder private var classStart: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let theme = themes.selectedTheme {
+                ThemeArtwork(theme: theme, ratio: 3.5).clipShape(.rect(cornerRadius: 14))
+            }
+            if course != nil, readings.isEmpty, !documents.isLoading, documents.error == nil {
+                Text("Add your first reading").font(.system(.largeTitle, design: .serif).weight(.medium))
+                    .accessibilityAddTraits(.isHeader)
+                Text("Choose lecture notes, handouts or an assigned reading for this class.")
+                    .foregroundStyle(.secondary)
+                Button("Add documents", systemImage: "doc.badge.plus", action: addDocuments)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+            } else {
+                Text("Ask your readings").font(.system(.largeTitle, design: .serif).weight(.medium))
+                    .accessibilityAddTraits(.isHeader)
+                if let error = documents.error, readings.isEmpty {
+                    Text(error).font(.callout).foregroundStyle(.secondary)
+                    Button("Reload documents") { Task { await documents.fetchDocuments() } }
+                } else if documents.isLoading && readings.isEmpty {
+                    ProgressView("Opening readings").font(.subheadline)
+                } else if course != nil, !readings.isEmpty {
+                    Text("Sources (\(readings.count))").font(.headline)
+                    ForEach(readings.prefix(3)) { reading in
+                        Button { selectedReading = reading } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "doc.text").foregroundStyle(themes.workspaceAccent(scheme))
+                                Text(reading.filename).lineLimit(2).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the original document")
+                        Divider()
+                    }
                 }
             }
-        }
-    }
-
-    private var canSend: Bool {
-        !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chatManager.isSendingMessage
-    }
-
-    private func sendMessage() {
-        let message = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty else { return }
-
-        inputText = ""
-        isInputFocused = false
-
-        Task {
-            await chatManager.sendMessage(
-                query: message,
-                classId: classManager.activeClass?.id,
-                className: classManager.activeClass?.name,
-                domainType: classManager.activeClass?.domainType
-            )
-            await rewardsManager.trackQuestionAsked()
-
-            // Scroll to bottom after message is sent
-            if let proxy = scrollProxy {
-                scrollToBottom(proxy: proxy)
+            let recent = Array(chats.history(for: course?.id).prefix(3))
+            if showRecentChats, !recent.isEmpty {
+                Text("Recent chats").font(.headline).padding(.top, 10)
+                ForEach(recent) { session in
+                    Button { openSession(session) } label: {
+                        HStack {
+                            Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                            Text(session.name).lineLimit(2).multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    Divider()
+                }
             }
-        }
-    }
-
-    private func scrollToBottom(proxy: ScrollViewProxy) {
-        guard let lastMessage = chatManager.messages.last else { return }
-        withAnimation {
-            proxy.scrollTo(lastMessage.id, anchor: .bottom)
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -393,80 +349,4 @@ struct CitationCard: View {
             }
         }
     }
-}
-
-// MARK: - Loading Bubble
-
-struct LoadingBubble: View {
-    @State private var animationAmount = 0.0
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            HStack(spacing: 6) {
-                ForEach(0..<3) { index in
-                    Circle()
-                        .fill(Color.white.opacity(0.6))
-                        .frame(width: 8, height: 8)
-                        .scaleEffect(animationAmount == Double(index) ? 1.3 : 1.0)
-                        .animation(
-                            Animation.easeInOut(duration: 0.6)
-                                .repeatForever()
-                                .delay(Double(index) * 0.2),
-                            value: animationAmount
-                        )
-                }
-            }
-            .padding(16)
-            .background(
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(Color.white.opacity(0.1))
-            )
-
-            Spacer()
-        }
-        .onAppear {
-            animationAmount = 1.0
-        }
-    }
-}
-
-// MARK: - Empty Chat Placeholder
-
-struct EmptyChatPlaceholder: View {
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        Text("Welcome to RAG Scholar")
-            .font(.system(size: 24, weight: .bold))
-            .foregroundColor(colorScheme == .dark ? .white : .black)
-            .padding()
-    }
-}
-
-struct SuggestionChip: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 14))
-            .foregroundColor(.white.opacity(0.8))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.white.opacity(0.05))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                    )
-            )
-    }
-}
-
-#Preview {
-    ChatView()
-        .environmentObject(ChatManager.shared)
-        .environmentObject(ClassManager.shared)
-        .environmentObject(RewardsManager.shared)
-        .background(Color.black)
 }

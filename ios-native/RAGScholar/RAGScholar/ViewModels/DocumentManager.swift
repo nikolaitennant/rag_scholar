@@ -43,12 +43,13 @@ class DocumentManager: ObservableObject {
         isLoading = true
         error = nil
 
+        let owner = Auth.auth().currentUser?.uid
         do {
-            documents = try await apiService.fetchDocuments()
-
-            // Sort by upload date (most recent first) - using string comparison
-            documents.sort { ($0.uploadDate ?? "") > ($1.uploadDate ?? "") }
+            let fetched = try await apiService.fetchDocuments()
+            guard owner == Auth.auth().currentUser?.uid else { return }
+            documents = fetched.sorted { ($0.uploadDate ?? "") > ($1.uploadDate ?? "") }
         } catch {
+            guard owner == Auth.auth().currentUser?.uid else { return }
             self.error = error.localizedDescription
         }
 

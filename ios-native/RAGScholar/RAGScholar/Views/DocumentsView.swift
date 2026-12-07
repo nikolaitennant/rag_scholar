@@ -1,649 +1,191 @@
-//
-//  DocumentsView.swift
-//  RAGScholar
-//
-//  Documents library with upload and management
-//
-
 import SwiftUI
-import PDFKit
+import QuickLook
 import UniformTypeIdentifiers
 
-enum DocumentFilter: String, CaseIterable {
-    case all = "All Documents"
-    case currentClass = "Current Class"
-    case unassigned = "Unassigned"
-}
-
-enum DocumentSort: String, CaseIterable {
-    case uploadDate = "Upload Date"
-    case name = "Name"
-    case size = "Size"
-}
+private enum DocumentFilter: String, CaseIterable { case currentClass = "This class", all = "All documents", unassigned = "Unassigned" }
+private enum DocumentSort: String, CaseIterable { case uploadDate = "Date added", name = "Name", size = "Size" }
 
 struct DocumentsView: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @EnvironmentObject var documentManager: DocumentManager
-    @EnvironmentObject var classManager: ClassManager
-    @EnvironmentObject var rewardsManager: RewardsManager
-    @EnvironmentObject var navigationManager: NavigationManager
-    @Environment(\.colorScheme) var colorScheme
+    let course: UserClass?
+    var onDone: (() -> Void)?
+    @EnvironmentObject private var documents: DocumentManager
+    @EnvironmentObject private var classes: ClassManager
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter: DocumentFilter
+    @State private var sort = DocumentSort.uploadDate
+    @State private var search = ""
+    @State private var importing = false
+    @State private var editing = false
+    @State private var selection: Set<String> = []
+    @State private var renameTarget: Document?
+    @State private var newName = ""
+    @State private var deletion: [String] = []
+    @State private var preview: Document?
+    @State private var excerpt: Document?
+    @State private var previewAfterExcerpt: Document?
 
-    @State private var showingDocumentPicker = false
-    @State private var searchText = ""
-    @State private var selectedDocument: Document?
-    @State private var showingDeleteConfirmation = false
-    @State private var filterOption: DocumentFilter = .currentClass
-    @State private var sortOption: DocumentSort = .uploadDate
-    @State private var isEditMode = false
-    @State private var selectedDocuments: Set<String> = []
-    @State private var isSearchActive = false
-    @State private var showingRenameAlert = false
-    @State private var documentToRename: Document?
-    @State private var newDocumentName = ""
-    @State private var documentToPreview: Document?
-    @State private var showingClassesSheet = false
-    @State private var expandedClassesDocId: String?
-    @State private var pickedReading: PickedReading?
-    @State private var documentForSummary: Document?
+    init(course: UserClass? = nil, onDone: (() -> Void)? = nil) {
+        self.onDone = onDone
+        self.course = course
+        _filter = State(initialValue: course == nil ? .all : .currentClass)
+    }
 
-    private var titleText: String {
-        switch filterOption {
-        case .all:
-            return "All Documents"
-        case .currentClass:
-            return classManager.activeClass?.name ?? "No Class Selected"
-        case .unassigned:
-            return "Unassigned"
+    private var visible: [Document] {
+        let library: [Document]
+        switch filter {
+        case .all: library = documents.documents
+        case .currentClass: library = documents.getDocuments(for: course?.id)
+        case .unassigned: library = documents.documents.filter { $0.assignedClasses?.isEmpty ?? true }
+        }
+        return library.filter { search.isEmpty || $0.filename.localizedCaseInsensitiveContains(search) }.sorted {
+            switch sort {
+            case .uploadDate: return ($0.uploadDate ?? "") > ($1.uploadDate ?? "")
+            case .name: return $0.filename.localizedStandardCompare($1.filename) == .orderedAscending
+            case .size: return ($0.fileSize ?? 0) > ($1.fileSize ?? 0)
+            }
         }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Title Header
-            HStack {
-                Text(titleText)
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
-            .background(themeManager.workspacePaper(colorScheme))
-
-            // Documents List
-            ScrollView {
-                LazyVStack(spacing: 12) {
-                    Spacer()
-                        .frame(height: 20)
-                    let filteredDocs = filteredDocuments
-
-                    if filteredDocs.isEmpty {
-                        EmptyDocumentsState()
-                    } else {
-                        ForEach(filteredDocs) { document in
-                            GlassEffectContainer {
-                                DocumentCard(
-                                    document: document,
-                                    isInCurrentClass: isDocumentInCurrentClass(document),
-                                    isEditMode: isEditMode,
-                                    isSelected: selectedDocuments.contains(document.id),
-                                    expandedClassesDocId: $expandedClassesDocId,
-                                    onSelect: {
-                                        if selectedDocuments.contains(document.id) {
-                                            selectedDocuments.remove(document.id)
-                                        } else {
-                                            selectedDocuments.insert(document.id)
+        List {
+            if visible.isEmpty {
+                if documents.isLoading {
+                    ProgressView("Opening documents")
+                } else if let error = documents.error {
+                    Text(error)
+                    Button("Reload documents") { Task { await documents.fetchDocuments() } }
+                } else if !search.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else {
+                    ContentUnavailableView {
+                        Label("No documents here yet", systemImage: "doc")
+                    } actions: {
+                        Button("Add documents") { importing = true }
+                    }
+                }
+            } else {
+                Section(filter == .currentClass ? course?.name ?? "" : filter.rawValue) {
+                    ForEach(visible) { document in
+                        HStack(spacing: 8) {
+                            Button {
+                                if editing {
+                                    if !selection.insert(document.id).inserted { selection.remove(document.id) }
+                                } else { preview = document }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: editing ? (selection.contains(document.id) ? "checkmark.circle.fill" : "circle") : "doc.text")
+                                        .foregroundStyle(.tint).accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(document.filename).font(.body.weight(.medium)).lineLimit(3)
+                                        if filter != .currentClass, let assigned = document.assignedClasses {
+                                            let names = classes.classes.filter { assigned.contains($0.id) }.map(\.name)
+                                            if !names.isEmpty { Text(names.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary) }
                                         }
-                                    },
-                                    onTap: {
-                                        documentForSummary = document
-                                    },
-                                    onDelete: {
-                                        selectedDocument = document
-                                        showingDeleteConfirmation = true
                                     }
-                                )
-                                .glassEffect(in: RoundedRectangle(cornerRadius: 16))
+                                    Spacer(minLength: 0)
+                                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityLabel(document.filename)
+                            if !editing {
+                                Menu {
+                                    Button("Source excerpt", systemImage: "text.quote") { excerpt = document }
+                                    assignmentMenu([document.id])
+                                    if let course, document.assignedClasses?.contains(course.id) == true {
+                                        Button("Remove from this class", systemImage: "folder.badge.minus") {
+                                            Task { await documents.removeDocumentFromClass(documentId: document.id, documentSource: document.filename, classId: course.id) }
+                                        }
+                                    }
+                                    Button("Rename", systemImage: "pencil") { beginRename(document) }
+                                    Button("Delete", systemImage: "trash", role: .destructive) { deletion = [document.id] }
+                                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                                .accessibilityLabel("Options for " + document.filename)
                             }
                         }
                     }
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 100)
             }
-
-            // Upload Progress
-            if documentManager.isUploading {
-                UploadProgressView(progress: documentManager.uploadProgress)
-                    .padding()
-                    .background(
-                        Rectangle()
-                            .fill(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color.white)
-                            .ignoresSafeArea(edges: .bottom)
-                    )
-            }
+            if documents.isUploading { ProgressView("Adding document…") }
         }
-        .onChange(of: navigationManager.requestDocumentUpload, initial: true) { _, requested in
-            if requested && navigationManager.selectedTab == .docs {
-                navigationManager.requestDocumentUpload = false
-                showingDocumentPicker = true
-            }
-        }
-        .fileImporter(isPresented: $showingDocumentPicker, allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .text]) { result in
-            do { pickedReading = try PickedReading(result.get()) }
-            catch { if (error as NSError).code != NSUserCancelledError { documentManager.error = error.localizedDescription } }
-        }
-        .sheet(item: $pickedReading) { picked in
-            ChapterImportView(file: picked, className: classManager.activeClass?.name) { source, assign in
-                let classID = assign ? classManager.activeClass?.id : nil
-                pickedReading = nil
-                Task {
-                    if await documentManager.uploadDocument(data: picked.data, filename: picked.name, classId: classID, prepared: source) {
-                        await rewardsManager.trackDocumentUploaded()
-                    }
-                }
-            }
-        }
-        .sheet(item: $documentForSummary) { document in
-            DocumentSummaryView(
-                document: document,
-                onViewFullDocument: {
-                    documentForSummary = nil
-                    documentToPreview = document
-                }
-            )
-        }
-        .sheet(item: $documentToPreview) { document in
-            DocumentPreviewView(document: document)
-        }
-        .alert("Rename Document", isPresented: $showingRenameAlert) {
-            TextField("Document name", text: $newDocumentName)
-            Button("Cancel", role: .cancel) {
-                documentToRename = nil
-                newDocumentName = ""
-            }
-            Button("Rename") {
-                if let doc = documentToRename {
-                    Task {
-                        await documentManager.updateDocument(doc.id, filename: newDocumentName)
-                        documentToRename = nil
-                        newDocumentName = ""
-                        isEditMode = false
-                        selectedDocuments.removeAll()
-                    }
-                }
-            }
-        } message: {
-            Text("Enter a new name for the document")
-        }
-        .alert("Delete Document", isPresented: $showingDeleteConfirmation) {
-            Button("Cancel", role: .cancel) { }
-            Button("Delete", role: .destructive) {
-                if let document = selectedDocument {
-                    Task {
-                        await documentManager.deleteDocument(document.id)
-                    }
-                }
-            }
-        } message: {
-            if let document = selectedDocument {
-                Text("Are you sure you want to delete '\(document.filename)'? This action cannot be undone.")
-            }
-        }
-        .background(themeManager.workspacePaper(colorScheme))
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Documents").navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, prompt: "Search documents")
         .toolbar {
-            if isSearchActive {
-                // Search mode - search field takes up entire toolbar
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 8) {
-                        GlassEffectContainer {
-                            HStack(spacing: 0) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                    .padding(.leading, 16)
-
-                                TextField("Search documents...", text: $searchText)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 17, weight: .regular))
-                                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .tint(themeManager.workspaceAccent(colorScheme))
-                                    .padding(.horizontal, 12)
-
-                                if !searchText.isEmpty {
-                                    Button {
-                                        searchText = ""
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 16))
-                                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                    }
-                                    .padding(.trailing, 16)
-                                } else {
-                                    Spacer()
-                                        .frame(width: 16)
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .glassEffect(in: Capsule())
-                        }
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                    }
+            ToolbarItem(placement: .cancellationAction) { Button("Done") { if let onDone { onDone() } else { dismiss() } } }
+            if editing {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Finish selection") { editing = false; selection = [] }
                 }
-
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        withAnimation {
-                            isSearchActive = false
-                            searchText = ""
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                    }
-                }
-            } else {
-                // Leading items - Filter and Sort
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(DocumentFilter.allCases, id: \.self) { filter in
-                            Button(action: {
-                                filterOption = filter
-                                isEditMode = false
-                                selectedDocuments.removeAll()
-                            }) {
-                                HStack {
-                                    Text(filter.rawValue)
-                                    if filterOption == filter {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Filter", systemImage: "line.3.horizontal.decrease")
-                    }
-                }
-
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(DocumentSort.allCases, id: \.self) { sort in
-                            Button(action: {
-                                sortOption = sort
-                            }) {
-                                HStack {
-                                    Text(sort.rawValue)
-                                    if sortOption == sort {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down")
-                    }
-                }
-
-                    // Trailing items
-                    if !isEditMode {
-                        // First capsule: Search + Add
-                        ToolbarItem(id: "search") {
-                            Button {
-                                withAnimation { isSearchActive = true }
-                            } label: {
-                                Image(systemName: "magnifyingglass")
-                            }
-                        }
-
-                        ToolbarItem(id: "add") {
-                            Button {
-                                showingDocumentPicker = true
-                            } label: {
-                                Image(systemName: "plus")
-                            }
-                        }
-
-                        // Break grouping between icon capsule and Edit capsule
-                        ToolbarSpacer(.fixed)
-
-                        // Second capsule: Edit (prominent style)
-                        ToolbarItem(id: "edit", placement: .topBarTrailing) {
-                            Button("Edit") {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    isEditMode = true
-                                    selectedDocuments.removeAll()
-                                }
-                            }
-                            .transition(.opacity)
-                        }
-
-                    } else {
-                        // When editing: single "Done" button
-                        ToolbarItem(id: "done", placement: .topBarTrailing) {
-                            Button("Done") {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    isEditMode = false
-                                    selectedDocuments.removeAll()
-                                }
-                            }
-                            .fontWeight(.semibold)
-                            .transition(.opacity)
-                        }
-                    }
-                }
-            // Bottom toolbar items
-            if isEditMode && !selectedDocuments.isEmpty {
-                ToolbarItem(placement: .bottomBar) {
-                    Button(action: deleteSelectedDocuments) {
-                        Label("Delete", systemImage: "trash")
-                    }
-                    .tint(.red)
-                }
-
-                ToolbarItem(placement: .bottomBar) {
-                    Spacer()
-                }
-
-                ToolbarItem(placement: .bottomBar) {
-                    Button(action: { /* Assign to class */ }) {
-                        Label("Add to Class", systemImage: "folder.badge.plus")
-                    }
-                }
-
-                if selectedDocuments.count == 1 {
-                    ToolbarItem(placement: .bottomBar) {
+                if !selection.isEmpty {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        assignmentMenu(selection)
                         Spacer()
-                    }
-
-                    ToolbarItem(placement: .bottomBar) {
-                        Button(action: {
-                            if let docId = selectedDocuments.first,
-                               let doc = documentManager.documents.first(where: { $0.id == docId }) {
-                                documentToRename = doc
-                                newDocumentName = doc.filename
-                                showingRenameAlert = true
-                            }
-                        }) {
-                            Label("Rename", systemImage: "pencil")
+                        if selection.count == 1, let doc = documents.documents.first(where: { selection.contains($0.id) }) {
+                            Button("Rename") { beginRename(doc) }
                         }
-                    }
-                }
-            }
-        }
-        .toolbar(isEditMode ? .hidden : .visible, for: .tabBar)
-        .onAppear {
-            Task {
-                await documentManager.fetchDocuments()
-            }
-        }
-    }
-
-    private var filteredDocuments: [Document] {
-        var baseDocuments = documentManager.documents
-
-        // Apply filter
-        switch filterOption {
-        case .all:
-            baseDocuments = documentManager.documents
-        case .currentClass:
-            if let classId = classManager.activeClass?.id {
-                baseDocuments = documentManager.getDocuments(for: classId)
-            }
-        case .unassigned:
-            baseDocuments = documentManager.documents.filter { doc in
-                doc.assignedClasses?.isEmpty ?? true
-            }
-        }
-
-        // Apply search filter
-        if !searchText.isEmpty {
-            baseDocuments = baseDocuments.filter { document in
-                document.filename.localizedCaseInsensitiveContains(searchText)
-            }
-        }
-
-        // Apply sort
-        switch sortOption {
-        case .uploadDate:
-            baseDocuments.sort { ($0.uploadDate ?? "") > ($1.uploadDate ?? "") }
-        case .name:
-            baseDocuments.sort { $0.filename.localizedCaseInsensitiveCompare($1.filename) == .orderedAscending }
-        case .size:
-            baseDocuments.sort { ($0.fileSize ?? 0) > ($1.fileSize ?? 0) }
-        }
-
-        return baseDocuments
-    }
-
-    private func isDocumentInCurrentClass(_ document: Document) -> Bool {
-        guard let classId = classManager.activeClass?.id else { return false }
-        return document.assignedClasses?.contains(classId) ?? false
-    }
-
-    private func deleteSelectedDocuments() {
-        for docId in selectedDocuments {
-            Task {
-                await documentManager.deleteDocument(docId)
-            }
-        }
-        selectedDocuments.removeAll()
-        isEditMode = false
-    }
-}
-
-// MARK: - Document Card
-
-struct DocumentCard: View {
-    let document: Document
-    let isInCurrentClass: Bool
-    let isEditMode: Bool
-    let isSelected: Bool
-    @Binding var expandedClassesDocId: String?
-    let onSelect: () -> Void
-    let onTap: () -> Void
-    let onDelete: () -> Void
-
-    @EnvironmentObject var documentManager: DocumentManager
-    @EnvironmentObject var classManager: ClassManager
-    @Environment(\.colorScheme) var colorScheme
-
-    private var isExpanded: Bool {
-        expandedClassesDocId == document.id
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            // Selection circle in edit mode
-            if isEditMode {
-                Button(action: onSelect) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 24))
-                        .foregroundColor(isSelected ? Color(red: 0.61, green: 0.42, blue: 1.0) : (colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3)))
-                }
-                .buttonStyle(.plain)
-            }
-
-            // File Type Icon
-            Image(systemName: documentManager.fileTypeIcon(for: document.fileType ?? ""))
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundColor(colorScheme == .dark ? .white : .black)
-                .frame(width: 50, height: 50)
-                .background(
-                    Circle()
-                        .fill(Color.black.opacity(0.08))
-                )
-
-            VStack(alignment: .leading, spacing: 6) {
-                // Filename
-                Text(document.filename)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                    .lineLimit(1)
-
-                // File size and upload date
-                HStack(spacing: 8) {
-                    // Show actual file size if available, otherwise estimate from chunks
-                    if let fileSize = document.fileSize {
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(fileSize), countStyle: .file))
-                            .font(.system(size: 13))
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
-                    } else if let chunks = document.chunks {
-                        Text(estimateFileSize(chunks: chunks))
-                            .font(.system(size: 13))
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
-                    }
-
-                    if let uploadDate = document.uploadDate {
-                        Text("•")
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
-                        Text(Date.studyTimestamp(uploadDate)?.formatted(date: .abbreviated, time: .omitted) ?? uploadDate)
-                            .font(.system(size: 13))
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
-                    }
-                }
-
-                // Assigned Classes
-                if let assignedClasses = document.assignedClasses, !assignedClasses.isEmpty {
-                    ClassesDisplay(
-                        classIds: assignedClasses,
-                        isExpanded: isExpanded,
-                        onToggleExpand: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                expandedClassesDocId = isExpanded ? nil : document.id
-                            }
-                        }
-                    )
-                }
-            }
-
-            Spacer()
-
-            if !isEditMode {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3))
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if isEditMode {
-                onSelect()
-            } else {
-                onTap()
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if !isEditMode {
-                Button(role: .destructive, action: onDelete) {
-                    Label("Delete", systemImage: "trash")
-                }
-            }
-        }
-    }
-
-    private func estimateFileSize(chunks: Int) -> String {
-        // Rough estimate: 1 chunk ≈ 1000 tokens ≈ 4KB
-        let estimatedBytes = chunks * 4000
-        return ByteCountFormatter.string(fromByteCount: Int64(estimatedBytes), countStyle: .file)
-    }
-}
-
-// MARK: - Classes Display
-
-struct ClassesDisplay: View {
-    let classIds: [String]
-    let isExpanded: Bool
-    let onToggleExpand: () -> Void
-
-    @EnvironmentObject var classManager: ClassManager
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        if classIds.count == 1, let classId = classIds.first,
-           let userClass = classManager.classes.first(where: { $0.id == classId }) {
-            // Single class bubble
-            Text(userClass.name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule()
-                        .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
-                )
-        } else if classIds.count > 1 {
-            // Multiple classes
-            if isExpanded {
-                // Show all classes as bubbles
-                HStack(spacing: 6) {
-                    ForEach(classIds.prefix(3), id: \.self) { classId in
-                        if let userClass = classManager.classes.first(where: { $0.id == classId }) {
-                            Text(userClass.name)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    Capsule()
-                                        .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
-                                )
-                        }
-                    }
-
-                    if classIds.count > 3 {
-                        Button(action: onToggleExpand) {
-                            Text("+\(classIds.count - 3)")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(
-                                    Capsule()
-                                        .fill(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.08))
-                                )
-                        }
-                    } else {
-                        Button(action: onToggleExpand) {
-                            Image(systemName: "chevron.up")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(
-                                    Capsule()
-                                        .fill(colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.08))
-                                )
-                        }
+                        Spacer()
+                        Button("Delete", role: .destructive) { deletion = Array(selection) }
                     }
                 }
             } else {
-                // Show first class + count as bubble
-                if let firstClassId = classIds.first,
-                   let firstClass = classManager.classes.first(where: { $0.id == firstClassId }) {
-                    Button(action: onToggleExpand) {
-                        Text("\(firstClass.name) +\(classIds.count - 1)")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(colorScheme == .dark ? .white : Color(red: 0.55, green: 0.35, blue: 0.9))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule()
-                                    .fill(colorScheme == .dark ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.15) : Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1))
-                            )
+                ToolbarItem(placement: .primaryAction) {
+                    Button { importing = true } label: { Image(systemName: "plus") }.accessibilityLabel("Add documents")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Show", selection: $filter) {
+                            ForEach(DocumentFilter.allCases.filter { course != nil || $0 != .currentClass }, id: \.self) { Text($0.rawValue) }
+                        }
+                        Picker("Sort by", selection: $sort) {
+                            ForEach(DocumentSort.allCases, id: \.self) { Text($0.rawValue) }
+                        }
+                        if !visible.isEmpty { Button("Select documents") { editing = true } }
+                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Document options")
+                }
+            }
+        }
+        .modifier(ClassReadingImporter(isPresented: $importing, course: course))
+        .sheet(item: $preview) { DocumentPreviewView(document: $0) }
+        .sheet(item: $excerpt, onDismiss: {
+            if let pending = previewAfterExcerpt { previewAfterExcerpt = nil; preview = pending }
+        }) { item in
+            DocumentSummaryView(document: item) { previewAfterExcerpt = item; excerpt = nil }
+        }
+        .alert("Rename document", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } }),
+               presenting: renameTarget) { document in
+            TextField("Filename", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let value = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                Task { await documents.updateDocument(document.id, filename: value) }
+            }.disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .confirmationDialog("Delete the selected documents?", isPresented: Binding(get: { !deletion.isEmpty }, set: { if !$0 { deletion = [] } }),
+                            titleVisibility: .visible, presenting: deletion) { ids in
+            Button("Delete", role: .destructive) {
+                Task { for id in ids { await documents.deleteDocument(id) }; selection.subtract(ids) }
+            }
+        }
+        .task { await documents.fetchDocuments() }
+    }
+
+    private func beginRename(_ document: Document) { newName = document.filename; renameTarget = document }
+
+    @ViewBuilder private func assignmentMenu(_ ids: Set<String>) -> some View {
+        if !classes.classes.isEmpty {
+            Menu("Add to class", systemImage: "folder.badge.plus") {
+                ForEach(classes.classes) { destination in
+                    Button(destination.name) {
+                        let files = documents.documents.filter { ids.contains($0.id) && !($0.assignedClasses ?? []).contains(destination.id) }
+                        Task {
+                            for file in files {
+                                await documents.assignDocumentToClass(documentId: file.id, documentSource: file.filename, classId: destination.id)
+                            }
+                            selection.subtract(ids)
+                        }
                     }
                 }
             }
         }
     }
 }
-
-// MARK: - Document Preview View
 
 struct DocumentPreviewView: View {
     let document: Document
@@ -904,99 +446,6 @@ struct InfoRow: View {
             RoundedRectangle(cornerRadius: 12)
                 .fill(colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.05))
         )
-    }
-}
-
-// MARK: - Upload Progress View
-
-struct UploadProgressView: View {
-    let progress: Double
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        HStack(spacing: 16) {
-            ProgressView()
-                .progressViewStyle(CircularProgressViewStyle(tint: Color(red: 0.61, green: 0.42, blue: 1.0)))
-                .scaleEffect(1.2)
-
-            Text("Uploading document...")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(colorScheme == .dark ? .white : .black)
-
-            Spacer()
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-    }
-}
-
-// MARK: - Empty State
-
-struct EmptyDocumentsState: View {
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "doc.badge.plus")
-                .font(.system(size: 48))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.25))
-
-            Text("No documents yet")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-
-            Text("Upload documents to begin")
-                .font(.system(size: 14))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.35))
-
-            Text("PDF • DOC • DOCX • TXT • MD")
-                .font(.system(size: 12))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.25))
-                .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 120)
-    }
-}
-
-// MARK: - Document Picker
-
-struct DocumentPicker: UIViewControllerRepresentable {
-    let onDocumentPicked: (URL) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [
-            .pdf,
-            .plainText,
-            .text,
-            UTType(filenameExtension: "doc") ?? .data,
-            UTType(filenameExtension: "docx") ?? .data,
-            UTType(filenameExtension: "md") ?? .data
-        ], asCopy: true)
-
-        picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
-
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-
-    class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let parent: DocumentPicker
-
-        init(_ parent: DocumentPicker) {
-            self.parent = parent
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            guard let url = urls.first else { return }
-            parent.onDocumentPicked(url)
-        }
     }
 }
 

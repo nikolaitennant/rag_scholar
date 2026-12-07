@@ -14,6 +14,8 @@ enum ClassSortOption {
 }
 
 struct ClassesView: View {
+    var onOpen: ((UserClass) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var classManager: ClassManager
     @Environment(\.colorScheme) var colorScheme
@@ -59,8 +61,9 @@ struct ClassesView: View {
                                             selectedClasses.insert(userClass.id)
                                         }
                                     },
-                                    onEdit: {
-                                        editingClass = userClass
+                                    onOpen: {
+                                        if let onOpen { onOpen(userClass) }
+                                        else { classManager.selectClass(userClass); dismiss() }
                                     }
                                 )
                             }
@@ -91,6 +94,7 @@ struct ClassesView: View {
         .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             if isSearchActive {
                 // Search mode - search field takes up entire toolbar
                 ToolbarItem(placement: .principal) {
@@ -290,10 +294,10 @@ struct ClassesView: View {
         }
         .toolbar(isEditMode ? .hidden : .visible, for: .tabBar)
         .sheet(isPresented: $showingCreateClass) {
-            CreateClassView()
+            ClassDetailsForm()
         }
         .sheet(item: $editingClass) { userClass in
-            EditClassView(classToEdit: userClass)
+            ClassDetailsForm(editing: userClass)
         }
     }
 
@@ -342,7 +346,7 @@ struct ClassRow: View {
     let isEditMode: Bool
     let isSelected: Bool
     let onSelect: () -> Void
-    let onEdit: () -> Void
+    let onOpen: () -> Void
     @EnvironmentObject var classManager: ClassManager
     @Environment(\.colorScheme) var colorScheme
 
@@ -417,7 +421,7 @@ struct ClassRow: View {
             if isEditMode {
                 onSelect()
             } else {
-                onEdit()
+                onOpen()
             }
         }
     }

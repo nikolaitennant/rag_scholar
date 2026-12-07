@@ -290,17 +290,6 @@ extension DocumentManager {
     }
 }
 
-extension ChatManager {
-    @MainActor
-    static var preview: ChatManager {
-        let manager = ChatManager.shared
-        manager.sessions = ChatSession.mockSessions
-        manager.messages = Message.mockMessages
-        manager.currentSession = ChatSession.mockSessions.first
-        return manager
-    }
-}
-
 extension RewardsManager {
     @MainActor
     static var preview: RewardsManager {

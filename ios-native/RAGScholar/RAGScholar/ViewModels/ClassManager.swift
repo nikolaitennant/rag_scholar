@@ -21,25 +21,24 @@ class ClassManager: ObservableObject {
     private var lastFetchTime: Date?
     private let cacheTimeout: TimeInterval = 60 // 1 minute cache
 
-    private init() {
-        loadActiveClassFromStorage()
+    private var reader: String?
+    private init() {}
+
+    func selectReader(_ uid: String?) {
+        guard reader != uid else { return }
+        reader = uid
+        classes = []
+        activeClass = nil
+        lastFetchTime = nil
+        error = nil
+        isLoading = uid != nil
     }
 
-    // MARK: - Persistence
-
-    private func loadActiveClassFromStorage() {
-        if let classId = UserDefaults.standard.string(forKey: "activeClassId"),
-           let savedClass = classes.first(where: { $0.id == classId }) {
-            activeClass = savedClass
-        }
-    }
+    private var preferenceKey: String { "activeClassId." + (reader ?? "") }
 
     private func saveActiveClassToStorage() {
-        if let classId = activeClass?.id {
-            UserDefaults.standard.set(classId, forKey: "activeClassId")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "activeClassId")
-        }
+        guard reader != nil else { return }
+        UserDefaults.standard.set(activeClass?.id, forKey: preferenceKey)
     }
 
     // MARK: - API Methods
@@ -56,33 +55,31 @@ class ClassManager: ObservableObject {
         isLoading = true
         error = nil
 
+        let owner = reader
         do {
-            print("🔍 Fetching classes from backend...")
-            classes = try await apiService.fetchClasses()
+            let fetched = try await apiService.fetchClasses()
+            guard owner == reader else { return }
+            classes = fetched
             lastFetchTime = Date()
-            print("✅ Fetched \(classes.count) classes")
-
-            // Auto-select active class
-            if let savedId = UserDefaults.standard.string(forKey: "activeClassId"),
-               let savedClass = classes.first(where: { $0.id == savedId }) {
-                activeClass = savedClass
-                print("✅ Selected saved class: \(savedClass.name)")
-            } else if let firstClass = classes.first {
-                selectClass(firstClass)
-                print("✅ Selected first class: \(firstClass.name)")
-            }
+            let defaults = UserDefaults.standard
+            let savedID = defaults.string(forKey: preferenceKey) ?? defaults.string(forKey: "activeClassId")
+            activeClass = fetched.first { $0.id == savedID } ?? fetched.first
+            saveActiveClassToStorage()
         } catch {
-            print("❌ Error fetching classes: \(error.localizedDescription)")
+            guard owner == reader else { return }
             self.error = error.localizedDescription
         }
 
         isLoading = false
     }
 
-    func createClass(name: String, domainType: DomainType, description: String?, kind: String = "class") async {
+    @discardableResult
+    func createClass(name: String, domainType: DomainType, description: String?, kind: String = "class") async -> UserClass? {
         isLoading = true
         error = nil
 
+        let owner = reader
+        defer { if owner == reader { isLoading = false } }
         do {
             let newClass = try await apiService.createClass(
                 name: name,
@@ -90,6 +87,7 @@ class ClassManager: ObservableObject {
                 description: description,
                 kind: kind
             )
+            guard owner == reader else { return nil }
             classes.append(newClass)
 
             // Auto-select newly created class
@@ -101,20 +99,23 @@ class ClassManager: ObservableObject {
 
             // Add haptic feedback
             HapticManager.shared.success()
+            return newClass
         } catch {
-            self.error = error.localizedDescription
+            if owner == reader { self.error = error.localizedDescription }
             HapticManager.shared.error()
+            return nil
         }
-
-        isLoading = false
     }
 
     func updateClass(_ classId: String, name: String, domainType: DomainType, description: String?) async {
         isLoading = true
         error = nil
 
+        let owner = reader
+        defer { if reader == owner { isLoading = false } }
         do {
             try await apiService.updateClass(id: classId, name: name, domainType: domainType, description: description)
+            guard reader == owner else { return }
 
             // Update local state
             if let index = classes.firstIndex(where: { $0.id == classId }) {
@@ -130,19 +131,22 @@ class ClassManager: ObservableObject {
 
             HapticManager.shared.success()
         } catch {
+            guard reader == owner else { return }
             self.error = error.localizedDescription
             HapticManager.shared.error()
         }
-
-        isLoading = false
     }
 
     func deleteClass(_ classId: String) async {
         isLoading = true
         error = nil
 
+        let owner = reader
+        defer { if reader == owner { isLoading = false } }
         do {
             try await apiService.deleteClass(id: classId)
+            guard reader == owner else { return }
+            ChatManager.shared.forgetClass(classId)
 
             // Remove from local state
             classes.removeAll(where: { $0.id == classId })
@@ -159,11 +163,10 @@ class ClassManager: ObservableObject {
 
             HapticManager.shared.success()
         } catch {
+            guard reader == owner else { return }
             self.error = error.localizedDescription
             HapticManager.shared.error()
         }
-
-        isLoading = false
     }
 
     func selectClass(_ userClass: UserClass) {

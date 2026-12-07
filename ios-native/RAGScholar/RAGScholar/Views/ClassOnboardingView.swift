@@ -139,7 +139,7 @@ struct ClassOnboardingView: View {
             }
         }
         .sheet(isPresented: $showCreateClass) {
-            CreateClassView()
+            ClassDetailsForm()
         }
     }
 }

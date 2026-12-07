@@ -59,7 +59,6 @@ struct RAGScholarApp: App {
     @StateObject private var chatManager = ChatManager.shared
     @StateObject private var documentManager = DocumentManager.shared
     @StateObject private var rewardsManager = RewardsManager.shared
-    @StateObject private var navigationManager = NavigationManager.shared
 
     var body: some Scene {
         WindowGroup {
@@ -69,7 +68,6 @@ struct RAGScholarApp: App {
                 .environmentObject(chatManager)
                 .environmentObject(documentManager)
                 .environmentObject(rewardsManager)
-                .environmentObject(navigationManager)
                 .environmentObject(themeManager)
                 .preferredColorScheme(themeManager.appearance.scheme)
                 .task { themeManager.observeAccount() }

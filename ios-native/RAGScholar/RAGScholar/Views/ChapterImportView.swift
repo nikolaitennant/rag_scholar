@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import PDFKit
 
@@ -39,7 +40,7 @@ struct ChapterImportView: View {
             Form {
                 Section { Text(file.name) }
                 if let count = file.pageCount {
-                    Section("Study pages · \\(count) in original") {
+                    Section("Study pages · \(count) in original") {
                         LabeledContent("From page") { TextField("From page", text: $first).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                         LabeledContent("To page") { TextField("To page", text: $last).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                         Text(message).font(.footnote).foregroundStyle(.secondary)
@@ -71,5 +72,38 @@ struct ChapterImportView: View {
                 } catch { if !Task.isCancelled { message = error.localizedDescription } }
             }
         }
+    }
+}
+
+struct ClassReadingImporter: ViewModifier {
+    @Binding var isPresented: Bool
+    let course: UserClass?
+    @EnvironmentObject private var documents: DocumentManager
+    @EnvironmentObject private var rewards: RewardsManager
+    @State private var picked: PickedReading?
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .text]) { result in
+                do { picked = try PickedReading(result.get()) }
+                catch { if (error as NSError).code != NSUserCancelledError { problem = error.localizedDescription } }
+            }
+            .sheet(item: $picked) { file in
+                ChapterImportView(file: file, className: course?.name) { prepared, assign in
+                    let destination = assign ? course?.id : nil
+                    picked = nil
+                    Task {
+                        if await documents.uploadDocument(data: file.data, filename: file.name, classId: destination, prepared: prepared) {
+                            await rewards.trackDocumentUploaded()
+                        } else {
+                            problem = documents.error ?? "The document could not be saved."
+                        }
+                    }
+                }
+            }
+            .alert("Couldn’t add the document", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK") {}
+            } message: { Text(problem ?? "") }
     }
 }

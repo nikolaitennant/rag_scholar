@@ -281,6 +281,28 @@ final class APIResponseTests: XCTestCase {
         let original = try XCTUnwrap(library.first { $0.id == saved["document_id"] as? String })
         XCTAssertEqual(original.pages.first, saved["preview"] as? String)
         XCTAssertEqual(original.original, Data(passage.utf8))
+
+        let followUp = "What count did the original notebook give?"
+        let reply = try await StudyWorkspace.reply(uid, data: ["query": followUp, "session_id": session]) {
+            question, _, target, turn, continuing in
+            XCTAssertTrue(continuing)
+            XCTAssertEqual(target, session)
+            let result = try JSONSerialization.data(withJSONObject: ["content": passage, "citations": [citation]])
+            let save = db.batch()
+            save.updateData(["count": 43], forDocument: thread)
+            save.setData(["status": "ready", "ordinal": 43, "question": question, "course": "",
+                          "started": stamp, "finished": stamp, "answer": String(decoding: result, as: UTF8.self)],
+                         forDocument: thread.collection("turns").document(turn))
+            try await save.commit()
+            return (passage, [citation])
+        }
+        XCTAssertEqual(reply["session_id"] as? String, session)
+        try account.signOut()
+        try await account.signIn(email: email, password: password)
+        let restored = try await page()
+        let latest = try XCTUnwrap(restored["messages"] as? [[String: Any]])
+        XCTAssertEqual(latest.suffix(2).first?["content"] as? String, followUp)
+        XCTAssertEqual(latest.last?["content"] as? String, passage)
         try await ReadingNotebook.eraseAccount(try XCTUnwrap(account.user), password: password)
     }
 

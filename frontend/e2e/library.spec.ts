@@ -9,8 +9,10 @@ async function register(page: Page, quotation: string, citedPage?: number) {
   test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'Run the account suite against the isolated Firebase emulators.');
   await page.getByRole('button', { name: /need an account/i }).click();
   await page.getByPlaceholder('Enter your full name').fill('Demo Reader');
-  await page.getByPlaceholder('Enter your email').fill('web-' + randomUUID() + '@example.test');
-  await page.getByPlaceholder('Enter your password').fill(randomUUID());
+  const email = 'web-' + randomUUID() + '@example.test';
+  const password = randomUUID();
+  await page.getByPlaceholder('Enter your email').fill(email);
+  await page.getByPlaceholder('Enter your password').fill(password);
   const [signUp] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/accounts:signUp')),
     page.getByRole('button', { name: /^create account$/i }).click(),
@@ -39,7 +41,7 @@ async function register(page: Page, quotation: string, citedPage?: number) {
     await route.fulfill({ json: reply });
   });
   await page.getByRole('button', { name: 'Chat', exact: true }).filter({ visible: true }).click();
-  return { localId, idToken };
+  return { localId, idToken, email, password };
 }
 
 test.describe('touchscreen workspace', () => {
@@ -263,9 +265,9 @@ test('workspace search opens the selected reading when no class is selected', as
   await reader.close();
 });
 
-test('a returning student can page back through a semester and open an early citation', async ({page}) => {
+test('a returning student can page back through a semester and open an early citation', async ({page, browser}) => {
   test.setTimeout(75000);
-  const {localId, idToken} = await register(page, 'The collection has 73 folios.');
+  const {localId, idToken, email, password} = await register(page, 'The collection has 73 folios.');
   const file = 'Folio catalogue.txt', quote = 'The collection has 73 folios.';
   await page.getByLabel('Add a document', {exact:true}).last().setInputFiles({name:file,mimeType:'text/plain',buffer:Buffer.from(quote)});
   await expect(page.getByText('Ready to ask about ' + file).filter({visible:true})).toBeVisible();
@@ -293,4 +295,22 @@ test('a returning student can page back through a semester and open an early cit
   const first = page.getByRole('log').locator('.studio-turn[data-speaker="assistant"]').first();
   await first.getByRole('button',{name:file+' · p. 1'}).click();
   await expect(page.getByRole('complementary',{name:'Source passage from '+file}).locator('mark')).toHaveText(quote);
+  const question = 'What does this catalogue count?';
+  const composer = page.getByRole('textbox', { name: 'Your question' });
+  await composer.fill(question);
+  await composer.press('Enter');
+  await page.getByRole('button', { name: 'Use OpenAI', exact: true }).click();
+  await expect(page.getByRole('log').locator('.studio-turn[data-speaker="assistant"]').last()).toContainText(quote);
+
+  const other = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  try {
+    const fresh = await other.newPage();
+    await fresh.goto(process.env.RAG_WORKSPACE_URL || 'http://localhost:3000');
+    await fresh.getByLabel('Email address').fill(email);
+    await fresh.getByLabel('Password', { exact: true }).fill(password);
+    await fresh.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await fresh.getByRole('button', { name: 'A term of archive work' }).click();
+    await expect(fresh.getByRole('log').getByText(question, { exact: true })).toBeVisible();
+    await expect(fresh.getByRole('log').locator('.studio-turn[data-speaker="assistant"]').last()).toContainText(quote);
+  } finally { await other.close(); }
 });

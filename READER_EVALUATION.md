@@ -21,7 +21,7 @@ A separate keyword-ranking experiment increased the weight on distinctive title 
 
 ### What survived a disconnect
 
-A simulated student saved 62 turns containing 593,340 bytes of answers, signed back in and reopened an early citation on page 2. When the save acknowledgement was dropped, the retry recovered the completed turn with one simulated generation. Two simultaneous sends to the same conversation admitted one writer. Deleting the synthetic account’s history removed its turn records. The browser also opened the first citation from a 46-turn conversation. The native client signed back into a 42-turn conversation, paged back and reopened a citation saved in the previous format. Both the old and the new cited material remained accessible.
+A simulated student saved 62 turns containing 593,340 bytes of answers, signed back in and reopened an early citation on page 2. When the save acknowledgement was dropped, the retry recovered the completed turn with one simulated generation. Two simultaneous sends to the same conversation admitted one writer. Deleting the synthetic account’s history removed its turn records. The browser also opened the first citation in a 46-turn conversation. The native client signed back into a 42-turn conversation, paged back and reopened a citation saved in the previous format. On each client, the student asked a new question in that same thread and signed in again to recover the answer. These persistence tests used a simulated model reply.
 
 Run the stored-answer checks without an API key:
 

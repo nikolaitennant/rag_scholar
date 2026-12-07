@@ -1120,8 +1120,9 @@ const AppContent: React.FC = () => {
   };
 
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = user?.displayName?.trim().split(/\s+/)[0] || user?.email?.split('@')[0] || 'there';
+  const timeOfDay = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const name = user?.displayName?.trim();
+  const greeting = name ? timeOfDay + ', ' + name.split(/\s+/)[0] : timeOfDay;
   const recentChats = activeClass ? sessions.filter(chat => chat.class_id === activeClass.id) : sessions;
   const startClassForm = (kind: 'class' | 'project' = 'class') => {
     setWorkspaceKind(kind);
@@ -1134,7 +1135,7 @@ const AppContent: React.FC = () => {
   };
   const overview = <div className="study-overview">
     <div className="study-scope"><BookOpen size={16} aria-hidden="true" />{activeClass?.name || 'All classes'}</div>
-    <h1 className="study-greeting">{greeting}, {firstName} <Heart aria-hidden="true" /></h1>
+    <h1 className="study-greeting">{greeting} <Heart aria-hidden="true" /></h1>
     <div className="study-progress">
       <div><h2>Learning progress</h2><p>{achievements.filter(item => item.unlocked_at).length} achievements unlocked</p></div>
       <strong><Star size={17} aria-hidden="true" /> {userProfile?.stats?.total_points || 0} pts</strong>
@@ -1169,7 +1170,7 @@ const AppContent: React.FC = () => {
         return (
           <div className="study-mobile-home">
             <div className="px-5 pt-4 pb-6">
-              <h1 className="study-greeting">{greeting}, {firstName} <Heart size={22} aria-hidden="true" /></h1>
+              <h1 className="study-greeting">{greeting} <Heart size={22} aria-hidden="true" /></h1>
             </div>
             <div>
               <div className="space-y-4 px-5">
@@ -2275,7 +2276,7 @@ const AppContent: React.FC = () => {
         />
       ))}
 
-      {!isMobile && <StudyDesktop page={mobilePage} navigate={setMobilePage} name={user?.displayName?.trim() || firstName} greeting={greeting}
+      {!isMobile && <StudyDesktop page={mobilePage} navigate={setMobilePage} name={name || 'My account'} greeting={greeting}
         theme={theme} classes={userClasses} active={activeClass} documents={documents} threads={recentChats}
         points={userProfile?.stats?.total_points || 0}
         onChoose={course => { if (course.id !== activeClass?.id) handleSelectClass(course); setMobilePage('home'); }}

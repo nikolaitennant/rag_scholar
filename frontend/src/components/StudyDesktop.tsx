@@ -149,7 +149,7 @@ export function StudyDesktop(p: Props) {
               <header className="studio-greeting">
                 <p>{day}</p>
                 <h1>
-                  {p.greeting}, {p.name.split(/\s+/)[0]} <Heart aria-hidden="true" />
+                  {p.greeting} <Heart aria-hidden="true" />
                 </h1>
               </header>
               <div className="studio-columns">

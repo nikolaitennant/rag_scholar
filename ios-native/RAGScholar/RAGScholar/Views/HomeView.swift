@@ -17,9 +17,10 @@ struct HomeView: View {
     @EnvironmentObject var authManager: AuthenticationManager
     @Environment(\.colorScheme) var colorScheme
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isEditingSession: ChatSession?
     @State private var editedSessionName: String = ""
-    @State private var heartOpacity: Double = 1.0
+    @AppStorage("userTimezone") private var timeZone = ""
     @State private var showSettings = false
     @State private var searchText = ""
     @State private var isSearchActive = false
@@ -28,38 +29,43 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                // Greeting with heart icon
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(greetingTextWithUsername)
-                            .font(.system(size: 28, weight: .semibold, design: .default))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-
-                        Image(systemName: "suit.heart")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(themeManager.workspaceAccent(colorScheme))
-                            .offset(y: 2)
-                            .opacity(heartOpacity)
-                            .onAppear {
-                                withAnimation(
-                                    Animation.easeInOut(duration: 2.0)
-                                        .repeatForever(autoreverses: true)
-                                ) {
-                                    heartOpacity = 0.5
-                                }
-                            }
+                VStack(alignment: .leading, spacing: 14) {
+                    if let theme = themeManager.selectedTheme {
+                        ThemeArtwork(theme: theme, ratio: 3.2)
+                            .clipShape(.rect(cornerRadius: 13))
                     }
-
-                    Text("Ready to explore your documents?")
-                        .font(.system(size: 15, weight: .regular, design: .default))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.55) : .black.opacity(0.5))
+                    if typeSize.isAccessibilitySize, let course = classManager.activeClass {
+                        Text(course.name).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                    Text(greetingTextWithUsername)
+                        .font(.system(.title, design: .serif).weight(.medium))
+                        .accessibilityAddTraits(.isHeader)
+                    if classManager.activeClass != nil {
+                        Button {
+                            navigationManager.selectTab(.docs)
+                            navigationManager.requestDocumentUpload = true
+                        } label: {
+                            Label("Upload class documents", systemImage: "doc.badge.plus")
+                                .frame(minHeight: 32)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(themeManager.workspaceAccent(colorScheme))
+                    } else {
+                        Button {
+                            navigationManager.selectTab(.classes)
+                        } label: {
+                            Label(classManager.classes.isEmpty ? "Create your first class" : "Choose a class",
+                                  systemImage: "folder.badge.plus").frame(minHeight: 32)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(themeManager.workspaceAccent(colorScheme))
+                    }
                 }
                 .padding(.horizontal)
-                .padding(.top, 8)
 
                 // Learning Progress Card
                 if let stats = rewardsManager.userStats {
-                    LearningProgressCard(stats: stats)
+                    LearningProgressCard(stats: stats, nextAchievement: rewardsManager.lockedAchievements.first?.name)
                         .padding(.horizontal)
                         .onTapGesture {
                             showRewardsPopup = true
@@ -211,30 +217,29 @@ struct HomeView: View {
                             Label("Manage Classes", systemImage: "folder.badge.gearshape")
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(classManager.activeClass?.name ?? "Select Class")
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
+                        if typeSize.isAccessibilitySize {
+                            Image(systemName: "folder")
+                        } else {
+                            HStack(spacing: 4) {
+                                Text(classManager.activeClass?.name ?? "Select Class").lineLimit(1)
+                                Image(systemName: "chevron.down")
+                            }
+                            .frame(maxWidth: 180, alignment: .leading)
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     }
+                    .accessibilityLabel(classManager.activeClass?.name ?? "Select class")
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        withAnimation {
-                            isSearchActive = true
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
+                    Button("Search", systemImage: "magnifyingglass") {
+                        withAnimation { isSearchActive = true }
+                    }.labelStyle(.iconOnly)
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                    }
+                    Button("Settings", systemImage: "gearshape") { showSettings = true }
+                        .labelStyle(.iconOnly)
                 }
             }
         }
@@ -265,7 +270,9 @@ struct HomeView: View {
     }
 
     private var greetingTextWithUsername: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+        var calendar = Calendar.autoupdatingCurrent
+        if let zone = TimeZone(identifier: timeZone) { calendar.timeZone = zone }
+        let hour = calendar.component(.hour, from: Date())
         let greeting: String
         if hour < 12 {
             greeting = "Good morning"
@@ -282,17 +289,6 @@ struct HomeView: View {
         }
     }
     
-    private var greetingText: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        if hour < 12 {
-            return "Good morning"
-        } else if hour < 17 {
-            return "Good afternoon"
-        } else {
-            return "Good evening"
-        }
-    }
-
     private func getUserName() -> String? {
         if let displayName = authManager.user?.displayName {
             return displayName
@@ -308,6 +304,7 @@ struct HomeView: View {
 struct LearningProgressCard: View {
     @ObservedObject private var themeManager = ThemeManager.shared
     let stats: UserStats
+    let nextAchievement: String?
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
@@ -342,9 +339,11 @@ struct LearningProgressCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 // Next achievement line with achievements unlocked on far right
                 HStack {
-                    Text("Next: \(getNextAchievementName())")
-                        .font(.system(size: 14, weight: .regular, design: .default))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.65) : .black.opacity(0.6))
+                    if let nextAchievement {
+                        Text("Next: \(nextAchievement)").font(.subheadline).foregroundStyle(.secondary)
+                    } else if stats.totalAchievements > 0 && stats.achievementsUnlocked == stats.totalAchievements {
+                        Text("All earned").font(.subheadline).foregroundStyle(.secondary)
+                    }
 
                     Spacer()
 
@@ -389,11 +388,7 @@ struct LearningProgressCard: View {
         .shadow(color: .white.opacity(0.02), radius: 1, x: 0, y: -1) // Depth effect - inner highlight
     }
     
-    private func getNextAchievementName() -> String {
-        // This should be populated from backend data
-        // For now, return a placeholder that indicates it should be dynamic
-        return "Consistent Researcher"
-    }
+
 }
 
 // MARK: - Chat List Item

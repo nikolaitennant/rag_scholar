@@ -152,8 +152,8 @@ test('theme unlocks and the available balance follow one student between phone a
     await expect(p.getByRole('heading', { name: 'Workspace themes' }).filter({ visible: true })).toBeVisible();
   }
   await openStore(page);
-  await choose(page, 'Preview Cyberpunk');
-  await expect(page.getByRole('figure', { name: 'Cyberpunk preview' })).toBeVisible();
+  await choose(page, 'Preview Night Circuit');
+  await expect(page.getByRole('figure', { name: 'Night Circuit preview' })).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-study-palette', 'cyberpunk');
   await expect(page.getByText('35 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
   const other = await browser.newContext({ viewport: { width: 1366, height: 860 } });
@@ -194,18 +194,18 @@ test('theme unlocks and the available balance follow one student between phone a
         for (const client of clients) await client.unroute(pattern);
       }
     }
-    await spendTogether('Space · Unlock · 10 pts', 'Space · Unlock · 10 pts');
+    await spendTogether('Observatory · Unlock · 10 pts', 'Observatory · Unlock · 10 pts');
     for (const p of [page, desktop]) {
       await expect(p.locator('html')).toHaveAttribute('data-study-palette', 'space');
       await expect(p.getByText('25 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
     }
-    await choose(desktop, 'Classic · Apply');
+    await choose(desktop, 'Reading Room · Apply');
     await expect(page.locator('html')).not.toHaveAttribute('data-study-palette', 'space');
-    await choose(page, 'Space · Apply');
+    await choose(page, 'Observatory · Apply');
     await expect(desktop.locator('html')).toHaveAttribute('data-study-palette', 'space');
     if (!process.env.RAG_THEME_QA_EMAIL) {
       // Either purchase fits individually, but this balance cannot pay for both.
-      await spendTogether('Cherry Blossom · Unlock · 15 pts', 'Cyberpunk · Unlock · 20 pts');
+      await spendTogether('Cherry Grove · Unlock · 15 pts', 'Night Circuit · Unlock · 20 pts');
       await expect.poll(async () => {
         const balances = await Promise.all([page, desktop].map(p => p.locator('.study-rewards:visible').getByText(/pts available/).innerText()));
         return balances[0] === balances[1] && ['5 pts available', '10 pts available'].includes(balances[0]);

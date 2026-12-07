@@ -1,6 +1,6 @@
 [
-  { "id": "classic", "name": "Classic", "price": 0, "lightAccent": "#6C419F", "darkAccent": "#C0A2EF", "lightPaper": "#FAF9FB", "darkPaper": "#17171A" },
-  { "id": "space", "name": "Space", "price": 10, "lightAccent": "#315B9A", "darkAccent": "#9AC5FF", "lightPaper": "#F1F5FC", "darkPaper": "#141C2C" },
-  { "id": "blossom", "name": "Cherry Blossom", "price": 15, "lightAccent": "#9B4169", "darkAccent": "#F2A7C4", "lightPaper": "#FCF2F5", "darkPaper": "#291E26" },
-  { "id": "cyberpunk", "name": "Cyberpunk", "price": 20, "lightAccent": "#146679", "darkAccent": "#81DFDA", "lightPaper": "#EFF8F5", "darkPaper": "#102624" }
+  {"id": "classic", "name": "Reading Room", "price": 0, "lightAccent": "#754668", "darkAccent": "#EDB9D0", "lightPaper": "#F8F3ED", "darkPaper": "#211B22"},
+  {"id": "space", "name": "Observatory", "price": 10, "lightAccent": "#25557B", "darkAccent": "#A8CCEE", "lightPaper": "#EDF3F6", "darkPaper": "#111D2E"},
+  {"id": "blossom", "name": "Cherry Grove", "price": 15, "lightAccent": "#863955", "darkAccent": "#F2B4C7", "lightPaper": "#FBF2EF", "darkPaper": "#2B1E25"},
+  {"id": "cyberpunk", "name": "Night Circuit", "price": 20, "lightAccent": "#12675B", "darkAccent": "#8ADBC8", "lightPaper": "#EBF4F0", "darkPaper": "#102320"}
 ]

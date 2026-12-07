@@ -69,9 +69,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin, onSignUp, onReset
     <div className="reader-entry-grid">
       <section className="reader-intro">
         <h1>Your study workspace.</h1>
-        <p>Keep a library for each class. Ask a question, check the passage behind the answer and come back to the conversation.</p>
+        <p>Upload lecture notes, handouts and readings for each class. Ask a question about the material and open the cited page to check the answer.</p>
         <figure className="study-preview">
-          <img src="/study/ios-home.webp" width="390" height="844" alt="RAG Scholar’s iPhone home screen, showing the class selector, learning progress and recent chats." />
+          <img src="/study/ios-home.webp" width="402" height="874" alt="RAG Scholar on iPhone with a drawing class open, an Upload class documents button and two saved questions." />
           <figcaption><a href="/study/ios-study-demo.mp4">Watch the iPhone walkthrough <span aria-hidden="true">↗</span></a></figcaption>
         </figure>
       </section>

@@ -21,10 +21,10 @@ struct RewardsPopupView: View {
                 // Segmented Control
                 Picker("View", selection: $selectedTab) {
                     Text("Achievements").tag(0)
-                    Text("Store").tag(1)
+                    Text("Themes").tag(1)
                 }
                 .pickerStyle(SegmentedPickerStyle())
-                .padding(.horizontal, 80)
+                .padding(.horizontal)
                 .padding(.vertical, 12)
                 .background(themeManager.workspacePaper(colorScheme))
 
@@ -55,7 +55,7 @@ struct RewardsPopupView: View {
                 }
 
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if let points = selectedTab == 1 ? themeManager.wallet?.remaining : rewardsManager.userStats?.totalPoints {
+                    if let points = selectedTab == 0 ? rewardsManager.userStats?.totalPoints : nil {
                         HStack(spacing: 4) {
                             Image(systemName: "star.fill")
                                 .font(.system(size: 14))

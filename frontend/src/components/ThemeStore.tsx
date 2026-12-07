@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { applyStudyTheme, watchThemes } from '../services/studyWorkspace';
 import { rewardPoints, themes, type ThemeWallet } from '../services/themeRewards';
 import './ThemeStore.css';
@@ -14,7 +14,7 @@ export function useStudyThemes(owner: string | undefined, mode: 'light' | 'dark'
   const current = result?.owner === owner ? result : undefined;
   const active = themes.find(t => t.id === current?.wallet?.active);
   useEffect(() => {
-    if (!active || active.id === 'classic') return;
+    if (!active) return;
     const root = document.documentElement;
     root.dataset.studyPalette = active.id;
     root.style.setProperty('--palette-accent', mode === 'dark' ? active.darkAccent : active.lightAccent);
@@ -47,14 +47,11 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
   }
   return <section className="theme-store" aria-label="Workspace themes">
     <h3>Workspace themes</h3>
-    <p>Preview a theme before spending points. Each unlock is yours on web and iPhone.</p>
+    <p>Preview a theme before spending points. Your themes sync across devices.</p>
     <figure className="theme-preview" aria-label={preview.name + ' preview'}
       style={{ color: dark ? preview.darkAccent : preview.lightAccent, backgroundColor: dark ? preview.darkPaper : preview.lightPaper }}>
-      <figcaption>{preview.name} preview</figcaption>
-      <div className="theme-preview-reading" aria-hidden="true">
-        <BookOpen size={23} strokeWidth={1.6} />
-        <span><strong>Reading list</strong><i /><i /></span>
-      </div>
+      <img src={'/study/themes/' + preview.id + '.webp'} width="960" height="384" alt="" />
+      <figcaption>{preview.name}</figcaption>
     </figure>
     <ul>{themes.map(t => {
       const active = wallet.active === t.id;

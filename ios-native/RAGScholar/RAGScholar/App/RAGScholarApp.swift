@@ -12,6 +12,15 @@ import FirebaseAuth
 import FirebaseFirestore
 
 enum LocalDevelopment {
+    /// Allows the hosted Firestore workspace to be exercised against a disposable Firebase project.
+    static var usesFirebaseEmulators: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        return enabled || ProcessInfo.processInfo.environment["RAG_USE_WORKSPACE_EMULATORS"] == "1"
+        #else
+        return false
+        #endif
+    }
+
     static var enabled: Bool {
         #if DEBUG && targetEnvironment(simulator)
         let environment = ProcessInfo.processInfo.environment
@@ -22,23 +31,10 @@ enum LocalDevelopment {
     }
 }
 
-class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(_ application: UIApplication,
-                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
-
-        // Set tab bar tint color to purple
-        let purpleColor = UIColor(red: 0.61, green: 0.42, blue: 1.0, alpha: 1.0)
-        UITabBar.appearance().tintColor = purpleColor
-        UITabBar.appearance().unselectedItemTintColor = UIColor.gray
-
-        return true
-    }
-}
-
 @main
 struct RAGScholarApp: App {
     init() {
-        if LocalDevelopment.enabled {
+        if LocalDevelopment.usesFirebaseEmulators {
             let options = FirebaseOptions(googleAppID: "1:123456789:ios:0000000000000000", gcmSenderID: "123456789")
             options.projectID = "demo-rag-scholar"
             // Firebase Installations validates the shape before Auth can connect to its emulator.
@@ -56,8 +52,7 @@ struct RAGScholarApp: App {
         UserDefaults.standard.removeObject(forKey: "api_key")
     }
 
-    // Register app delegate for Firebase setup
-    @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @StateObject private var themeManager = ThemeManager.shared
 
     @StateObject private var authManager = AuthenticationManager.shared
     @StateObject private var classManager = ClassManager.shared
@@ -75,8 +70,9 @@ struct RAGScholarApp: App {
                 .environmentObject(documentManager)
                 .environmentObject(rewardsManager)
                 .environmentObject(navigationManager)
-                .environmentObject(ThemeManager.shared)
-                .task { ThemeManager.shared.observeAccount() }
+                .environmentObject(themeManager)
+                .preferredColorScheme(themeManager.appearance.scheme)
+                .task { themeManager.observeAccount() }
         }
     }
 }

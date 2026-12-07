@@ -47,7 +47,7 @@ struct LoginView: View {
                             .font(.system(size: 28, weight: .bold))
                             .foregroundColor(colorScheme == .dark ? .white : .black)
 
-                        Text(isForgotPassword ? "Enter your email to receive a password reset link" : isSignUp ? "Save a document and open it on your other devices." : "Sign in to open your private document library.")
+                        Text(isForgotPassword ? "Enter your email to receive a password reset link" : isSignUp ? "Upload your class documents and get answers with sources." : "Sign in to your classes, documents and chats.")
                             .font(.system(size: 14))
                             .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5))
                             .multilineTextAlignment(.center)

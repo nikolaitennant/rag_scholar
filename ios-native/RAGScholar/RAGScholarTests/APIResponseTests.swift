@@ -19,6 +19,23 @@ final class APIResponseTests: XCTestCase {
         XCTAssertEqual(wallet.remaining, 10)
     }
 
+    func testDisplayPreferenceMigratesAndArtworkIsBundled() throws {
+        let suite = "appearance-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(ThemeManager(defaults: defaults).appearance, .system)
+        defaults.set(true, forKey: "isDarkMode")
+        XCTAssertEqual(ThemeManager(defaults: defaults).appearance, .dark)
+        defaults.set(false, forKey: "isDarkMode")
+        let manager = ThemeManager(defaults: defaults)
+        XCTAssertEqual(manager.appearance, .light)
+        manager.appearance = .system
+        XCTAssertEqual(ThemeManager(defaults: defaults).appearance, .system)
+        for theme in StudyTheme.catalogue {
+            XCTAssertNotNil(UIImage(named: "Theme-" + theme.id), theme.name)
+        }
+    }
+
     func testThemePurchaseOnBrowserAccount() async throws {
         let env = ProcessInfo.processInfo.environment
         guard LocalDevelopment.enabled, let email = env["RAG_THEME_QA_EMAIL"], let password = env["RAG_THEME_QA_PASSWORD"] else {

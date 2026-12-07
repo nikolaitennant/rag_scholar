@@ -16,6 +16,7 @@ class NavigationManager: ObservableObject {
     @Published var selectedTab: Tab = .home
     @Published var showGlobalSearch = false
     @Published var showChat = false
+    @Published var requestDocumentUpload = false
     @Published var previousTab: Tab = .home
 
     private init() {}

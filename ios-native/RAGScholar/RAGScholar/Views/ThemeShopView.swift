@@ -1,131 +1,128 @@
 import SwiftUI
 
-struct ThemeShopView: View {
-    @ObservedObject private var manager = ThemeManager.shared
-    @Environment(\.colorScheme) private var scheme
-    @State private var pending: String?
-    @State private var notice: String?
-    @State private var previewID: String?
+struct ThemeArtwork: View {
+    let theme: StudyTheme
+    var ratio: CGFloat = 2.5
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Workspace themes").font(.title2.bold())
-            Text("Preview a theme before spending points. Each unlock is yours on web and iPhone.")
-                .font(.subheadline).foregroundStyle(.secondary)
+        Color.clear
+            .aspectRatio(ratio, contentMode: .fit)
+            .overlay { Image("Theme-" + theme.id).resizable().scaledToFill() }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+struct ThemeShopView: View {
+    @EnvironmentObject private var manager: ThemeManager
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var previewID: String?
+    @State private var saving = false
+    @State private var notice: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
             if let error = manager.storeError {
-                Text(error).font(.callout)
-            } else if let wallet = manager.wallet {
-                if let preview = StudyTheme.catalogue.first(where: { $0.id == (previewID ?? wallet.active) }) {
-                    previewPanel(preview)
+                ContentUnavailableView {
+                    Label("Themes unavailable", systemImage: "wifi.exclamationmark")
+                } description: { Text(error) } actions: { Button("Try again") { manager.retry() } }
+            } else if let wallet = manager.wallet,
+                      let picked = StudyTheme.catalogue.first(where: { $0.id == (previewID ?? wallet.active) }) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ThemeArtwork(theme: picked)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(picked.name)
+                            .font(.system(.title, design: .serif).weight(.medium))
+                        themeAction(picked, wallet)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(picked.paper(scheme))
                 }
-                ForEach(StudyTheme.catalogue) { theme in
-                    Divider()
-                    themeRow(theme, wallet: wallet)
+                .clipShape(.rect(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(picked.accent(scheme).opacity(0.25)) }
+
+                LabeledContent("Your collection") {
+                    Label("\(wallet.remaining) points", systemImage: "sparkle").font(.subheadline.weight(.medium))
                 }
-                if let notice { Text(notice).font(.footnote).accessibilityLabel(notice) }
+                .font(.headline)
+                .accessibilityElement(children: .combine)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                                          count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 16) {
+                    ForEach(StudyTheme.catalogue) { theme in
+                        Button {
+                            previewID = theme.id
+                            notice = nil
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ThemeArtwork(theme: theme)
+                                    .clipShape(.rect(cornerRadius: 9))
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 9).strokeBorder(
+                                            picked.id == theme.id ? Color.primary : Color.clear, lineWidth: 2)
+                                    }
+                                Text(theme.name).font(.subheadline.weight(.semibold))
+                                Text(status(theme, wallet)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Preview \(theme.name), \(status(theme, wallet))")
+                        .accessibilityAddTraits(picked.id == theme.id ? .isSelected : [])
+                    }
+                }
+                if let notice { Text(notice).font(.footnote).accessibilityAddTraits(.updatesFrequently) }
+                Divider()
+                DisclosureGroup("How to earn points") {
+                    VStack(spacing: 10) {
+                        LabeledContent("Create your first class", value: "\(StudyThemeWallet.awards["create_class"] ?? 0)")
+                        LabeledContent("Upload your first document", value: "\(StudyThemeWallet.awards["upload_document"] ?? 0)")
+                        LabeledContent("Start your first chat", value: "\(StudyThemeWallet.awards["first_chat"] ?? 0)")
+                    }
+                    .font(.subheadline).padding(.vertical, 10)
+                }
+                .font(.subheadline)
+                .tint(manager.workspaceAccent(scheme))
             } else {
-                ProgressView("Loading your themes…")
+                ProgressView("Loading your themes…").frame(maxWidth: .infinity).padding(.vertical, 32)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: 640, alignment: .leading)
     }
 
-    private func previewPanel(_ theme: StudyTheme) -> some View {
-        let accent = theme.accent(scheme)
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("\(theme.name) preview").font(.caption.weight(.semibold))
-            HStack(spacing: 12) {
-                Image(systemName: "book").font(.title3)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Reading list").font(.subheadline.weight(.semibold))
-                    Capsule().fill(accent.opacity(0.45)).frame(width: 120, height: 2)
-                    Capsule().fill(accent.opacity(0.45)).frame(width: 82, height: 2)
-                }
-                Spacer()
-            }
-            .padding(10).background(accent.opacity(0.09))
-            .overlay(alignment: .leading) { Rectangle().fill(accent).frame(width: 3) }
-            .accessibilityHidden(true)
-        }
-        .padding(14).foregroundStyle(accent)
-        .background(theme.paper(scheme), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent.opacity(0.45)))
-    }
-
-    private func previewButton(_ theme: StudyTheme, owned: Bool, active: Bool) -> some View {
-        Button { previewID = theme.id } label: {
-            HStack(spacing: 12) {
-                swatch(theme)
-                themeName(theme, owned: owned)
-            }
-            .frame(minHeight: 44)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Preview \(theme.name)")
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    private func themeRow(_ theme: StudyTheme, wallet: StudyThemeWallet) -> some View {
-        let active = wallet.active == theme.id
-        let owned = theme.price == 0 || wallet.owned.contains(theme.id)
-        let needed = theme.price - wallet.remaining
-        let label = active ? "In use" : owned ? "Apply" : needed > 0 ? "Need \(needed) more" : "Unlock"
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                previewButton(theme, owned: owned, active: theme.id == (previewID ?? wallet.active))
-                Spacer(minLength: 8)
-                action(theme, label: label, disabled: active || (!owned && needed > 0))
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                previewButton(theme, owned: owned, active: theme.id == (previewID ?? wallet.active))
-                action(theme, label: label, disabled: active || (!owned && needed > 0))
-            }
-        }
-    }
-
-    private func swatch(_ theme: StudyTheme) -> some View {
-        Image(systemName: "text.alignleft").font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(theme.accent(scheme))
-            .frame(width: 44, height: 44).background(theme.paper(scheme), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.accent(scheme).opacity(0.4)))
-            .accessibilityHidden(true)
-    }
-
-    private func themeName(_ theme: StudyTheme, owned: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(theme.name).font(.headline)
-            Text(owned ? (theme.price == 0 ? "Included" : "Unlocked") : "\(theme.price) points")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .fixedSize(horizontal: true, vertical: false)
+    private func status(_ theme: StudyTheme, _ wallet: StudyThemeWallet) -> String {
+        if wallet.active == theme.id { return "In use" }
+        if theme.price == 0 { return "Included" }
+        if wallet.owned.contains(theme.id) { return "Unlocked" }
+        return "\(theme.price) points"
     }
 
     @ViewBuilder
-    private func action(_ theme: StudyTheme, label: String, disabled: Bool) -> some View {
-        if disabled {
-            HStack(spacing: 4) {
-                if manager.wallet?.active == theme.id { Image(systemName: "checkmark") }
-                Text(label)
-            }
-            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-            .accessibilityLabel("\(theme.name), \(label)")
+    private func themeAction(_ theme: StudyTheme, _ wallet: StudyThemeWallet) -> some View {
+        let owned = theme.price == 0 || wallet.owned.contains(theme.id)
+        if wallet.active == theme.id {
+            Label("Current theme", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent(scheme))
+        } else if !owned && theme.price > wallet.remaining {
+            Label("Earn \(theme.price - wallet.remaining) more points to unlock", systemImage: "lock")
+                .font(.subheadline).foregroundStyle(.secondary)
         } else {
-            Button(pending == theme.id ? "Saving…" : label) {
-                pending = theme.id
-                notice = nil
+            Button {
+                saving = true
                 Task {
-                    do {
-                        try await manager.choose(theme.id)
-                        previewID = nil
-                        notice = "\(theme.name) applied."
-                    } catch { notice = error.localizedDescription }
-                    pending = nil
+                    defer { saving = false }
+                    do { try await manager.choose(theme.id) }
+                    catch { notice = error.localizedDescription }
                 }
+            } label: {
+                Text(saving ? "Saving…" : owned ? "Use this theme" : "Unlock for \(theme.price) points")
+                    .font(.subheadline.weight(.semibold)).frame(minHeight: 32)
             }
-            .buttonStyle(.bordered).tint(manager.workspaceAccent(scheme))
-            .disabled(pending != nil)
-            .accessibilityLabel(label == "Unlock" ? "Unlock \(theme.name) for \(theme.price) points" : "Apply \(theme.name)")
-            .fixedSize(horizontal: true, vertical: false)
+            .buttonStyle(.bordered).tint(theme.accent(scheme)).disabled(saving)
+            .accessibilityLabel(owned ? "Use \(theme.name)" : "Unlock \(theme.name) for \(theme.price) points")
         }
     }
 }

@@ -125,6 +125,12 @@ struct DocumentsView: View {
                     )
             }
         }
+        .onChange(of: navigationManager.requestDocumentUpload, initial: true) { _, requested in
+            if requested && navigationManager.selectedTab == .docs {
+                navigationManager.requestDocumentUpload = false
+                showingDocumentPicker = true
+            }
+        }
         .fileImporter(isPresented: $showingDocumentPicker, allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .text]) { result in
             do { pickedReading = try PickedReading(result.get()) }
             catch { if (error as NSError).code != NSUserCancelledError { documentManager.error = error.localizedDescription } }

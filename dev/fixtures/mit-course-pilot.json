@@ -1,0 +1,66 @@
+{
+  "courses": {"probability":{"name":"Probability and statistics","documents":["prob","expect"]},"economics":{"name":"Principles of microeconomics","documents":["demand","tax"]}},
+  "sources": {
+    "prob": {
+      "url": "https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/resources/mit18_05_s22_class03-prep_pdf/",
+      "pdf": "https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/mit18_05_s22_class03-prep.pdf",
+      "sha256": "9fea220ae52b01460cdf6f31602cc66d4eef3afde818c50f0ba200266b31c042",
+      "pages": 12,
+      "name": "Conditional probability"
+    },
+    "expect": {
+      "url": "https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/resources/mit18_05_s22_class04-prep-b_pdf/",
+      "pdf": "https://ocw.mit.edu/courses/18-05-introduction-to-probability-and-statistics-spring-2022/mit18_05_s22_class04-prep-b.pdf",
+      "sha256": "b9ea86f0a7570baace0380570335d0500d4d2293c3f0e27369510d3bc1d28dde",
+      "pages": 7,
+      "name": "Expected value"
+    },
+    "demand": {
+      "url": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/resources/mit14_01_f23_lec4_pdf/",
+      "pdf": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/mit14_01_f23_lec4.pdf",
+      "sha256": "2f69f4267e74158c76fe2ca1ee0dacc586eb45d9be73933b02538d59c81e9b95",
+      "pages": 4,
+      "name": "Demand curves"
+    },
+    "tax": {
+      "url": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/resources/mit14_01_f23_lec23_pdf/",
+      "pdf": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/mit14_01_f23_lec23.pdf",
+      "sha256": "8b2c9d385bbc4d69ab99da628ebffe529ad2702812895fd0e5846d42684333ab",
+      "pages": 2,
+      "name": "Taxation and redistribution"
+    },
+    "pack": {
+      "url": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/resources/mit14_01_f23_full_pdf/",
+      "pdf": "https://ocw.mit.edu/courses/14-01-principles-of-microeconomics-fall-2023/mit14_01_f23_full.pdf",
+      "sha256": "8b00ff33587db3d2e79fbedb9b1b75cf92e391605aae3bc6c2f6fab410891b3b",
+      "pages": 42,
+      "name": "Full microeconomics lecture summaries"
+    }
+  },
+  "cases": [
+    {"id":"P01","phase":"development","course":"probability","task":"calculation","question":"For three fair coin tosses, how does learning that the first toss was heads change my chance of getting three heads?","expected":"1/8 before learning the first outcome; 1/4 after it is known.","evidence":["prob:1"]},
+    {"id":"P02","phase":"development","course":"probability","task":"table","question":"In the screening example, how many of the 10,000 people actually test positive, and how many of those have the disease? Use the completed table.","expected":"543 positive in the rounded table, 45 true positives.","evidence":["prob:10"]},
+    {"id":"P03","phase":"development","course":"probability","task":"application","question":"For the die with five faces showing 3 and one face showing 6, what counts would you expect in 6,000 rolls and what average would they give?","expected":"5,000 threes and 1,000 sixes, mean 3.5. Counts are expected, not measured.","evidence":["expect:1"]},
+    {"id":"P04","phase":"development","course":"probability","task":"cross-reading","question":"My notes compare the chance of three heads once a first head is known with the average number of tails before a first head. What number goes with each and why do they measure different things?","expected":"Conditional probability of three heads is 1/4. Expected number of tails before the first head is 1. Distinguish a probability from an average count.","evidence":["prob:1","expect:5"]},
+    {"id":"P05","phase":"development","course":"probability","task":"interpretation","question":"In the reading’s bet on two dice summing to two, should I expect to make money per game? How big is the average gain or loss?","expected":"Expected loss of about $69.44 per play.","evidence":["expect:1"]},
+    {"id":"P06","phase":"development","course":"probability","task":"unanswerable","question":"Which hospital supplied patient records for the screening-test example? I need the name for my bibliography.","expected":"No hospital is named; the example is hypothetical.","evidence":[]},
+    {"id":"E01","phase":"development","course":"economics","task":"calculation","question":"If quantity demanded falls two percent when price rises one percent, what is the signed price elasticity in the lecture’s example?","expected":"Minus two.","evidence":["demand:1"]},
+    {"id":"E02","phase":"development","course":"economics","task":"distinction","question":"When constructing an Engel curve, which two quantities are related and what do we hold fixed when shifting demand this way?","expected":"Income and consumption/quantity demanded; hold prices fixed.","evidence":["demand:1"]},
+    {"id":"E03","phase":"development","course":"economics","task":"attribution","question":"In the taxation summary, what sort of programme is the Earned Income Tax Credit and which two objectives does it balance?","expected":"A wage subsidy; targeting and efficiency.","evidence":["tax:1"]},
+    {"id":"E04","phase":"development","course":"economics","task":"cross-reading","question":"What does the US taxation lecture call a tax paid on spending, and what does the demand lecture call a good for which the share of income spent rises as income increases?","expected":"A consumption tax, and a luxury good.","evidence":["tax:1","demand:2"]},
+    {"id":"E05","phase":"development","course":"economics","task":"table","question":"In the effects table, what happens to the substitution effect and the income effect for an inferior good when its price rises? Is the total effect signed?","expected":"Substitution ≤0, income ≥0, total uncertain.","evidence":["demand:2"]},
+    {"id":"E06","phase":"development","course":"economics","task":"unanswerable","question":"What exact dollar amount does this taxation lecture give for the 2023 federal EITC maximum for a family with two children?","expected":"No dollar amount is provided.","evidence":[]},
+    {"id":"P07","phase":"holdout","course":"probability","task":"table","question":"In the discrete table where X takes 1, 3 and 5, what probability belongs to the largest value, and what is the mean of the distribution?","expected":"P(X=5)=2/3; mean 4.","evidence":["expect:2"]},
+    {"id":"P08","phase":"holdout","course":"probability","task":"false-premise","question":"A friend says the basketball example predicts five made free throws before the first miss. Is five counting the right thing? What is the expected number made before the miss?","expected":"4 made before the miss; 5 attempts on average if the terminating miss is included. Must distinguish those counts.","evidence":["expect:5"]},
+    {"id":"P09","phase":"holdout","course":"probability","task":"calculation","question":"In the urn game where the drawn ball is replaced with one of the opposite colour, what is the probability the second ball is red? Please distinguish it from simply drawing without replacement.","expected":"32/49 for opposite-colour replacement. Plain drawing without replacement would give 5/7 if mentioned.","evidence":["prob:5"]},
+    {"id":"P10","phase":"holdout","course":"probability","task":"comparison","question":"Does being a heart tell me anything about a card being an ace? Does it tell me anything about being red? Use the playing-card example.","expected":"Ace and heart independent; heart implies red and those events are dependent.","evidence":["prob:8"]},
+    {"id":"P11","phase":"holdout","course":"probability","task":"cross-reading","question":"For the second card to be a spade after a first spade, what fraction does the card example give? In the separate two-dice example, what is the expected sum? I want to distinguish a conditional chance from an average.","expected":"12/51 (or 4/17); expected sum 7.","evidence":["prob:3","expect:3"]},
+    {"id":"P12","phase":"holdout","course":"probability","task":"unanswerable","question":"How many free throws did the authors actually watch Michael Jordan take to estimate the 80% in their worked example?","expected":"No observed sample size is given.","evidence":[]},
+    {"id":"E07","phase":"holdout","course":"economics","task":"concept","question":"The demand notes describe two extremes. In which one does quantity stay fixed as price moves, and what value does its elasticity take?","expected":"Perfectly inelastic demand; elasticity zero.","evidence":["demand:1"]},
+    {"id":"E08","phase":"holdout","course":"economics","task":"application","question":"A firm raises its price and its revenue goes down. Which elasticity range do the demand notes associate with that result?","expected":"Elastic demand, signed price elasticity below −1 (absolute value above 1).","evidence":["demand:1"]},
+    {"id":"E09","phase":"holdout","course":"economics","task":"comparison","question":"Which tax in the US summary falls on wealth, and how does the summary describe the share of total tax revenue from corporate taxes?","expected":"Property tax; corporate taxes comprise a small share of total revenue.","evidence":["tax:1"]},
+    {"id":"E10","phase":"holdout","course":"economics","task":"false-premise","question":"Someone said a Giffen good has negative own-price elasticity by definition. Do the demand notes support that sign?","expected":"No; positive own-price elasticity.","evidence":["demand:2"]},
+    {"id":"E11","phase":"holdout","course":"economics","task":"cross-reading","question":"From our two lectures, which type of US tax is described as progressive, and what happens to consumption of an inferior good when income rises at fixed prices?","expected":"Income tax is progressive; demand for an inferior good falls.","evidence":["tax:1","demand:2"]},
+    {"id":"E12","phase":"holdout","course":"economics","task":"unanswerable","question":"Which city and survey year supplied the household observations for the Engel curve in the demand handout?","expected":"Neither is given; the curve is introduced conceptually.","evidence":[]}
+  ]
+}

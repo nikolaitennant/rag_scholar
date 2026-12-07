@@ -6,6 +6,7 @@ const endpoint = 'https://rag-scholar-study-answers.nikolaitennant.workers.dev';
 
 export interface StudyAllowance {
   plan: 'owner' | 'standard';
+  sharedLimit?: 'day' | 'month' | null;
   answersPerDay: number;
   requestsPerDay: number;
   answersRemaining: number;

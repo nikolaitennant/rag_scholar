@@ -3,6 +3,10 @@
 const standard = { answers: 5, requests: 10, indexes: 12, dailyCalls: 35, monthlyCalls: 350 };
 const owner = { answers: 25, requests: 50, indexes: 24, dailyCalls: 100, monthlyCalls: 1000 };
 
+const embeddingCalls = { day: 120, month: 1200 };
+const sharedSpend = { day: 1250000, month: 8000000 };
+const publicSpendWithOwnerReserve = { day: 1000000, month: 6000000 };
+
 export function accountLimits(isOwner) {
   return isOwner === true ? owner : standard;
 }
@@ -43,9 +47,24 @@ export class StudyBudget {
     const used = new Map(rows.map(row => [row.bucket, row.used]));
     return {
       plan: isOwner ? 'owner' : 'standard', answersPerDay: answers, requestsPerDay: requests,
+      sharedLimit: this.sharedLimit(isOwner, day),
       answersRemaining: Math.max(0, answers - (used.get('question:' + uid) ?? 0)),
       requestsRemaining: Math.max(0, requests - (used.get('attempt:' + uid) ?? 0)),
     };
+  }
+  sharedLimit(isOwner, day) {
+    const spend = this.reserveForOwner && !isOwner ? publicSpendWithOwnerReserve : sharedSpend;
+    const { dailyCalls, monthlyCalls } = accountLimits(isOwner);
+    const suffix = isOwner ? ':owner' : '';
+    // A monthly limit outlasts a daily limit, so report the longer wait first.
+    for (const [period, date, calls] of [['month', day.slice(0, 7), monthlyCalls], ['day', day, dailyCalls]]) {
+      const rows = this.db.exec(
+        'SELECT 1 FROM usage WHERE period=? AND ((bucket=? AND used>=?) OR (bucket=? AND used>=?) OR (bucket=? AND used>=?)) LIMIT 1',
+        date, 'openai-cost', spend[period], 'openai-calls' + suffix, calls, 'embedding-calls' + suffix, embeddingCalls[period],
+      ).toArray();
+      if (rows.length) return period;
+    }
+    return null;
   }
   attempt(uid, now = new Date(), isOwner = false) {
     return this.consume([['day', 'attempt:' + uid, accountLimits(isOwner).requests, 1]], now);
@@ -75,17 +94,17 @@ export class StudyBudget {
     return this.consume([['day', 'index:' + uid, accountLimits(isOwner).indexes, 1]], now);
   }
   embedding(micros, now = new Date(), isOwner = false) {
-    return this.reserve(micros, 'embedding-calls', 120, 1200, now, isOwner);
+    return this.reserve(micros, 'embedding-calls', embeddingCalls.day, embeddingCalls.month, now, isOwner);
   }
   reserve(micros, bucket, dailyCalls, monthlyCalls, now, isOwner) {
     if (!Number.isSafeInteger(micros) || micros <= 0) return false;
     // Both roles settle against the original shared cash ledger. Only their call counts are separate.
     const calls = isOwner ? bucket + ':owner' : bucket;
-    const protectedBalance = this.reserveForOwner && !isOwner;
+    const spend = this.reserveForOwner && !isOwner ? publicSpendWithOwnerReserve : sharedSpend;
     return this.consume([
       ['day', calls, dailyCalls, 1], ['month', calls, monthlyCalls, 1],
-      ['day', 'openai-cost', protectedBalance ? 1000000 : 1250000, micros],
-      ['month', 'openai-cost', protectedBalance ? 6000000 : 8000000, micros],
+      ['day', 'openai-cost', spend.day, micros],
+      ['month', 'openai-cost', spend.month, micros],
     ], now, (day, month) => {
       const id = crypto.randomUUID();
       this.db.exec('DELETE FROM reservations WHERE day < ?', month);

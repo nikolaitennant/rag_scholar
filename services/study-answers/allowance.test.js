@@ -93,10 +93,10 @@ test('owner requests have their own provider calls and a finite, readable daily 
   assert.equal(budget.beginQuestion('site-owner', day, true), false);
   budget.finishQuestion(slots[0], false);
   assert.deepEqual(budget.allowance('site-owner', true, day), {
-    plan: 'owner', requestsPerDay: 50, answersPerDay: 25, requestsRemaining: 0, answersRemaining: 1,
+    plan: 'owner', sharedLimit: 'day', requestsPerDay: 50, answersPerDay: 25, requestsRemaining: 0, answersRemaining: 1,
   });
   assert.deepEqual(budget.allowance('reader', false, day), {
-    plan: 'standard', requestsPerDay: 10, answersPerDay: 5, requestsRemaining: 10, answersRemaining: 5,
+    plan: 'standard', sharedLimit: 'day', requestsPerDay: 10, answersPerDay: 5, requestsRemaining: 10, answersRemaining: 5,
   });
   assert.equal(budget.allowance('site-owner', true, new Date('2026-12-08')).answersRemaining, 25);
   for (let i = 0; i < 24; i++) assert.ok(budget.indexing('site-owner', day, true));
@@ -130,4 +130,21 @@ test('both roles share the original cash ledger and only the owner can spend the
   assert.ok(budget.embedding(250000, eighth, true));
   assert.equal(budget.inference(1, eighth, true), false);
   assert.ok(budget.inference(1000000, new Date('2027-01-01')));
+});
+
+
+test('shared limits report the applicable reset without using a personal answer', t => {
+  const { db, budget } = fixture(true);
+  t.after(() => db.close());
+  const date = d => new Date(Date.UTC(2026, 11, d));
+  assert.equal(budget.allowance('reader', false, date(1)).sharedLimit, null);
+  for (let d = 1; d <= 6; d++) {
+    assert.ok(budget.inference(1000000, date(d)));
+    assert.equal(budget.allowance('reader', false, date(d)).sharedLimit, d === 6 ? 'month' : 'day');
+  }
+  const publicAllowance = budget.allowance('reader', false, date(7));
+  assert.equal(publicAllowance.sharedLimit, 'month');
+  assert.equal(publicAllowance.answersRemaining, 5);
+  assert.equal(budget.allowance('owner', true, date(7)).sharedLimit, null);
+  assert.equal(budget.allowance('reader', false, new Date('2027-01-01')).sharedLimit, null);
 });

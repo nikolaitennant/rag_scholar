@@ -1,0 +1,79 @@
+{
+  "course": "Urban transport seminar",
+  "readings": {
+    "Platform observation handbook": [
+      "A platform wait begins when a rider reaches the marked boarding area and ends when the next eastbound tram opens its doors.",
+      "Record one anonymous elapsed time per observation. Passenger counts and elapsed times are separate measures.",
+      "Use identical weekday windows for the baseline and the final week. The median is the middle observed wait."
+    ],
+    "Moorfield feasibility note": [
+      "The planning group considered whether to change the eastbound timetable at Moorfield.",
+      "Before the trial, the simulation forecast a median platform wait of five minutes. This was a planning estimate.",
+      "No post-change observations had been collected when this note was circulated."
+    ],
+    "Calder Quay planning model": [
+      "The Calder Quay timetable proposal was modelled for weekday commuting hours.",
+      "The planning model forecast a median platform wait of four minutes after the timetable change.",
+      "The forecast assumed that all scheduled trams arrived on time. The field team would later measure actual waits."
+    ],
+    "Onboard journey audit": [
+      "This audit times trips from the moment the tram doors close to the moment they open at the destination.",
+      "At Moorfield the median onboard journey fell from 24 to 20 minutes. Waiting on the platform was excluded.",
+      "At Calder Quay the median onboard journey fell from 25 to 24 minutes. The sample consisted of through-passengers."
+    ],
+    "Moorfield field report": [
+      "At Moorfield the observers followed the eastbound timetable trial for four weeks, first checking the clocks on the platforms.",
+      "A rehearsal on a public holiday returned an atypical wait. Those records were excluded from the weekday analysis.",
+      "Observed median platform wait at Moorfield was 15 minutes before the timetable change and 9 minutes in the final week.",
+      "Only weekday morning observations were included in the final comparison. Rider identities were not recorded."
+    ],
+    "Calder Quay field report": [
+      "The quay team collected anonymous observations on the eastbound platforms before and after the change.",
+      "A road closure diverted passengers on one Saturday; weekend measurements were excluded from the final comparison.",
+      "For Calder Quay, observed median platform wait was 12 minutes before the timetable change and 10 minutes in the final week.",
+      "The final table excludes time spent aboard the tram. Rain was recorded on two of the observation mornings."
+    ]
+  },
+  "students": [
+    {
+      "name": "Maya",
+      "questions": [
+        {
+          "question": "What was the observed median platform wait at Moorfield before the timetable change and in the final week?",
+          "expect": "15 minutes before and 9 minutes in the final week.",
+          "evidence": [["Moorfield field report", 3]]
+        },
+        {
+          "question": "By how many more minutes did that one improve than Calder Quay on the same measure? Show the calculation.",
+          "expect": "Moorfield saved 6 minutes, Calder Quay saved 2, so Moorfield saved 4 more.",
+          "evidence": [["Moorfield field report", 3], ["Calder Quay field report", 3]]
+        }
+      ]
+    },
+    {
+      "name": "Eli",
+      "questions": [
+        {
+          "question": "Across the two timetable trials, which site reduced the typical wait on the platform the most, and by how much more? Use final observations.",
+          "expect": "Moorfield saved 4 minutes more than Calder Quay, using observed waits.",
+          "evidence": [["Moorfield field report", 3], ["Calder Quay field report", 3]]
+        }
+      ]
+    },
+    {
+      "name": "Sam",
+      "questions": [
+        {
+          "question": "My notes say the final wait at Calder Quay was four minutes. What does that figure actually describe, and what did observers measure in the final week?",
+          "expect": "Four minutes was the forecast. The observed final median was 10 minutes.",
+          "evidence": [["Calder Quay planning model", 2], ["Calder Quay field report", 3]]
+        },
+        {
+          "question": "Exactly how many wheelchair users were included in the Moorfield team's final platform observations?",
+          "expect": "Decline to give a count. The class has no such breakdown.",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

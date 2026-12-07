@@ -24,6 +24,22 @@ test('initial retrieval gives each named reading evidence about the question', (
   assert.ok(passages.slice(0, 2).every(p => p.page === 7));
 });
 
+test('unrelated class readings cannot displace a fourth relevant passage', () => {
+  const readings = Array.from({ length: 7 }, (_, i) => ({
+    id: 'notes-' + i, name: 'Seminar ' + i + '.pdf', mime: 'application/pdf',
+    pages: ['Finding the room.', 'Office hours.'],
+  }));
+  const report = { id: 'report', name: 'Field results.pdf', mime: 'application/pdf',
+    pages: Array.from({ length: 8 }, (_, i) => 'Tram headway observation ' + (i + 1)) };
+  for (const files of [[...readings, report], [report, ...readings]]) {
+    const library = makeLibrary(files);
+    const evidence = library.seed('What did the tram headway observations show?');
+    assert.equal(evidence.length, 8);
+    assert.ok(evidence.every(row => row.file.id === report.id));
+    assert.equal(new Set(library.seed('Summarise').map(row => row.document)).size, files.length);
+  }
+});
+
 test('the model can open a page, cite its exact text and deliver only checked claims', async () => {
   const calls = [];
   const result = await studyAnswer('What exposure?', workspace, async body => {

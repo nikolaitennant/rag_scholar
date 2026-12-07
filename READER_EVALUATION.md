@@ -1,5 +1,36 @@
 # Checking RAG Scholar’s answers
 
+## Five questions in a six-reading class, 7 December 2026
+
+Three fictional students used separate chats in one temporary production account. Through the mobile web interface, we created a class and uploaded six PDFs totalling 20 pages. Two field reports contained observations. Other readings discussed forecasts, time aboard a tram and how platform waits were measured. We wrote the questions, expected answers and required pages before asking the live OpenAI service. [Readings and marking guide](dev/fixtures/transit-seminar.json)
+
+| Student task | What the live app returned |
+| --- | --- |
+| Maya asked for the observed median wait at Moorfield. | 15 minutes before the change and 9 minutes in the final week. The source button opened page 3 of the Moorfield field report. |
+| Maya followed up with “that one” and asked for the difference from Calder Quay. | Moorfield saved 6 minutes and Calder Quay saved 2. The answer showed the subtraction and linked page 3 of both field reports. |
+| Eli opened a new chat and compared the trials without naming either site or paper. | Moorfield saved 4 minutes more. Both field reports were cited on the correct pages. |
+| Sam asked about a purported four-minute final wait. | Four minutes was the forecast. The final observed median was 10 minutes. The answer linked the forecast on page 2 and the observation on page 3 of their respective readings. |
+| Sam asked how many wheelchair users participated. | The app said there was insufficient evidence and supplied no count or citation. |
+
+All five responses matched the marking guide on meaning. All ten citations opened the source viewer with a link to the expected page of the original PDF. Five quoted passages contained a spacing error in the extracted word “final”. We traced it to the browser inserting a space between two PDF text runs. After fixing extraction, we reopened all six PDFs and compared the text of each of the 20 pages to the originals. The five model answers above are from the first run. The initial question indexed 20 passages with OpenAI, and the four subsequent questions reused all 20 embeddings.
+
+To repeat the page comparison without calling a model, run `node frontend/scripts/evaluate-study-class.cjs --check-pdfs`. To run the five student questions, use `--live`. The latter uses one account’s daily question allowance and deletes the temporary account and its class files afterwards. The results above describe a controlled seminar with short, legible readings. They do not establish performance on arbitrary coursework.
+
+### Searching across a whole class
+
+The earlier ranking kept three strong passages, then allocated a slot to each reading in upload order. Relevant passages in the same paper could be displaced. The revised search takes the eight most relevant passages across the class. When a question names papers, it still searches those papers individually. The model can request another search or open an original page.
+
+We compared the two rankings on 736 questions from 276 QASPER papers, grouped six to a class. We used this separate split after choosing the change on the 410-paper split. Each row counts questions with evidence in the first eight passages, before the model reads or calls tools. [QASPER dataset and evaluation paper](https://aclanthology.org/2021.naacl-main.365/)
+
+| Evidence retrieved in a class-wide search | Before | After |
+| --- | ---: | ---: |
+| Keywords, at least one annotated passage | 337/736 (45.8%) | 448/736 (60.9%) |
+| Keywords, one annotator’s complete evidence set | 282/736 (38.3%) | 398/736 (54.1%) |
+| Keywords and MiniLM, at least one annotated passage | 388/736 (52.7%) | 489/736 (66.4%) |
+| Keywords and MiniLM, one annotator’s complete evidence set | 315/736 (42.8%) | 427/736 (58.0%) |
+
+The 736-question hybrid comparison used MiniLM locally. The live student exercise used OpenAI embeddings. Even with the improved ranking, the first eight passages missed every annotated passage for 247 of the 736 MiniLM questions. Final answer accuracy on that split remains unmeasured.
+
 ## OpenAI hybrid retrieval, 6 December 2026
 
 We indexed the first six eligible papers in sorted QASPER test-set order in a private account on the live service. They produced 248 passage embeddings. Reading the first paper’s index a second time reused all 68 vectors. We scored every question in that six-paper group with an answerable annotation and locatable text evidence, using the same source-overlap rule as the larger keyword evaluation below.

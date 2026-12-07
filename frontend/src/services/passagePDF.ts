@@ -15,7 +15,8 @@ export async function readPDF(file: File): Promise<string[]> {
     for (let index = 1; index <= pdf.numPages; index++) {
       const page = await pdf.getPage(index);
       const content = await page.getTextContent();
-      const text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim();
+      // PDF.js supplies spaces in the text itself. Adjacent items can be parts of one word.
+      const text = content.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : '') : '').join('').trim();
       length += text.length;
       if (length > 60000) throw new Error('Choose a document with 60,000 characters or fewer.');
       pages.push(text);

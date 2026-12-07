@@ -184,9 +184,9 @@ export function makeLibrary(files) {
       return [...new Set([...preferred.slice(0, 6), ...search(topic, '', 8, vector)])].slice(0, 8);
     }
     const ranked = search(question, '', 8, vector);
-    const first = documents.map(d => search(question, d.id, 1, vector)[0] || windows.find(w => w.document === d.id)).filter(Boolean);
-    // Cover distinct readings as well as high-ranking passages for an initial comparison.
-    return [...new Set([...ranked.slice(0, 3), ...first, ...ranked])].slice(0, 8);
+    if (ranked.length) return ranked;
+    // A vocabulary-free request such as “summarise” can still start from each reading.
+    return documents.map(doc => windows.find(row => row.document === doc.id)).filter(Boolean).slice(0, 8);
   }
   function neighbours(id) {
     const index = windows.findIndex(w => w.id === id);

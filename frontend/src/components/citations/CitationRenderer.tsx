@@ -52,6 +52,7 @@ export function SourceDetails({ citation, close, expanded = false }: { citation:
   }, [citation.document_id, citation.document_type, citation.source, citation.page, citation.preview]);
 
   const page = citation.page_label || citation.page;
+  const showSurroundingText = !showPage || !pdf || pageError;
   return <>
       <header>
         <div className="study-source-heading">
@@ -64,7 +65,7 @@ export function SourceDetails({ citation, close, expanded = false }: { citation:
         <div className="study-source-excerpt">
           <h2>Cited passage</h2>
           <blockquote>{context ? <>
-            {context.before}<mark>{context.match}</mark>{context.after}
+            {showSurroundingText && context.before}<mark>{context.match}</mark>{showSurroundingText && context.after}
           </> : citation.preview}</blockquote>
           {original && <footer>
             {pdf && !pageError && <button type="button" aria-expanded={showPage} aria-controls={pageId} onClick={() => setShowPage(!showPage)}>

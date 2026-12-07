@@ -1,6 +1,8 @@
 # RAG Scholar for iPhone and iPad
 
-Open `ios-native/RAGScholar/RAGScholar.xcodeproj`, choose the shared **RAGScholar** scheme and run it on an iOS 26 or later simulator. The default simulator and Release builds connect to the same private Firebase account, classes, files and conversations as the [web workspace](https://ragscholar.nikolaitennant.com/).
+The iPhone and iPad app is in private beta through TestFlight. The simulator and release builds use the same private classes, files and conversations as the [web workspace](https://ragscholar.nikolaitennant.com/).
+
+To run it from source, open `ios-native/RAGScholar/RAGScholar.xcodeproj`, choose the shared **RAGScholar** scheme and run it on an iOS 26 or later simulator.
 
 Study questions use the hosted OpenAI service. Readers choose whether to send reading text for semantic indexing and share their question, recent turns and relevant passages for answers. The iPhone and browser reuse the same private indexes. Cited answers open the original readings, and PDFKit opens the cited page. The provider key stays in the answer service.
 

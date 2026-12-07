@@ -101,6 +101,7 @@
   padding: 4px;
 }
 .studio-places {
+  grid-template-columns: minmax(0, 1fr);
   overflow: auto;
 }
 .studio-places button {

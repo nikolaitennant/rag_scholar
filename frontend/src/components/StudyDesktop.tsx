@@ -105,6 +105,7 @@ export function StudyDesktop(p: Props) {
           {p.classes.map((course) => (
             <button
               key={course.id}
+              title={course.name}
               aria-pressed={course.id === p.active?.id}
               onClick={() => p.onChoose(course)}
             >

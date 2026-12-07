@@ -171,7 +171,10 @@ test('a phone reader can open the highlighted PDF passage from chat and return t
   await expect(dialog.getByRole('link', { name: 'Open original file' })).toHaveAttribute('href', /#page=2$/);
   const showPage = dialog.getByRole('button', { name: 'View PDF page 2' });
   await expect(showPage).toHaveAttribute('aria-expanded', 'false');
+  const excerpt = dialog.locator('blockquote');
+  await expect(excerpt).toContainText('The Meridian instrument uses a');
   await showPage.click();
+  await expect(excerpt).toHaveText(quote);
   const originalPage = dialog.getByRole('img', { name: 'Original PDF, page 2' });
   await expect(originalPage).toBeVisible();
   await expect.poll(() => originalPage.evaluate(element => (element as HTMLCanvasElement).width)).toBeGreaterThan(300);
@@ -179,6 +182,7 @@ test('a phone reader can open the highlighted PDF passage from chat and return t
   await expect.poll(() => dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await dialog.getByRole('button', { name: 'Hide PDF page' }).click();
   await expect(originalPage).toHaveCount(0);
+  await expect(excerpt).toContainText('The Meridian instrument uses a');
   const [reader] = await Promise.all([
     page.waitForEvent('popup'), dialog.getByRole('link', { name: 'Read in context' }).click(),
   ]);

@@ -1,6 +1,6 @@
 # RAG Scholar
 
-I built RAG Scholar as a study workspace for students. Each class has its own reading list and conversations. A student can return to a question, open the passage behind an answer and check it against the original. The web and SwiftUI apps share private classes, files and chat history through Firebase.
+I built RAG Scholar so students can ask across their course readings and check an answer on the original page. In the public web app, the cited PDF can stay open beside the conversation. The native iPhone and iPad app is in a private TestFlight beta. Both apps share each student’s classes, files and chat history through Firebase.
 
 [Open the study workspace](https://ragscholar.nikolaitennant.com/) · [Try the document reader without an account](https://ragscholar.nikolaitennant.com/reader) · [Watch the iPhone walkthrough](https://ragscholar.nikolaitennant.com/study/ios-study-demo.mp4)
 
@@ -26,7 +26,7 @@ The Rewards Store uses study points. The first chat earns 10, the first reading 
 
 Use Node.js 22.12+ on the 22.x line, or Node.js 24 LTS. Install the web dependencies with `npm ci --prefix frontend` and run `npm run dev` in the repository root. Open [localhost:3000](http://localhost:3000). Sign in with the same account as the published app. Both use the hosted study agent.
 
-For iPhone or iPad, open `ios-native/RAGScholar/RAGScholar.xcodeproj` in Xcode and run the `RAGScholar` scheme. The native client shares the web library and opens cited PDFs with PDFKit. A signed build is required for TestFlight. [iOS setup](ios-native/RAGScholar/README.md)
+To run the iPhone or iPad app from source, open `ios-native/RAGScholar/RAGScholar.xcodeproj` in Xcode and run the `RAGScholar` scheme. The native client opens cited PDFs with PDFKit. [iOS setup](ios-native/RAGScholar/README.md)
 
 ## Deployment and checks
 

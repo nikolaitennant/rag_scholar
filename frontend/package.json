@@ -67,6 +67,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "http-proxy-middleware": "^3.0.5"
+    "http-proxy-middleware": "^3.0.11"
   }
 }

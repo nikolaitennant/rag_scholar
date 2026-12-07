@@ -20,7 +20,7 @@ struct SplashScreenView: View {
 
             VStack(spacing: 24) {
                 // Book icon with pulse animation
-                Image(systemName: "book.open.fill")
+                Image(systemName: "book.fill")
                     .font(.system(size: 48))
                     .foregroundColor(colorScheme == .dark ? .white : .black)
                     .opacity(showContent ? 1 : 0)

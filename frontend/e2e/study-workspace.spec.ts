@@ -149,6 +149,9 @@ test('theme unlocks and the available balance follow one student between phone a
     await expect(p.getByRole('heading', { name: 'Workspace themes' }).filter({ visible: true })).toBeVisible();
   }
   await openStore(page);
+  await choose(page, 'Preview Cyberpunk');
+  await expect(page.getByRole('figure', { name: 'Cyberpunk preview' })).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-study-palette', 'cyberpunk');
   await expect(page.getByText('35 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
   const other = await browser.newContext({ viewport: { width: 1366, height: 860 } });
   try {

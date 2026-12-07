@@ -37,7 +37,7 @@ struct HomeView: View {
 
                         Image(systemName: "suit.heart")
                             .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(Color(red: 0.64, green: 0.47, blue: 1.0)) // Violet-400
+                            .foregroundColor(themeManager.workspaceAccent(colorScheme))
                             .offset(y: 2)
                             .opacity(heartOpacity)
                             .onAppear {
@@ -150,7 +150,7 @@ struct HomeView: View {
                                     .textFieldStyle(.plain)
                                     .font(.system(size: 17, weight: .regular))
                                     .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .tint(Color(red: 0.61, green: 0.42, blue: 1.0))
+                                    .tint(themeManager.workspaceAccent(colorScheme))
                                     .padding(.horizontal, 12)
 
                                 if !searchText.isEmpty {
@@ -306,6 +306,7 @@ struct HomeView: View {
 // MARK: - Learning Progress Card
 
 struct LearningProgressCard: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let stats: UserStats
     @Environment(\.colorScheme) var colorScheme
 
@@ -364,10 +365,8 @@ struct LearningProgressCard: View {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(
                                 LinearGradient(
-                                    colors: [
-                                        Color(red: 0.3, green: 0.6, blue: 1.0), // Light blue
-                                        Color(red: 0.6, green: 0.4, blue: 1.0)  // Light purple
-                                    ],
+                                    colors: themeManager.selectedTheme.map { [$0.accent(colorScheme).opacity(0.75), $0.accent(colorScheme)] }
+                                        ?? [Color(red: 0.3, green: 0.6, blue: 1), Color(red: 0.6, green: 0.4, blue: 1)],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
@@ -380,7 +379,7 @@ struct LearningProgressCard: View {
             }
         }
         .padding(20)
-        .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color.white)
+        .background(themeManager.selectedTheme?.paper(colorScheme) ?? (colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : .white))
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
             RoundedRectangle(cornerRadius: 16)

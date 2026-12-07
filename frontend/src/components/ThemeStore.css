@@ -8,8 +8,8 @@
 .theme-name { display: grid; flex: 1; min-width: 0; }
 .theme-name strong { font-size: .96rem; }
 .theme-name small { font-size: .77rem; opacity: .75; }
-.theme-store li button { min-height: 44px; display: inline-flex; align-items: center; gap: .25rem; padding: 0 .55rem; font-size: .85rem; font-weight: 600; color: var(--palette-accent, var(--accent, var(--phone-accent, currentColor))); }
-.theme-store li button:disabled { color: inherit; opacity: .67; }
+.theme-store .theme-purchase { min-height: 44px; display: inline-flex; align-items: center; gap: .25rem; padding: 0 .55rem; font-size: .85rem; font-weight: 600; color: var(--palette-accent, var(--accent, var(--phone-accent, currentColor))); }
+.theme-store .theme-purchase:disabled { color: inherit; opacity: .67; }
 .theme-store [role="status"] { min-height: 1.4em; font-size: .85rem; margin: .5rem 0; }
 html[data-study-palette] .desktop-studio {
   --desk: var(--palette-paper); --rail: color-mix(in srgb, var(--palette-paper) 94%, var(--palette-accent));
@@ -32,3 +32,15 @@ html[data-study-palette] .study-phone .study-phone-dock [aria-current="page"] { 
 .desktop-studio .study-rewards-header { min-height: 5.5rem; }
 .study-rewards-switch button { transition: color 100ms ease, background-color 100ms ease; }
 :is(.desktop-studio, .study-phone) .study-rewards-switch button[aria-pressed="true"] { background: #fff; color: #231f26; }
+
+.theme-preview { margin: 0 0 1.25rem; padding: .85rem 1rem 1rem; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 10px; }
+.theme-preview figcaption { font-size: .76rem; font-weight: 600; margin-bottom: .65rem; }
+.theme-preview-reading { display: flex; align-items: center; gap: .85rem; padding: .7rem .85rem; background: color-mix(in srgb, currentColor 9%, transparent); border-inline-start: 3px solid; }
+.theme-preview-reading span { display: grid; flex: 1; gap: 4px; }
+.theme-preview-reading strong { font-size: .91rem; }
+.theme-preview-reading i { width: min(10rem, 70%); height: 2px; background: currentColor; opacity: .4; }
+.theme-preview-reading i:last-child { width: min(6.5rem, 40%); }
+.theme-preview-choice { min-height: 44px; display: flex; flex: 1; gap: .8rem; align-items: center; text-align: start; }
+.theme-preview-choice[aria-pressed="true"] .theme-swatch { outline: 2px solid; outline-offset: 2px; }
+html[data-study-palette] .study-greeting svg, html[data-study-palette] .study-earned { color: var(--palette-accent); }
+html[data-study-palette] .study-progress-card { background: color-mix(in srgb, var(--palette-paper) 93%, var(--palette-accent)); border-color: var(--phone-rule); }

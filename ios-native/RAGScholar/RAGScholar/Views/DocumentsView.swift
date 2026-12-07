@@ -230,7 +230,7 @@ struct DocumentsView: View {
                                     .textFieldStyle(.plain)
                                     .font(.system(size: 17, weight: .regular))
                                     .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .tint(Color(red: 0.61, green: 0.42, blue: 1.0))
+                                    .tint(themeManager.workspaceAccent(colorScheme))
                                     .padding(.horizontal, 12)
 
                                 if !searchText.isEmpty {

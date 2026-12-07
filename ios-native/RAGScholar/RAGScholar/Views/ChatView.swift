@@ -83,7 +83,7 @@ struct ChatView: View {
                     HStack(alignment: .center, spacing: 0) {
                         TextField("Ask a question...", text: $inputText, axis: .vertical)
                             .foregroundColor(colorScheme == .dark ? .white : .black)
-                            .tint(Color(red: 0.61, green: 0.42, blue: 1.0))
+                            .tint(themeManager.workspaceAccent(colorScheme))
                             .font(.system(size: 16))
                             .focused($isInputFocused)
                             .lineLimit(1...5)
@@ -94,7 +94,7 @@ struct ChatView: View {
                         Button(action: sendMessage) {
                             Image(systemName: "arrow.up.circle.fill")
                                 .font(.system(size: 26))
-                                .foregroundColor(canSend ? Color(red: 0.61, green: 0.42, blue: 1.0) : Color.gray.opacity(0.3))
+                                .foregroundColor(canSend ? themeManager.workspaceAccent(colorScheme) : Color.gray.opacity(0.3))
                         }
                         .disabled(!canSend)
                         .padding(.trailing, 12)
@@ -103,7 +103,7 @@ struct ChatView: View {
                     .glassEffect(in: Capsule())
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .shadow(color: Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.4), radius: 8, x: 0, y: 0)
+                    .shadow(color: themeManager.workspaceAccent(colorScheme).opacity(0.4), radius: 8, x: 0, y: 0)
                 }
                 .background(
                     Rectangle()
@@ -200,16 +200,15 @@ struct ChatView: View {
 // MARK: - Message Bubble
 
 struct MessageBubble: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let message: Message
     @State private var expandedCitation: String?
     @Environment(\.colorScheme) var colorScheme
 
     private var userGradient: LinearGradient {
         LinearGradient(
-            colors: [
-                Color(red: 0.43, green: 0.37, blue: 0.99),
-                Color(red: 0.62, green: 0.47, blue: 1)
-            ],
+            colors: themeManager.selectedTheme.map { [$0.accent(.light), $0.accent(.light)] }
+                ?? [Color(red: 0.43, green: 0.37, blue: 0.99), Color(red: 0.62, green: 0.47, blue: 1)],
             startPoint: .leading,
             endPoint: .trailing
         )

@@ -14,6 +14,7 @@ enum ClassSortOption {
 }
 
 struct ClassesView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var classManager: ClassManager
     @Environment(\.colorScheme) var colorScheme
 
@@ -38,7 +39,7 @@ struct ClassesView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 12)
-            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : .white)
+            .background(themeManager.workspacePaper(colorScheme))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -87,7 +88,7 @@ struct ClassesView: View {
                 .padding(.bottom, 80)
             }
         }
-        .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+        .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSearchActive {

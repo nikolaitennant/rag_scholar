@@ -6,6 +6,8 @@ import { LibraryUpload } from './components/LibraryUpload';
 import { ChatInterface } from './components/ChatInterface';
 import { MobileChatInterface } from './components/MobileChatInterface';
 import { Sidebar } from './components/Sidebar';
+import { ThemeStore, useStudyThemes } from './components/ThemeStore';
+import { rewardPoints } from './services/themeRewards';
 import { StudyDesktop } from './components/StudyDesktop';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { PassageReader } from './components/PassageReader';
@@ -35,6 +37,7 @@ import { Capacitor } from '@capacitor/core';
 const AppContent: React.FC = () => {
   const { theme, themeMode, background, toggleTheme, setBackground, getBackgroundClass } = useTheme();
   const { user, userProfile, accessNotice, login, signUp, logout, resetPassword, refreshUserProfile, refreshUser, updateDisplayName, isAuthenticated, loading } = useUser();
+  const store = useStudyThemes(hostedWorkspace ? user?.uid : undefined, theme);
   const { achievements, newlyUnlocked, dismissNotification, checkForNewAchievements } = useAchievements();
 
   // Core state
@@ -1724,7 +1727,7 @@ const AppContent: React.FC = () => {
           <div className="study-rewards h-full flex flex-col">
             {/* Header */}
             <div
-              className="px-5 flex items-center justify-between"
+              className="study-rewards-header px-5 flex items-center justify-between"
               style={{
                 paddingTop: '8px',
                 paddingBottom: '16px'
@@ -1733,32 +1736,30 @@ const AppContent: React.FC = () => {
                 <h2 className="ios-large-title text-white">
                   Rewards
                 </h2>
-                <p className="ios-subtitle text-white mt-2">
-                  {mobileRewardsTab === 'achievements' ? 'Track your learning progress' : 'Redeem your points for rewards'}
-                </p>
+                {mobileRewardsTab === 'achievements' && <p className="ios-subtitle text-white mt-2">Track your learning progress</p>}
               </div>
               <div className="rounded-full px-2 py-0 flex items-center gap-2 whitespace-nowrap bg-gradient-to-r from-yellow-400/20 to-orange-400/20 border border-yellow-400/40">
                 <Star className="w-4 h-4 text-yellow-400" />
                 <span className="font-bold text-sm text-yellow-400">
-                  {userProfile?.stats?.total_points || 0} pts
+                  {mobileRewardsTab === 'store' && store?.wallet ? rewardPoints(store.wallet).remaining + ' pts available' : (userProfile?.stats?.total_points || 0) + ' pts'}
                 </span>
               </div>
             </div>
 
             {/* Fixed Segmented Control */}
-            <div className="px-5 pb-4">
+            <div className="study-rewards-switch px-5 pb-4">
               <div className={`flex p-1 rounded-2xl ${
                 theme === 'dark' ? 'bg-white/10' : 'bg-black/10'
               }`}>
-                {[
+                {([
                   { key: 'achievements', label: 'Achievements' },
                   { key: 'store', label: 'Store' }
-                ].map(({ key, label }) => (
+                ] as const).map(({ key, label }) => (
                   <button
                     key={key} aria-pressed={mobileRewardsTab === key}
                     onClick={() => {
                       setPreviousRewardsTab(mobileRewardsTab);
-                      setMobileRewardsTab(key as any);
+                      setMobileRewardsTab(key);
                     }}
                     className={`flex-1 py-2 px-4 text-sm font-medium rounded-xl transition-all duration-150 active:scale-95 ${
                       mobileRewardsTab === key
@@ -1984,215 +1985,9 @@ const AppContent: React.FC = () => {
                   )}
                 </div>
               ) : (
-                /* Store Tab Content */
-                <div
-                  key="store-content"
-                  className={`space-y-4 ${
-                    previousRewardsTab === 'achievements'
-                      ? 'animate-slide-in-right'
-                      : ''
-                  }`}>
-                  {/* Store Items with iOS Design */}
-                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
-                    style={{
-                      WebkitTapHighlightColor: 'transparent',
-                      touchAction: 'manipulation',
-                      animationDelay: '0.05s',
-                      animationFillMode: 'both'
-                    }}>
-                    <div className="relative mb-3">
-                      <div className="flex items-center gap-3 pr-14">
-                        <div className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-[#6D5FFD] flex items-center justify-center">
-                          <Zap className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="ios-title text-white leading-tight">
-                            Rounded Chat Input
-                          </h4>
-                          <p className="ios-caption text-white/70 mt-1">
-                            Pill-shaped chat input with smooth corners
-                          </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-0 right-0 rounded-full px-2 py-0 bg-gradient-to-r from-purple-500/15 to-violet-500/15 border border-purple-400/20">
-                        <span className="ios-caption font-semibold text-purple-400">
-                          150 pts
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      disabled={(userProfile?.stats?.total_points || 0) < 150}
-                      className={`w-full py-2.5 rounded-full ios-body font-semibold transition-all duration-200 active:scale-[0.98] ${
-                        (userProfile?.stats?.total_points || 0) >= 150
-                          ? 'bg-gradient-to-r from-[#6D5FFD] to-[#9E78FF] text-white shadow-lg shadow-purple-500/25 hover:shadow-purple-500/30'
-                          : 'bg-white/5 border border-white/10 text-white/50 cursor-not-allowed'
-                      }`}
-                      style={{ WebkitTapHighlightColor: 'transparent' }}
-                    >
-                      {(userProfile?.stats?.total_points || 0) >= 150 ? 'Redeem' : `Need ${150 - (userProfile?.stats?.total_points || 0)} more points`}
-                    </button>
-                  </div>
-
-                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
-                    style={{
-                      WebkitTapHighlightColor: 'transparent',
-                      touchAction: 'manipulation',
-                      animationDelay: '0.1s',
-                      animationFillMode: 'both'
-                    }}>
-                    <div className="relative mb-3">
-                      <div className="flex items-center gap-3 pr-14">
-                        <div className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-purple-500 flex items-center justify-center">
-                          <Star className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="ios-title text-white">
-                            Space Theme
-                          </h4>
-                          <p className="ios-caption text-white/70 mt-1">
-                            Deep space colors with starry gradients
-                          </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-0 right-0 rounded-full px-2 py-0 bg-gradient-to-r from-purple-500/15 to-violet-500/15 border border-purple-400/20">
-                        <span className="ios-caption font-semibold text-purple-400">
-                          250 pts
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      disabled={(userProfile?.stats?.total_points || 0) < 250}
-                      className={`w-full py-2.5 rounded-full ios-body font-semibold transition-all duration-200 active:scale-[0.98] ${
-                        (userProfile?.stats?.total_points || 0) >= 250
-                          ? 'bg-gradient-to-r from-purple-500 to-violet-500 text-white shadow-lg shadow-purple-500/25 hover:shadow-purple-500/30'
-                          : 'bg-white/5 border border-white/10 text-white/50 cursor-not-allowed'
-                      }`}
-                      style={{ WebkitTapHighlightColor: 'transparent' }}
-                    >
-                      {(userProfile?.stats?.total_points || 0) >= 250 ? 'Redeem' : `Need ${250 - (userProfile?.stats?.total_points || 0)} more points`}
-                    </button>
-                  </div>
-
-                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
-                    style={{
-                      WebkitTapHighlightColor: 'transparent',
-                      touchAction: 'manipulation',
-                      animationDelay: '0.15s',
-                      animationFillMode: 'both'
-                    }}>
-                    <div className="relative mb-3">
-                      <div className="flex items-center gap-3 pr-14">
-                        <div className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-gradient-to-r from-pink-500 to-rose-500 flex items-center justify-center">
-                          <Heart className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="ios-title text-white">
-                            Cherry Blossom Theme
-                          </h4>
-                          <p className="ios-caption text-white/70 mt-1">
-                            Soft pink and white spring vibes
-                          </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-0 right-0 rounded-full px-2 py-0 bg-gradient-to-r from-pink-500/15 to-rose-500/15 border border-pink-400/20">
-                        <span className="ios-caption font-semibold text-pink-400">
-                          300 pts
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      disabled={(userProfile?.stats?.total_points || 0) < 300}
-                      className={`w-full py-2.5 rounded-full ios-body font-semibold transition-all duration-200 active:scale-[0.98] ${
-                        (userProfile?.stats?.total_points || 0) >= 300
-                          ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-lg shadow-pink-500/25 hover:shadow-pink-500/30'
-                          : 'bg-white/5 border border-white/10 text-white/50 cursor-not-allowed'
-                      }`}
-                      style={{ WebkitTapHighlightColor: 'transparent' }}
-                    >
-                      {(userProfile?.stats?.total_points || 0) >= 300 ? 'Redeem' : `Need ${300 - (userProfile?.stats?.total_points || 0)} more points`}
-                    </button>
-                  </div>
-
-                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
-                    style={{
-                      WebkitTapHighlightColor: 'transparent',
-                      touchAction: 'manipulation',
-                      animationDelay: '0.2s',
-                      animationFillMode: 'both'
-                    }}>
-                    <div className="relative mb-3">
-                      <div className="flex items-center gap-3 pr-14">
-                        <div className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-cyan-500 flex items-center justify-center">
-                          <Award className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="ios-title text-white">
-                            Cyberpunk Theme
-                          </h4>
-                          <p className="ios-caption text-white/70 mt-1">
-                            Neon cyber colors with electric vibes
-                          </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-0 right-0 rounded-full px-2 py-0 bg-gradient-to-r from-cyan-500/15 to-teal-500/15 border border-cyan-400/20">
-                        <span className="ios-caption font-semibold text-cyan-400">
-                          400 pts
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      disabled={(userProfile?.stats?.total_points || 0) < 400}
-                      className={`w-full py-2.5 rounded-full ios-body font-semibold transition-all duration-200 active:scale-[0.98] ${
-                        (userProfile?.stats?.total_points || 0) >= 400
-                          ? 'bg-gradient-to-r from-cyan-500 to-teal-500 text-white shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/30'
-                          : 'bg-white/5 border border-white/10 text-white/50 cursor-not-allowed'
-                      }`}
-                      style={{ WebkitTapHighlightColor: 'transparent' }}
-                    >
-                      {(userProfile?.stats?.total_points || 0) >= 400 ? 'Redeem' : `Need ${400 - (userProfile?.stats?.total_points || 0)} more points`}
-                    </button>
-                  </div>
-
-                  <div className="study-reward-item p-4 rounded-2xl transition-all duration-300 active:scale-[0.98] bg-[#1C1C1E]/40 backdrop-blur-md border border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.25)] animate-fade-in"
-                    style={{
-                      WebkitTapHighlightColor: 'transparent',
-                      touchAction: 'manipulation',
-                      animationDelay: '0.25s',
-                      animationFillMode: 'both'
-                    }}>
-                    <div className="relative mb-3">
-                      <div className="flex items-center gap-3 pr-14">
-                        <div className="w-7 h-7 min-w-7 rounded-full flex-shrink-0 bg-green-500 flex items-center justify-center">
-                          <Sparkles className="w-4 h-4 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="ios-title text-white">
-                            Particle Effects
-                          </h4>
-                          <p className="ios-caption text-white/70 mt-1">
-                            Floating sparkles and particle animations
-                          </p>
-                        </div>
-                      </div>
-                      <div className="absolute top-0 right-0 rounded-full px-2 py-0 bg-gradient-to-r from-green-500/15 to-emerald-500/15 border border-green-400/20">
-                        <span className="ios-caption font-semibold text-green-400">
-                          500 pts
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      disabled={(userProfile?.stats?.total_points || 0) < 500}
-                      className={`w-full py-2.5 rounded-full ios-body font-semibold transition-all duration-200 active:scale-[0.98] ${
-                        (userProfile?.stats?.total_points || 0) >= 500
-                          ? 'bg-gradient-to-r from-green-500 to-emerald-500 text-white shadow-lg shadow-green-500/25 hover:shadow-green-500/30'
-                          : 'bg-white/5 border border-white/10 text-white/50 cursor-not-allowed'
-                      }`}
-                      style={{ WebkitTapHighlightColor: 'transparent' }}
-                    >
-                      {(userProfile?.stats?.total_points || 0) >= 500 ? 'Redeem' : `Need ${500 - (userProfile?.stats?.total_points || 0)} more points`}
-                    </button>
-                  </div>
-                </div>
+                hostedWorkspace
+                  ? <ThemeStore wallet={store?.wallet} error={store?.error} dark={theme === 'dark'} />
+                  : <a href="https://ragscholar.nikolaitennant.com/">Open the theme store in the live workspace</a>
               )}
               </div>
             </div>

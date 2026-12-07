@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from 'vite';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), 'REACT_APP_'), ...process.env };
@@ -14,6 +15,10 @@ export default defineConfig(({ mode }) => {
       host: env.HOST || '127.0.0.1',
       port: Number(env.PORT || 3000),
       strictPort: true,
+      fs: { allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        fileURLToPath(new URL('../ios-native/RAGScholar/RAGScholar/ThemeCatalogue.json', import.meta.url)),
+      ] },
       proxy: apiTarget ? { '/api/v1': { target: apiTarget, changeOrigin: true } } : {},
     },
     build: { outDir: 'build', sourcemap: false },

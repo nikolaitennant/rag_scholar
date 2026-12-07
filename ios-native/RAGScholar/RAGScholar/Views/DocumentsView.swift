@@ -22,6 +22,7 @@ enum DocumentSort: String, CaseIterable {
 }
 
 struct DocumentsView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var documentManager: DocumentManager
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var rewardsManager: RewardsManager
@@ -70,7 +71,7 @@ struct DocumentsView: View {
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 12)
-            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : .white)
+            .background(themeManager.workspacePaper(colorScheme))
 
             // Documents List
             ScrollView {
@@ -211,7 +212,7 @@ struct DocumentsView: View {
                 Text("Are you sure you want to delete '\(document.filename)'? This action cannot be undone.")
             }
         }
-        .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : .white)
+        .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSearchActive {

@@ -1,11 +1,51 @@
 import XCTest
 import FirebaseAuth
+import FirebaseFirestore
 import PDFKit
 import UIKit
 @testable import RAGScholar
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testThemeCatalogueAndExistingStudyHistory() throws {
+        XCTAssertEqual(StudyTheme.catalogue.map(\.id), ["classic", "space", "blossom", "cyberpunk"])
+        var wallet = StudyThemeWallet(state: ["classes": [["created_at": "2025-01-01"]]])
+        try wallet.select("space")
+        XCTAssertEqual(wallet.remaining, 10)
+        XCTAssertThrowsError(try wallet.select("cyberpunk"))
+        try wallet.select("classic")
+        try wallet.select("space")
+        XCTAssertEqual(StudyThemeWallet(state: ["themeRewards": wallet.stored]), wallet)
+        XCTAssertEqual(wallet.remaining, 10)
+    }
+
+    func testThemePurchaseOnBrowserAccount() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard LocalDevelopment.enabled, let email = env["RAG_THEME_QA_EMAIL"], let password = env["RAG_THEME_QA_PASSWORD"] else {
+            throw XCTSkip("Run with the disposable Firebase emulator account from the web theme test")
+        }
+        let auth = AuthenticationManager.shared
+        try await auth.signIn(email: email, password: password)
+        defer { try? auth.signOut() }
+        let uid = try XCTUnwrap(auth.user?.uid)
+        func saved() async throws -> StudyThemeWallet {
+            let ref = Firestore.firestore().collection("studyWorkspaces").document(uid)
+            let snap = try await ref.getDocument(source: .server)
+            let raw = try XCTUnwrap(snap.data()?["state"] as? String)
+            let state = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+            return StudyThemeWallet(state: state)
+        }
+        let browser = try await saved()
+        XCTAssertEqual(browser.active, "space")
+        XCTAssertEqual(browser.remaining, 25)
+        try await StudyWorkspace.selectTheme("blossom", owner: uid)
+        try await StudyWorkspace.selectTheme("blossom", owner: uid)
+        let phone = try await saved()
+        XCTAssertEqual(phone.active, "blossom")
+        XCTAssertEqual(phone.remaining, 10)
+        XCTAssertEqual(phone.earnedPoints, 35)
+    }
+
     func testOversizedCoursePackExplainsHowToImportAChapter() {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 100, height: 100))
         let data = renderer.pdfData { context in
@@ -123,6 +163,12 @@ final class APIResponseTests: XCTestCase {
         XCTAssertEqual((thread["messages"] as? [[String:Any]])?.count,2)
         let profile = try await call("/me","GET")
         XCTAssertEqual(profile["total_points"] as? Int,45)
+        try await StudyWorkspace.selectTheme("cyberpunk", owner: user.uid)
+        try await StudyWorkspace.selectTheme("cyberpunk", owner: user.uid)
+        let earnedFile = try await ReadingNotebook.load(user.uid)
+        try await ReadingNotebook.remove(try XCTUnwrap(earnedFile.first), owner: user.uid)
+        let afterDeletion = try await call("/me","GET")
+        XCTAssertEqual(afterDeletion["total_points"] as? Int, 45)
         try await ReadingNotebook.eraseAccount(try XCTUnwrap(account.user),password:password)
     }
 

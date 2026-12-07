@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var navigationManager: NavigationManager
     @EnvironmentObject var classManager: ClassManager
     @State private var keyboardVisible = false
@@ -115,7 +116,7 @@ struct MainTabView: View {
                 .tag(NavigationManager.Tab.chat)
         }
         .background(backgroundGradient)
-        .tint(Color(red: 0.61, green: 0.42, blue: 1.0))
+        .tint(themeManager.workspaceAccent(colorScheme))
         .toolbar(keyboardVisible ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
@@ -135,13 +136,13 @@ struct MainTabView: View {
 
     private var backgroundGradient: some View {
         LinearGradient(
-            colors: colorScheme == .dark ? [
+            colors: themeManager.selectedTheme.map { [$0.paper(colorScheme), $0.paper(colorScheme)] } ?? (colorScheme == .dark ? [
                 Color(red: 0.05, green: 0.05, blue: 0.05),
                 Color(red: 0.08, green: 0.08, blue: 0.08)
             ] : [
                 Color(red: 0.95, green: 0.95, blue: 0.97),
                 Color(red: 0.92, green: 0.92, blue: 0.95)
-            ],
+            ]),
             startPoint: .top,
             endPoint: .bottom
         )

@@ -76,6 +76,7 @@ struct RAGScholarApp: App {
                 .environmentObject(rewardsManager)
                 .environmentObject(navigationManager)
                 .environmentObject(ThemeManager.shared)
+                .task { ThemeManager.shared.observeAccount() }
         }
     }
 }

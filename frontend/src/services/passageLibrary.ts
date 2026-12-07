@@ -11,6 +11,7 @@ import {
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
+import { creditUpload } from './themeRewards';
 import { readWord } from './passageWord';
 import { readPDF } from './passagePDF';
 import firebaseApp, { auth } from '../config/firebase';
@@ -126,6 +127,7 @@ export async function saveSource(uid: string, source: ReaderSource): Promise<str
   const slot = await runTransaction(db, async (tx) => {
     const records = await Promise.all(slots.map((slot) => tx.get(ref(uid, slot))));
     const existing = records.find((row) => row.data()?.sourceKey === source.id);
+    await creditUpload(tx, uid, existing?.data()?.savedAt?.toDate?.().toISOString() || new Date().toISOString());
     if (existing) return existing.id;
     const free = records.find((row) => !row.exists());
     if (!free) throw new Error('Your 12 library places are full. Remove a saved document to make room.');
@@ -160,6 +162,7 @@ export async function removeSource(uid: string, source: ReaderSource) {
   await runTransaction(db, async (tx) => {
     const saved = (await tx.get(location)).data();
     if (saved?.sourceKey !== source.id) return;
+    await creditUpload(tx, uid, saved.savedAt?.toDate?.().toISOString() || new Date().toISOString());
     for (let i = 0; i < (saved?.partCount || 0); i++) tx.delete(doc(location, 'parts', String(i)));
     tx.delete(location);
   });

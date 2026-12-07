@@ -1,6 +1,7 @@
 // Free Firebase Hosting serves the same class/chat UI using a private Firestore
 // workspace. Signed-in web and iOS clients call the same hosted study agent.
-import { doc, getDoc, getFirestore, runTransaction } from 'firebase/firestore';
+import { getDoc, getFirestore, onSnapshot, runTransaction } from 'firebase/firestore';
+import { workspaceRef, persistState, walletFor, selectTheme, rewardPoints, type ThemeWallet } from './themeRewards';
 import { auth } from '../config/firebase';
 import { cloudStudyAnswer } from './cloudStudyChat';
 import {
@@ -38,9 +39,10 @@ interface State {
   profile: Record<string, unknown>;
   settings: Record<string, unknown>;
   feedback?: object[];
+  themeRewards?: ThemeWallet;
 }
 const empty = (): State => ({ classes: [], sessions: [], profile: {}, settings: {} });
-const reference = (uid: string) => doc(getFirestore(), 'studyWorkspaces', uid);
+const reference = workspaceRef;
 const uid = () => {
   const id = auth.currentUser?.uid;
   if (!id) throw new Error('Sign in to open your study workspace.');
@@ -56,14 +58,20 @@ async function change<T>(edit: (s: State) => T, owner = uid()): Promise<T> {
   return runTransaction(getFirestore(), async (tx) => {
     const ref = reference(owner);
     const state = unpack((await tx.get(ref)).data()?.state);
+    state.themeRewards = walletFor(state);
     const value = edit(state);
-    const json = JSON.stringify(state);
-    if (new TextEncoder().encode(json).length > 480 * 1024)
-      throw new Error('Your saved chat history is full. Remove an older chat to make room.');
-    tx.set(ref, { version: 1, state: json });
+    state.themeRewards = walletFor(state);
+    persistState(tx, owner, state);
     return value;
   });
 }
+export function watchThemes(owner: string, receive: (wallet: ThemeWallet) => void, error: () => void) {
+  return onSnapshot(reference(owner), snapshot => receive(walletFor(unpack(snapshot.data()?.state))), error);
+}
+export function applyStudyTheme(id: string) {
+  return change(s => { s.themeRewards = selectTheme(walletFor(s), id); });
+}
+
 function summary(s: StudyChat) {
   const { messages, query, ...fields } = s;
   return {
@@ -104,33 +112,38 @@ async function profile() {
   );
   const firstDate = (dates: Array<string | undefined>) =>
     dates.filter((d): d is string => Boolean(d)).sort()[0] || null;
+  const firstUpload = firstDate(sources.map(file => file.savedAt)) || undefined;
+  const wallet = walletFor(s, firstUpload);
+  if (Object.keys(wallet.earned).some(key => !s.themeRewards?.earned?.[key as keyof ThemeWallet['earned']])) {
+    await change(state => { state.themeRewards = walletFor(state, firstUpload); }, owner);
+  }
   const achievements = [
     {
       type: 'first_chat',
       name: 'First Steps',
       description: 'Start your first chat',
       points: 10,
-      progress: s.sessions.length,
-      unlocked_at: firstDate(s.sessions.map((chat) => chat.created_at)),
+      progress: Math.max(s.sessions.length, wallet.earned.first_chat ? 1 : 0),
+      unlocked_at: wallet.earned.first_chat || null,
     },
     {
       type: 'upload_document',
       name: 'Knowledge Seeker',
       description: 'Add your first document',
       points: 15,
-      progress: sources.length,
-      unlocked_at: firstDate(sources.map((file) => file.savedAt)),
+      progress: Math.max(sources.length, wallet.earned.upload_document ? 1 : 0),
+      unlocked_at: wallet.earned.upload_document || null,
     },
     {
       type: 'create_class',
       name: 'Organization Master',
       description: 'Create your first class',
       points: 20,
-      progress: s.classes.length,
-      unlocked_at: firstDate(s.classes.map((course) => course.created_at)),
+      progress: Math.max(s.classes.length, wallet.earned.create_class ? 1 : 0),
+      unlocked_at: wallet.earned.create_class || null,
     },
   ].map((achievement) => ({ ...achievement, id: achievement.type, target: 1 }));
-  const total_points = achievements.reduce((n, a) => n + (a.unlocked_at ? Number(a.points) : 0), 0);
+  const total_points = rewardPoints(wallet).earned;
   return {
     id: owner,
     email: user?.email,

@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct RewardsPopupView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var rewardsManager: RewardsManager
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) var colorScheme
@@ -25,7 +26,7 @@ struct RewardsPopupView: View {
                 .pickerStyle(SegmentedPickerStyle())
                 .padding(.horizontal, 80)
                 .padding(.vertical, 12)
-                .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+                .background(themeManager.workspacePaper(colorScheme))
 
                 // Content
                 ScrollView {
@@ -36,15 +37,15 @@ struct RewardsPopupView: View {
                         Button("Enable achievement notifications") { rewardsManager.requestNotificationPermissions() }
                             .padding(.bottom, 40)
                     } else {
-                        StoreComingSoon()
+                        ThemeShopView()
                             .padding()
                             .padding(.bottom, 80)
                     }
                 }
-                .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+                .background(themeManager.workspacePaper(colorScheme))
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white, for: .navigationBar)
+            .toolbarBackground(themeManager.workspacePaper(colorScheme), for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -54,13 +55,13 @@ struct RewardsPopupView: View {
                 }
 
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if let stats = rewardsManager.userStats {
+                    if let points = selectedTab == 1 ? themeManager.wallet?.remaining : rewardsManager.userStats?.totalPoints {
                         HStack(spacing: 4) {
                             Image(systemName: "star.fill")
                                 .font(.system(size: 14))
                                 .foregroundColor(.yellow)
 
-                            Text("\(stats.totalPoints) pts")
+                            Text("\(points) pts")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(colorScheme == .dark ? .white : .black)
                                 .fixedSize()
@@ -261,35 +262,6 @@ struct AchievementCard: View {
                 .stroke(borderColor, lineWidth: achievement.isUnlocked ? 2 : 0)
         )
         .glassEffect(in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-// MARK: - Store Coming Soon
-
-struct StoreComingSoon: View {
-    @Environment(\.colorScheme) var colorScheme
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Spacer()
-                .frame(height: 120)
-
-            Image(systemName: "cart.fill")
-                .font(.system(size: 48))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.25))
-
-            Text("Store coming soon")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-
-            Text("Redeem your points for exclusive rewards")
-                .font(.system(size: 14))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.35))
-                .multilineTextAlignment(.center)
-
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

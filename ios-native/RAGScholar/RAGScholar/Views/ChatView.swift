@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct ChatView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var chatManager: ChatManager
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var rewardsManager: RewardsManager
@@ -111,7 +112,7 @@ struct ChatView: View {
                 )
             }
             }
-            .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+            .background(themeManager.workspacePaper(colorScheme))
             .toolbar(isInputFocused ? .hidden : .visible, for: .tabBar)
         }
         .onAppear {

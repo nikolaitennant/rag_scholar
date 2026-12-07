@@ -99,7 +99,9 @@ enum ReadingNotebook {
         let chosen = try await Firestore.firestore().runTransaction { transaction, error -> Any? in
             do {
                 let existing = try refs.map { try transaction.getDocument($0) }
-                if let saved = existing.first(where: { $0.data()?["sourceKey"] as? String == source.id }) { return saved.documentID }
+                let saved = existing.first { $0.data()?["sourceKey"] as? String == source.id }
+                try StudyWorkspace.creditUpload(transaction, uid: uid, savedAt: (saved?.data()?["savedAt"] as? Timestamp)?.dateValue())
+                if let saved { return saved.documentID }
                 guard let free = existing.first(where: { !$0.exists }) else { throw ReadingError.full }
                 var row: [String: Any] = ["sourceKey": source.id, "name": source.name, "mime": source.mime,
                     "text": source.pages.joined(separator: "\u{c}"), "savedAt": FieldValue.serverTimestamp()]
@@ -126,6 +128,7 @@ enum ReadingNotebook {
             do {
                 let current = try transaction.getDocument(record).data()
                 if current?["sourceKey"] as? String == source.id {
+                    try StudyWorkspace.creditUpload(transaction, uid: uid, savedAt: (current?["savedAt"] as? Timestamp)?.dateValue())
                     for i in 0..<(current?["partCount"] as? Int ?? 0) { transaction.deleteDocument(record.collection("parts").document(String(i))) }
                     transaction.deleteDocument(record)
                 }

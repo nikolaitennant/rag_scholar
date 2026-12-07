@@ -9,6 +9,7 @@ import SwiftUI
 import FirebaseAuth
 
 struct HomeView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var chatManager: ChatManager
     @EnvironmentObject var rewardsManager: RewardsManager
@@ -131,7 +132,7 @@ struct HomeView: View {
             }
             .padding(.vertical)
         }
-        .background(colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : Color.white)
+        .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSearchActive {

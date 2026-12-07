@@ -121,3 +121,87 @@ test('classes keep source-backed conversations separate and restore across a new
   await expect(page.getByText('No chats yet', { exact: true }).filter({ visible: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('theme unlocks and the available balance follow one student between phone and desktop', async ({ page, browser }) => {
+  test.setTimeout(110_000);
+  // Optional credentials belong only to the disposable cross-client test on the Firebase emulators.
+  const email = process.env.RAG_THEME_QA_EMAIL || 'theme-' + randomUUID() + '@example.test';
+  const password = process.env.RAG_THEME_QA_PASSWORD || randomUUID();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base);
+  test.skip(await page.locator('meta[name=study-auth-emulator]').getAttribute('content') !== 'true', 'Use isolated Firebase.');
+  await page.getByRole('button', { name: /need an account/i }).click();
+  await page.getByLabel('Full name').fill('Theme reader');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await choose(page, 'Create account');
+  await createClass(page, 'Studio');
+  await choose(page, 'Chat');
+  await page.getByLabel('Add a document', { exact: true }).last().setInputFiles({
+    name: 'Studio.txt', mimeType: 'text/plain',
+    buffer: Buffer.from('Use a soft graphite pencil for the initial sketch. Add watercolour when the outlines are complete.'),
+  });
+  await expect(page.getByText('Ready to ask about Studio.txt').filter({ visible: true })).toBeVisible();
+  await choose(page, 'Home');
+  async function openStore(p: Page) {
+    await p.getByRole('button', { name: /learning progress/i }).filter({ visible: true }).click();
+    await choose(p, 'Store');
+    await expect(p.getByRole('heading', { name: 'Workspace themes' }).filter({ visible: true })).toBeVisible();
+  }
+  await openStore(page);
+  await expect(page.getByText('35 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
+  const other = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+  try {
+    const desktop = await other.newPage();
+    await desktop.goto(base);
+    await desktop.getByLabel('Email address').fill(email);
+    await desktop.getByLabel('Password', { exact: true }).fill(password);
+    await choose(desktop, 'Sign in');
+    await openStore(desktop);
+    async function spendTogether(phoneTheme: string, desktopTheme: string) {
+      // Hold both first commit requests until both clients have read the same balance.
+      let arrived = 0;
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const clients = [page, desktop];
+      const pattern = '**/documents:commit*';
+      for (const client of clients) {
+        await client.route(pattern, async route => {
+          arrived += 1;
+          if (arrived >= 2) release();
+          await gate;
+          await route.continue();
+        });
+      }
+      try {
+        const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
+          .filter({ visible: true }).click({ timeout: 10_000 });
+        await Promise.all([press(page, phoneTheme), press(desktop, desktopTheme)]);
+        await expect.poll(() => arrived, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
+      } finally {
+        release();
+        for (const client of clients) await client.unroute(pattern);
+      }
+    }
+    await spendTogether('Space · Unlock · 10 pts', 'Space · Unlock · 10 pts');
+    for (const p of [page, desktop]) {
+      await expect(p.locator('html')).toHaveAttribute('data-study-palette', 'space');
+      await expect(p.getByText('25 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
+    }
+    await choose(desktop, 'Classic · Apply');
+    await expect(page.locator('html')).not.toHaveAttribute('data-study-palette', 'space');
+    await choose(page, 'Space · Apply');
+    await expect(desktop.locator('html')).toHaveAttribute('data-study-palette', 'space');
+    if (!process.env.RAG_THEME_QA_EMAIL) {
+      // Either purchase fits individually, but this balance cannot pay for both.
+      await spendTogether('Cherry Blossom · Unlock · 15 pts', 'Cyberpunk · Unlock · 20 pts');
+      await expect.poll(async () => {
+        const balances = await Promise.all([page, desktop].map(p => p.locator('.study-rewards:visible').getByText(/pts available/).innerText()));
+        return balances[0] === balances[1] && ['5 pts available', '10 pts available'].includes(balances[0]);
+      }).toBe(true);
+    }
+    const selected = await desktop.locator('html').getAttribute('data-study-palette');
+    await desktop.reload();
+    await expect(desktop.locator('html')).toHaveAttribute('data-study-palette', selected!);
+  } finally { await other.close(); }
+});

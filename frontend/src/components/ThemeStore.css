@@ -1,0 +1,34 @@
+.theme-store { max-width: 39rem; margin: 0 auto; padding: .3rem .25rem 2rem; }
+.theme-store h3 { font: 650 1.2rem/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
+.theme-store > p { font-size: .88rem; line-height: 1.5; opacity: .8; margin: .4rem 0 1.1rem; max-width: 43ch; }
+.theme-store li { display: flex; gap: .8rem; align-items: center; padding: .8rem 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.theme-swatch { display: grid; align-content: center; gap: 4px; width: 42px; height: 42px; flex: none; padding: 9px; border: 1px solid currentColor; border-radius: 10px; }
+.theme-swatch i { height: 3px; background: currentColor; border-radius: 2px; }
+.theme-swatch i:last-child { width: 62%; opacity: .63; }
+.theme-name { display: grid; flex: 1; min-width: 0; }
+.theme-name strong { font-size: .96rem; }
+.theme-name small { font-size: .77rem; opacity: .75; }
+.theme-store li button { min-height: 44px; display: inline-flex; align-items: center; gap: .25rem; padding: 0 .55rem; font-size: .85rem; font-weight: 600; color: var(--palette-accent, var(--accent, var(--phone-accent, currentColor))); }
+.theme-store li button:disabled { color: inherit; opacity: .67; }
+.theme-store [role="status"] { min-height: 1.4em; font-size: .85rem; margin: .5rem 0; }
+html[data-study-palette] .desktop-studio {
+  --desk: var(--palette-paper); --rail: color-mix(in srgb, var(--palette-paper) 94%, var(--palette-accent));
+  --surface: color-mix(in srgb, var(--palette-paper) 90%, var(--palette-accent));
+  --subtle: var(--rail); --selected: color-mix(in srgb, var(--palette-paper) 76%, var(--palette-accent));
+  --accent: var(--palette-accent); --line: color-mix(in srgb, var(--palette-paper) 74%, var(--palette-accent));
+}
+html[data-study-palette] .study-phone {
+  --phone-accent: var(--palette-accent); --phone-chrome: color-mix(in srgb, var(--palette-paper) 94%, var(--palette-accent));
+  --phone-field: color-mix(in srgb, var(--palette-paper) 84%, var(--palette-accent));
+  --phone-rule: color-mix(in srgb, var(--palette-paper) 74%, var(--palette-accent));
+  background: var(--palette-paper);
+}
+html[data-study-palette] .study-phone .study-phone-page,
+html[data-study-palette] .study-phone .study-mobile-home,
+html[data-study-palette] .study-phone .study-rewards { background-color: var(--palette-paper); }
+html[data-study-palette] .study-phone .study-phone-dock [aria-current="page"] { color: var(--palette-accent); }
+
+.desktop-studio :is(.study-rewards-header, .study-rewards-switch) { width: min(100%, 42rem); margin-inline: auto; }
+.desktop-studio .study-rewards-header { min-height: 5.5rem; }
+.study-rewards-switch button { transition: color 100ms ease, background-color 100ms ease; }
+:is(.desktop-studio, .study-phone) .study-rewards-switch button[aria-pressed="true"] { background: #fff; color: #231f26; }

@@ -1,0 +1,6 @@
+[
+  { "id": "classic", "name": "Classic", "price": 0, "lightAccent": "#6C419F", "darkAccent": "#C0A2EF", "lightPaper": "#FAF9FB", "darkPaper": "#17171A" },
+  { "id": "space", "name": "Space", "price": 10, "lightAccent": "#315B9A", "darkAccent": "#9AC5FF", "lightPaper": "#F1F5FC", "darkPaper": "#141C2C" },
+  { "id": "blossom", "name": "Cherry Blossom", "price": 15, "lightAccent": "#9B4169", "darkAccent": "#F2A7C4", "lightPaper": "#FCF2F5", "darkPaper": "#291E26" },
+  { "id": "cyberpunk", "name": "Cyberpunk", "price": 20, "lightAccent": "#146679", "darkAccent": "#81DFDA", "lightPaper": "#EFF8F5", "darkPaper": "#102624" }
+]

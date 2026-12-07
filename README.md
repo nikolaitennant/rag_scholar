@@ -18,6 +18,8 @@ The pilot caps combined generation and embedding spend at US$1.25 per day and US
 
 Firebase Authentication provides sign-in. Firestore stores the private classes, projects, reading material and conversations used by the web and SwiftUI apps. Each account has 12 document slots. An original can be up to 4 MB, 24 PDF pages and 60,000 bytes of extracted text. Originals larger than 768 KiB are saved in parts in one database transaction and checked when reopened. The website reads text-based PDFs, Word, Markdown and text. The iOS picker accepts PDF, Markdown and text.
 
+The Rewards Store uses study points. The first chat earns 10, the first reading earns 15 and the first class or project earns 20. A theme unlocked on the web is available on the same account on iPhone. Switching between owned themes is free.
+
 ## Run the shared workspace
 
 Use Node.js 22.12+ on the 22.x line, or Node.js 24 LTS. Install the web dependencies with `npm ci --prefix frontend` and run `npm run dev` in the repository root. Open [localhost:3000](http://localhost:3000). Sign in with the same account as the published app. Both use the hosted study agent.

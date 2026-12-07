@@ -37,17 +37,46 @@ enum StudyWorkspace {
         _ = try await Firestore.firestore().runTransaction { transaction, failure -> Any? in
             do {
                 var state = try unpack(transaction.getDocument(ref))
+                state["themeRewards"] = StudyThemeWallet(state: state).stored
                 try update(&state)
-                let data = try JSONSerialization.data(withJSONObject: state)
-                guard data.count <= 480 * 1024 else {
-                    throw error("Your saved chat history is full. Remove an older chat to make room.")
-                }
-                transaction.setData(
-                    ["version": 1, "state": String(decoding: data, as: UTF8.self)], forDocument: ref)
+                state["themeRewards"] = StudyThemeWallet(state: state).stored
+                try write(state, to: ref, using: transaction)
             } catch { failure?.pointee = error as NSError }
             return nil
         }
     }
+    private static func write(_ state: Row, to ref: DocumentReference, using transaction: Transaction) throws {
+        let data = try JSONSerialization.data(withJSONObject: state)
+        guard data.count <= 480 * 1024 else { throw error("Your saved chat history is full. Remove an older chat to make room.") }
+        transaction.setData(["version": 1, "state": String(decoding: data, as: UTF8.self)], forDocument: ref)
+    }
+
+    static func creditUpload(_ transaction: Transaction, uid: String, savedAt: Date?) throws {
+        let ref = reference(uid)
+        var state = try unpack(transaction.getDocument(ref))
+        let wallet = StudyThemeWallet(state: state)
+        guard wallet.earned["upload_document"] == nil else { return }
+        let date = ISO8601DateFormatter().string(from: savedAt ?? Date())
+        state["themeRewards"] = StudyThemeWallet(state: state, firstUpload: date).stored
+        try write(state, to: ref, using: transaction)
+    }
+
+    static func watchThemes(_ uid: String, receive: @escaping (Result<StudyThemeWallet, Error>) -> Void) -> ListenerRegistration {
+        reference(uid).addSnapshotListener { snap, failure in
+            if let failure { receive(.failure(failure)); return }
+            if let snap { receive(Result { StudyThemeWallet(state: try unpack(snap)) }) }
+        }
+    }
+
+    static func selectTheme(_ id: String, owner uid: String) async throws {
+        guard try owner() == uid else { throw ReadingError.signInAgain }
+        try await change(uid) { state in
+            var wallet = StudyThemeWallet(state: state)
+            try wallet.select(id)
+            state["themeRewards"] = wallet.stored
+        }
+    }
+
     private static func now() -> String { ISO8601DateFormatter().string(from: Date()) }
     private static func docs(_ files: [ReadingSource], _ state: Row) -> [Row] {
         let courses = state["classes"] as? [Row] ?? []
@@ -276,6 +305,14 @@ enum StudyWorkspace {
             let files = try await ReadingNotebook.load(uid, withOriginals: false)
             let sessions = state["sessions"] as? [Row] ?? []
             let classes = state["classes"] as? [Row] ?? []
+            let firstUpload = files.compactMap(\.savedAt).min()
+            let wallet = StudyThemeWallet(state: state, firstUpload: firstUpload)
+            let savedRewards = state["themeRewards"] as? Row
+            if (savedRewards?["earned"] as? [String: String] ?? [:]) != wallet.earned {
+                try await change(uid) { current in
+                    current["themeRewards"] = StudyThemeWallet(state: current, firstUpload: firstUpload).stored
+                }
+            }
             let milestones: [(String, String, String, Int, [String])] = [
                 (
                     "first_chat", "First Steps", "Start your first chat", 10,
@@ -293,10 +330,11 @@ enum StudyWorkspace {
             let achievements: [Row] = milestones.map { type, name, description, value, dates in
                 [
                     "type": type, "name": name, "description": description, "points": value, "target": 1,
-                    "progress": dates.count, "unlocked_at": dates.min() as Any? ?? NSNull(),
+                    "progress": max(dates.count, wallet.earned[type] == nil ? 0 : 1),
+                    "unlocked_at": wallet.earned[type] as Any? ?? NSNull(),
                 ]
             }
-            let points = milestones.reduce(0) { $0 + ($1.4.isEmpty ? 0 : $1.3) }
+            let points = wallet.earnedPoints
             let questions = sessions.flatMap { $0["messages"] as? [Row] ?? [] }.filter {
                 $0["role"] as? String == "user"
             }.count

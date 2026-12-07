@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { StudyBudget } from './allowance.js';
+import { isStudyOwner, StudyBudget } from './allowance.js';
 
-test('question, provider-call and conservative financial limits are atomic and reset at UTC boundaries', () => {
+function fixture(reserveForOwner = false) {
   const db = new DatabaseSync(':memory:');
   const budget = new StudyBudget({
     sql: { exec(sql, ...args) { const rows = db.prepare(sql).all(...args); return { toArray: () => rows }; } },
     transactionSync(callback) { db.exec('BEGIN'); try { const v = callback(); db.exec('COMMIT'); return v; } catch (e) { db.exec('ROLLBACK'); throw e; } },
-  });
+  }, reserveForOwner);
+  return { db, budget };
+}
+
+test('question, provider-call and conservative financial limits are atomic and reset at UTC boundaries', () => {
+  const { db, budget } = fixture();
   try {
     const day = new Date('2026-12-01');
     const inFlight = Array.from({ length: 5 }, () => budget.beginQuestion('one', day));
@@ -58,4 +63,71 @@ test('question, provider-call and conservative financial limits are atomic and r
     assert.equal(budget.inference(1250000, later), false);
     assert.ok(budget.inference(1249850, later));
   } finally { db.close(); }
+});
+
+test('only the configured subject with a verified email receives owner usage', () => {
+  const verified = { sub: 'site-owner', email_verified: true };
+  assert.equal(isStudyOwner(verified, 'site-owner'), true);
+  assert.equal(isStudyOwner(verified, undefined), false);
+  assert.equal(isStudyOwner({ ...verified, sub: 'reader' }, 'site-owner'), false);
+  assert.equal(isStudyOwner({ ...verified, email_verified: false }, 'site-owner'), false);
+  assert.equal(isStudyOwner({ sub: 'site-owner' }, 'site-owner'), false);
+});
+
+test('owner requests have their own provider calls and a finite, readable daily allowance', t => {
+  const { db, budget } = fixture(true);
+  t.after(() => db.close());
+  const day = new Date('2026-12-07T12:00:00Z');
+  for (let i = 0; i < 35; i++) assert.ok(budget.inference(1, day));
+  assert.equal(budget.inference(1, day), false);
+  for (let i = 0; i < 100; i++) assert.ok(budget.inference(1, day, true));
+  assert.equal(budget.inference(1, day, true), false);
+  for (let i = 0; i < 120; i++) assert.ok(budget.embedding(1, day));
+  assert.equal(budget.embedding(1, day), false);
+  assert.ok(budget.embedding(1, day, true));
+
+  for (let i = 0; i < 50; i++) assert.ok(budget.attempt('site-owner', day, true));
+  assert.equal(budget.attempt('site-owner', day, true), false);
+  const slots = Array.from({ length: 25 }, () => budget.beginQuestion('site-owner', day, true));
+  assert.ok(slots.every(Boolean));
+  assert.equal(budget.beginQuestion('site-owner', day, true), false);
+  budget.finishQuestion(slots[0], false);
+  assert.deepEqual(budget.allowance('site-owner', true, day), {
+    plan: 'owner', requestsPerDay: 50, answersPerDay: 25, requestsRemaining: 0, answersRemaining: 1,
+  });
+  assert.deepEqual(budget.allowance('reader', false, day), {
+    plan: 'standard', requestsPerDay: 10, answersPerDay: 5, requestsRemaining: 10, answersRemaining: 5,
+  });
+  assert.equal(budget.allowance('site-owner', true, new Date('2026-12-08')).answersRemaining, 25);
+  for (let i = 0; i < 24; i++) assert.ok(budget.indexing('site-owner', day, true));
+  assert.equal(budget.indexing('site-owner', day, true), false);
+});
+
+test('both roles share the original cash ledger and only the owner can spend the protected balance', t => {
+  // Start with spend made on the previous release, then enable the owner reserve on that same storage.
+  const { db, budget: oldBudget } = fixture();
+  t.after(() => db.close());
+  const day = new Date('2026-12-01');
+  assert.ok(oldBudget.inference(950000, day));
+  const budget = new StudyBudget(oldBudget.storage, true);
+  assert.equal(budget.inference(50001, day), false);
+  assert.ok(budget.embedding(50000, day));
+  assert.equal(budget.embedding(1, day), false);
+  const extra = budget.inference(250000, day, true);
+  assert.ok(extra);
+  assert.equal(budget.embedding(1, day, true), false);
+  budget.settle(extra, 50000);
+  assert.ok(budget.embedding(200000, day, true));
+  assert.equal(budget.inference(1, day, true), false);
+  for (let i = 2; i <= 5; i++) assert.ok(budget.inference(1000000, new Date(Date.UTC(2026, 11, i))));
+  const sixth = new Date('2026-12-06');
+  assert.ok(budget.inference(750000, sixth));
+  assert.equal(budget.embedding(1, sixth), false);
+  assert.ok(budget.inference(500000, sixth, true));
+  assert.ok(budget.inference(1250000, new Date('2026-12-07'), true));
+  const eighth = new Date('2026-12-08');
+  assert.equal(budget.inference(250001, eighth, true), false);
+  assert.ok(budget.embedding(250000, eighth, true));
+  assert.equal(budget.inference(1, eighth, true), false);
+  assert.ok(budget.inference(1000000, new Date('2027-01-01')));
 });

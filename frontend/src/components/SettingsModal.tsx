@@ -5,6 +5,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useUser } from '../contexts/UserContext';
 import { apiService } from '../services/api';
 import { forgetStudyPermission } from './StudyConsent';
+import { StudyAllowanceStatus } from './StudyAllowanceStatus';
 import { ProfilePage } from './ProfilePage';
 import { ProfileImageModal } from './ProfileImageModal';
 
@@ -557,7 +558,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     </div>
   );
 
-  const renderApiView = () => (process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true') ? <div className="p-5 space-y-3"><p>Your account includes up to five OpenAI study questions a day. Answers use the readings in the current workspace.</p>
+  const renderApiView = () => (process.env.REACT_APP_HOSTED_READER_ONLY === 'true' || process.env.REACT_APP_STUDY_WORKSPACE === 'true') ? <div className="p-5 space-y-3"><p>OpenAI searches the readings in your current workspace. A passage-only search leaves your remaining answers available.</p>
+    {user && <StudyAllowanceStatus key={user.uid} user={user} />}
     {user && <button className="underline" onClick={() => { forgetStudyPermission(user.uid); setPermissionReset(true); }}>{permissionReset ? 'Permission reset' : 'Ask before sharing with OpenAI again'}</button>}
     <a className="block underline" href="/reader-privacy.html" target="_blank" rel="noreferrer">Privacy and data use</a></div> : localModel ? <p className="p-5">This installation uses a local model. You can ask questions without an API key.</p> : (
     <div className="p-4 space-y-6" style={{ paddingTop: '40px', paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>

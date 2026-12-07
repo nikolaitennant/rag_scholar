@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { StudyBudget } from './allowance.js';
+import { accountLimits, isStudyOwner, StudyBudget } from './allowance.js';
 import { loadClass, makeLibrary, StudyError } from './library.js';
 import { initialQuery, openAI, passageResults, studyAnswer } from './agent.js';
 import { embed, indexPassages, queryEmbeddings } from './embeddings.js';
@@ -15,16 +15,17 @@ const exampleReading = { id: 'ingenuity-flight-note', name: 'Ingenuity’s first
   pages: [sample.split('\n\n').slice(1, 3).join('\n\n')], saveIndex(version, bytes) { this.index = { version, bytes }; } };
 
 export class Allowance extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.budget = new StudyBudget(ctx.storage); }
+  constructor(ctx, env) { super(ctx, env); this.budget = new StudyBudget(ctx.storage, Boolean(env.STUDY_OWNER_UID)); }
   settle(id, cost) { return this.budget.settle(id, cost); }
   // Old in-flight worker versions can still consume a non-refundable question during a rollout.
   question(uid) { return Boolean(this.budget.beginQuestion(uid)); }
-  attempt(uid) { return this.budget.attempt(uid); }
-  beginQuestion(uid) { return this.budget.beginQuestion(uid); }
+  allowance(uid, owner) { return this.budget.allowance(uid, owner); }
+  attempt(uid, owner) { return this.budget.attempt(uid, new Date(), owner); }
+  beginQuestion(uid, owner) { return this.budget.beginQuestion(uid, new Date(), owner); }
   finishQuestion(id, answered) { return this.budget.finishQuestion(id, answered); }
-  inference(micros) { return this.budget.inference(micros); }
-  indexing(uid) { return this.budget.indexing(uid); }
-  embedding(micros) { return this.budget.embedding(micros); }
+  inference(micros, owner) { return this.budget.inference(micros, new Date(), owner); }
+  indexing(uid, owner) { return this.budget.indexing(uid, new Date(), owner); }
+  embedding(micros, owner) { return this.budget.embedding(micros, new Date(), owner); }
 }
 
 async function readRequest(request, indexOnly) {
@@ -64,48 +65,59 @@ export default {
     const origin = request.headers.get('Origin');
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
     if (origins.has(origin)) Object.assign(headers, { 'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' });
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
     const reply = (body, status = 200) => Response.json(body, { status, headers });
     if (origin && !origins.has(origin)) return reply({ error: 'This origin cannot use study answers.' }, 403);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     const path = new URL(request.url).pathname;
     if (path === '/answer') return reply({ error: 'Study chat now uses OpenAI. Refresh the site or update the iPhone app to ask a question.' }, 426);
     const indexOnly = path === '/index';
-    if (path !== '/study' && !indexOnly) return reply({ error: 'Unknown route.' }, 404);
-    if (request.method !== 'POST') return reply({ error: 'Use POST.' }, 405);
+    const allowanceOnly = path === '/allowance';
+    if (path !== '/study' && !indexOnly && !allowanceOnly) return reply({ error: 'Unknown route.' }, 404);
+    const method = allowanceOnly ? 'GET' : 'POST';
+    if (request.method !== method) return reply({ error: 'Use ' + method + '.' }, 405);
     const bearer = /^Bearer (\S{1,6000})$/.exec(request.headers.get('Authorization') || '');
-    if (!bearer) return reply({ error: 'Sign in to ask a question.' }, 401);
+    if (!bearer) return reply({ error: 'Sign in to RAG Scholar.' }, 401);
     let uid;
+    let owner;
     try {
       const { payload } = await jwtVerify(bearer[1], keys, { algorithms: ['RS256'],
         issuer: 'https://securetoken.google.com/' + project, audience: project, requiredClaims: ['exp', 'iat', 'sub', 'auth_time'] });
-      if (!payload.sub || payload.sub.length > 128) throw Error();
+      if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 128) throw Error();
       uid = payload.sub;
+      owner = isStudyOwner(payload, env.STUDY_OWNER_UID);
     } catch { return reply({ error: 'Your sign-in expired. Sign in again.' }, 401); }
     const budget = env.QUOTA.getByName('study-pilot');
     let slot;
     let answered = false;
     try {
+      if (allowanceOnly) return reply(await budget.allowance(uid, owner));
       const { question, classId, sessionId, sourceId, previous, semantic } = await readRequest(request, indexOnly);
       if (!env.OPENAI_API_KEY) throw new StudyError(503, 'The shared OpenAI service has not been connected.');
+      const limits = accountLimits(owner);
       if (indexOnly) {
-        if (!await budget.indexing(uid)) throw new StudyError(429, 'You have used your twelve document indexing requests for today.');
-      } else if (!await budget.attempt(uid)) {
-        throw new StudyError(429, 'You have reached the daily limit of ten study requests. You can still read your documents. Requests renew at midnight UTC.');
+        if (!await budget.indexing(uid, owner)) throw new StudyError(429, 'You have used your ' + limits.indexes + ' document indexing requests for today.');
+      } else if (!await budget.attempt(uid, owner)) {
+        throw new StudyError(429, 'You have reached the daily limit of ' + limits.requests + ' study requests. You can still read your documents. Requests renew at midnight UTC.');
       }
       const workspace = !indexOnly && sourceId === exampleReading.id && !classId && !sessionId
         ? { name: 'NASA sample', history: [], files: [exampleReading] }
         : await loadClass(uid, bearer[1], classId, sessionId, sourceId, fetch, semantic);
       if (previous.length) workspace.history = previous;
       if (!indexOnly) {
-        slot = await budget.beginQuestion(uid);
-        if (!slot) throw new StudyError(429, 'You have used your five study answers for today. Your allowance renews at midnight UTC.');
+        slot = await budget.beginQuestion(uid, owner);
+        if (!slot) throw new StudyError(429, 'You have used your ' + limits.answers + ' study answers for today. Your allowance renews at midnight UTC.');
       }
+      const providerBudget = {
+        inference: micros => budget.inference(micros, owner),
+        embedding: micros => budget.embedding(micros, owner),
+        settle: (id, cost) => budget.settle(id, cost),
+      };
       const retrieval = {};
       let status = { mode: workspace.files.length ? 'keyword' : 'no-readings' };
       if (semantic && workspace.files.length) {
         retrieval.library = makeLibrary(workspace.files);
-        const generate = input => embed(input, env, budget);
+        const generate = input => embed(input, env, providerBudget);
         const query = initialQuery(question, workspace.history);
         try {
           const index = await indexPassages(retrieval.library, generate);
@@ -124,7 +136,7 @@ export default {
       if (indexOnly) return reply({ retrieval: status });
       let result;
       try {
-        result = await studyAnswer(question, workspace, body => openAI(body, env, budget), retrieval);
+        result = await studyAnswer(question, workspace, body => openAI(body, env, providerBudget), retrieval);
         answered = true;
       } catch (error) {
         if (!['generation_limit', 'embedding_limit'].includes(error.code) || !workspace.files.length) throw error;

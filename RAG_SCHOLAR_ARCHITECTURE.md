@@ -23,7 +23,7 @@ These checks can still miss a relevant passage or accept a mistaken inference. T
 
 ## Cost and access
 
-The OpenAI credential stays in a Cloudflare secret. Generation uses the Responses API with `store: false`. An account can ask five questions and request indexing on twelve uploads per UTC day. The shared pilot allows 35 generation calls per day and 350 per month, plus 120 batched embedding calls per day and 1,200 per month. A Durable Object reserves from the same US$1.25 daily and US$8 monthly spending allowances for both APIs and reconciles provider token counts. The library and saved answers stay available when the allowance is exhausted.
+The OpenAI credential stays in a Cloudflare secret. Generation uses the Responses API with `store: false`. A standard account can make ten requests, receive five generated answers and request indexing on twelve uploads per UTC day. The public pool allows 35 generation calls per day and 350 per month. One verified Firebase UID can use a separate owner allowance of 50 requests, 25 answers and 24 indexing requests per day, with up to 100 generation calls per day and 1,000 per month. Each pool allows 120 batched embedding calls per day and 1,200 per month. Both use the same Durable Object and spending ledger. With an owner configured, public calls can draw up to US$1 in total service spend per day and US$6 per month. Owner calls can draw up to the overall US$1.25 daily and US$8 monthly ceilings. The authenticated `GET /allowance` returns the caller’s personal limits and remaining counts. It consumes no model or study quota.
 
 ## Where to look in the code
 

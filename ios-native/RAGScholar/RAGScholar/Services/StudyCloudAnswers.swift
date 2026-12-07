@@ -4,6 +4,13 @@ import UIKit
 
 enum StudyCloudAnswers {
     typealias Row = [String: Any]
+    struct Allowance: Decodable {
+        let plan: String
+        let answersPerDay: Int
+        let requestsPerDay: Int
+        let answersRemaining: Int
+        let requestsRemaining: Int
+    }
     static func permissionKey(_ uid: String) -> String { "rag-scholar.openai-study-v2." + uid }
 
     private static func error(_ message: String) -> NSError {
@@ -32,14 +39,25 @@ enum StudyCloudAnswers {
         UserDefaults.standard.set(true, forKey: key)
     }
 
-    private static func send(_ body: Row, to route: String, user: User, timeout: TimeInterval) async throws -> (Data, URLResponse) {
+    private static func send(_ body: Row?, to route: String, user: User, timeout: TimeInterval, refreshToken: Bool = false) async throws -> (Data, URLResponse) {
         var request = URLRequest(url: URL(string: "https://rag-scholar-study-answers.nikolaitennant.workers.dev/" + route)!)
-        request.httpMethod = "POST"
         request.timeoutInterval = timeout
-        request.setValue("Bearer " + (try await user.getIDToken()), forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue("Bearer " + (try await user.getIDToken(forcingRefresh: refreshToken)), forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } else {
+            request.httpMethod = "GET"
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         return try await URLSession.shared.data(for: request)
+    }
+
+    static func allowance(for user: User) async throws -> Allowance {
+        let (data, response) = try await send(nil, to: "allowance", user: user, timeout: 15, refreshToken: true)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw error("Could not load the account allowance.") }
+        return try JSONDecoder().decode(Allowance.self, from: data)
     }
 
     static func indexSavedReading(_ sourceID: String, owner uid: String) async {

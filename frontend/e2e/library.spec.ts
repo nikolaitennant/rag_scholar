@@ -35,6 +35,25 @@ async function register(page: Page, quotation: string, citedPage?: number) {
   await page.getByRole('button', { name: 'Chat', exact: true }).filter({ visible: true }).click();
 }
 
+test('the signed-in reader can check their own allowance without asking a question', async ({ page }) => {
+  let checks = 0;
+  await page.route('**/allowance', async route => {
+    expect(route.request().method()).toBe('GET');
+    expect(Boolean(route.request().headers().authorization)).toBe(true);
+    checks++;
+    await route.fulfill({ json: { plan: 'owner', answersPerDay: 25, requestsPerDay: 50,
+      answersRemaining: 25 - checks, requestsRemaining: 50 - checks } });
+  });
+  await register(page, 'unused');
+  const help = page.locator('details.reader-mode:visible').first();
+  await help.locator('summary').click();
+  await expect(help).toContainText('Owner allowance');
+  await expect(help).toContainText('24 of 25 answers and 49 of 50 requests');
+  await help.locator('summary').click();
+  await help.locator('summary').click();
+  await expect(help).toContainText('23 of 25 answers and 48 of 50 requests');
+});
+
 test('a new reader can follow an answer back to their original document', async ({ page }) => {
   test.setTimeout(160_000);
   await register(page, 'The Linden observatory uses a reference exposure of 37 milliseconds.');

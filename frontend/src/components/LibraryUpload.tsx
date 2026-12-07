@@ -1,22 +1,26 @@
 import React, { useState } from 'react';
+import type { User } from 'firebase/auth';
 import { BookOpen, FileUp } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { StudyAllowanceStatus } from './StudyAllowanceStatus';
 import './Reader.css';
 
 const sampleName = 'Ingenuity flight note.md';
 const sampleQuestion = 'How long was Ingenuity airborne on its first flight?';
 
 interface LibraryUploadProps {
+  user: User | null;
   onUpload: (file: File, reportError: (message: string) => void) => Promise<void>;
   onAsk: (question: string) => void;
   busy: boolean;
   filenames: string[];
 }
 
-export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploadProps) {
+export function LibraryUpload({ user, onUpload, onAsk, busy, filenames }: LibraryUploadProps) {
   const { theme } = useTheme();
   const [loadingSample, setLoadingSample] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
   const disabled = busy || loadingSample;
   async function addSample() {
     setLoadingSample(true);
@@ -61,8 +65,9 @@ export function LibraryUpload({ onUpload, onAsk, busy, filenames }: LibraryUploa
     {uploadError && <p role="alert">{uploadError}</p>}
     {filenames.includes(sampleName) && <button type="button" className="reader-question"
       disabled={disabled} onClick={() => onAsk(sampleQuestion)}>{sampleQuestion}</button>}
-    <details className="reader-mode"><summary>How study answers work</summary>
-      <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to check the page. You can make ten requests and receive up to five answers per day. A passage-only search leaves your remaining answers available.</p>
+    <details className="reader-mode" onToggle={event => setHelpOpen(event.currentTarget.open)}><summary>How study answers work</summary>
+      <p>GPT-6.2 Sol searches the readings in this workspace. Open a citation to check the page. A passage-only search leaves your remaining answers available.</p>
+      {helpOpen && user && <StudyAllowanceStatus user={user} busy={busy} />}
     </details>
   </section>;
 }

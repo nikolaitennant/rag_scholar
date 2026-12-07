@@ -4,6 +4,23 @@ import { allowStudyAI, hasStudyPermission } from '../components/StudyConsent';
 
 const endpoint = 'https://rag-scholar-study-answers.nikolaitennant.workers.dev';
 
+export interface StudyAllowance {
+  plan: 'owner' | 'standard';
+  answersPerDay: number;
+  requestsPerDay: number;
+  answersRemaining: number;
+  requestsRemaining: number;
+}
+
+export async function readStudyAllowance(user: User, signal: AbortSignal): Promise<StudyAllowance> {
+  const response = await fetch(endpoint + '/allowance', {
+    headers: { Authorization: 'Bearer ' + await user.getIdToken(true) },
+    signal, cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Could not load the account allowance.');
+  return response.json();
+}
+
 export async function indexSavedReading(user: User, sourceId: string) {
   if (!hasStudyPermission(user.uid)) return;
   // Saving succeeds independently. An interrupted index is rebuilt on the next question.

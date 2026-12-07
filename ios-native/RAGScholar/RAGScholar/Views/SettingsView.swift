@@ -15,6 +15,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
 
     @State private var currentView: SettingsScreen = .main
+    @State private var studyAllowance: StudyCloudAnswers.Allowance?
+    @State private var allowanceUnavailable = false
     @State private var showDocumentReader = false
     @State private var isResetPasswordMode = false
     @State private var saveMessage: String?
@@ -421,7 +423,14 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 24) {
             if !LocalDevelopment.enabled {
                 Text("OpenAI study answers").font(.headline)
-                Text("You can make ten requests and receive up to five answers per day. GPT-6.2 Sol searches this workspace and cites its readings. A passage-only search leaves your remaining answers available.")
+                Text("GPT-6.2 Sol searches this workspace and cites its readings. A passage-only search leaves your remaining answers available.")
+                if let allowance = studyAllowance {
+                    Text(allowance.plan == "owner" ? "Owner allowance" : "Your allowance").font(.headline)
+                    Text("\(allowance.answersRemaining) of \(allowance.answersPerDay) answers and \(allowance.requestsRemaining) of \(allowance.requestsPerDay) requests left today. Resets at midnight UTC.")
+                } else if authManager.user != nil {
+                    Text(allowanceUnavailable ? "Reopen AI Configuration to check your allowance." : "Checking your allowance…")
+                        .font(.subheadline)
+                }
                 if let uid = authManager.user?.uid {
                     Button("Ask before sharing with OpenAI again") {
                         UserDefaults.standard.removeObject(forKey: StudyCloudAnswers.permissionKey(uid))
@@ -479,6 +488,15 @@ struct SettingsView: View {
                         .stroke(Color.green.opacity(0.3), lineWidth: 1)
                 )
         )
+        .task(id: authManager.user?.uid) {
+            studyAllowance = nil
+            allowanceUnavailable = false
+            guard !LocalDevelopment.enabled, let user = authManager.user else { return }
+            let result = try? await StudyCloudAnswers.allowance(for: user)
+            guard !Task.isCancelled, authManager.user?.uid == user.uid else { return }
+            studyAllowance = result
+            allowanceUnavailable = result == nil
+        }
     }
 
     // MARK: - Timezone View

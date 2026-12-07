@@ -1,8 +1,20 @@
 // Values are integer microdollars. Reservations happen before the provider request.
 // A completed call releases the difference from its reported usage. Interruptions keep the full reservation.
+const standard = { answers: 5, requests: 10, indexes: 12, dailyCalls: 35, monthlyCalls: 350 };
+const owner = { answers: 25, requests: 50, indexes: 24, dailyCalls: 100, monthlyCalls: 1000 };
+
+export function accountLimits(isOwner) {
+  return isOwner === true ? owner : standard;
+}
+
+export function isStudyOwner(claims, configuredUid) {
+  return Boolean(configuredUid) && claims.sub === configuredUid && claims.email_verified === true;
+}
+
 export class StudyBudget {
-  constructor(storage) {
+  constructor(storage, reserveForOwner = false) {
     this.storage = storage;
+    this.reserveForOwner = reserveForOwner;
     this.db = storage.sql;
     this.db.exec('CREATE TABLE IF NOT EXISTS usage (period TEXT, bucket TEXT, used INTEGER NOT NULL, PRIMARY KEY(period,bucket))');
     this.db.exec('CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, day TEXT NOT NULL, micros INTEGER NOT NULL)');
@@ -23,12 +35,24 @@ export class StudyBudget {
       return onAccepted ? onAccepted(day, month) : true;
     });
   }
-  attempt(uid, now = new Date()) {
-    return this.consume([['day', 'attempt:' + uid, 10, 1]], now);
+  allowance(uid, isOwner, now = new Date()) {
+    const { answers, requests } = accountLimits(isOwner);
+    const day = now.toISOString().slice(0, 10);
+    const rows = this.db.exec('SELECT bucket,used FROM usage WHERE period=? AND bucket IN (?,?)',
+      day, 'question:' + uid, 'attempt:' + uid).toArray();
+    const used = new Map(rows.map(row => [row.bucket, row.used]));
+    return {
+      plan: isOwner ? 'owner' : 'standard', answersPerDay: answers, requestsPerDay: requests,
+      answersRemaining: Math.max(0, answers - (used.get('question:' + uid) ?? 0)),
+      requestsRemaining: Math.max(0, requests - (used.get('attempt:' + uid) ?? 0)),
+    };
   }
-  beginQuestion(uid, now = new Date()) {
+  attempt(uid, now = new Date(), isOwner = false) {
+    return this.consume([['day', 'attempt:' + uid, accountLimits(isOwner).requests, 1]], now);
+  }
+  beginQuestion(uid, now = new Date(), isOwner = false) {
     const bucket = 'question:' + uid;
-    return this.consume([['day', bucket, 5, 1]], now, day => {
+    return this.consume([['day', bucket, accountLimits(isOwner).answers, 1]], now, day => {
       const id = crypto.randomUUID();
       this.db.exec('DELETE FROM question_slots WHERE day < ?', day);
       this.db.exec('INSERT INTO question_slots VALUES(?,?,?)', id, day, bucket);
@@ -43,20 +67,25 @@ export class StudyBudget {
       this.db.exec('DELETE FROM question_slots WHERE id=?', id);
     });
   }
-  inference(micros, now = new Date()) {
-    return this.reserve(micros, 'openai-calls', 35, 350, now);
+  inference(micros, now = new Date(), isOwner = false) {
+    const { dailyCalls, monthlyCalls } = accountLimits(isOwner);
+    return this.reserve(micros, 'openai-calls', dailyCalls, monthlyCalls, now, isOwner);
   }
-  indexing(uid, now = new Date()) {
-    return this.consume([['day', 'index:' + uid, 12, 1]], now);
+  indexing(uid, now = new Date(), isOwner = false) {
+    return this.consume([['day', 'index:' + uid, accountLimits(isOwner).indexes, 1]], now);
   }
-  embedding(micros, now = new Date()) {
-    return this.reserve(micros, 'embedding-calls', 120, 1200, now);
+  embedding(micros, now = new Date(), isOwner = false) {
+    return this.reserve(micros, 'embedding-calls', 120, 1200, now, isOwner);
   }
-  reserve(micros, bucket, dailyCalls, monthlyCalls, now) {
+  reserve(micros, bucket, dailyCalls, monthlyCalls, now, isOwner) {
     if (!Number.isSafeInteger(micros) || micros <= 0) return false;
+    // Both roles settle against the original shared cash ledger. Only their call counts are separate.
+    const calls = isOwner ? bucket + ':owner' : bucket;
+    const protectedBalance = this.reserveForOwner && !isOwner;
     return this.consume([
-      ['day', bucket, dailyCalls, 1], ['month', bucket, monthlyCalls, 1],
-      ['day', 'openai-cost', 1250000, micros], ['month', 'openai-cost', 8000000, micros],
+      ['day', calls, dailyCalls, 1], ['month', calls, monthlyCalls, 1],
+      ['day', 'openai-cost', protectedBalance ? 1000000 : 1250000, micros],
+      ['month', 'openai-cost', protectedBalance ? 6000000 : 8000000, micros],
     ], now, (day, month) => {
       const id = crypto.randomUUID();
       this.db.exec('DELETE FROM reservations WHERE day < ?', month);

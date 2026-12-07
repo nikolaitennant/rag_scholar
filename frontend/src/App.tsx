@@ -781,7 +781,7 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const libraryUpload = <LibraryUpload key={activeClass?.id ?? 'all'} busy={isDocumentLoading || isChatLoading} onUpload={handleUploadDocument} onAsk={handleSendMessage}
+  const libraryUpload = <LibraryUpload key={(user?.uid ?? '') + ':' + (activeClass?.id ?? 'all')} user={user} busy={isDocumentLoading || isChatLoading} onUpload={handleUploadDocument} onAsk={handleSendMessage}
     filenames={documents.filter(d => !activeClass || d.assigned_classes?.includes(activeClass.id)).map(d => d.filename)} />;
 
   const handleDeleteDocument = async (documentId: string) => {

@@ -81,6 +81,8 @@ class ThemeManager: ObservableObject {
 
     var workspaceAccent: Color { selectedTheme?.accent ?? Color(uiColor: .systemBlue) }
 
+    var workspacePaper: Color { selectedTheme?.paper ?? Color(uiColor: .systemBackground) }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {

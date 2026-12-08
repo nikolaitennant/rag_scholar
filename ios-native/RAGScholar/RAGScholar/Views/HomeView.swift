@@ -9,7 +9,7 @@ import SwiftUI
 import FirebaseAuth
 
 struct HomeView: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
+    @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var chatManager: ChatManager
     @EnvironmentObject var rewardsManager: RewardsManager
@@ -43,10 +43,13 @@ struct HomeView: View {
                         // The compact toolbar switches to a symbol at accessibility text sizes.
                         Text(course.name).font(.headline).foregroundStyle(.secondary)
                     }
-                    Text(greetingTextWithUsername)
-                        .font(.system(.largeTitle, design: .serif).weight(.medium))
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("home-greeting")
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(greetingTextWithUsername)
+                            .font(.largeTitle.weight(.semibold)).layoutPriority(1)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("home-greeting")
+                        GreetingHeart(colour: themeManager.selectedTheme?.id == "classic" ? .purple : themeManager.workspaceAccent)
+                    }
                     if let course = classManager.activeClass {
                         HomeChatEntry(thread: chatManager.active, course: course, supportsSwipe: supportsChatSwipe, open: openCurrentChat)
                     } else if classManager.isLoading {
@@ -65,33 +68,27 @@ struct HomeView: View {
                     }
                 }
 
-                if classManager.activeClass != nil && !sidebarVisible {
-                    recentChats
-                }
-
                 if let stats = rewardsManager.userStats {
                     Button {
                         showRewardsPopup = true
                         HapticManager.shared.impact(.light)
                     } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "star.circle").foregroundStyle(.secondary)
-                            Text("Study progress")
-                            Spacer(minLength: 4)
-                            Text("\(stats.totalPoints) pts").foregroundStyle(.secondary)
-                            Image(systemName: "chevron.forward").font(.caption2.bold()).foregroundStyle(.secondary)
-                        }
-                        .font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
+                        LearningProgressCard(stats: stats, next: rewardsManager.lockedAchievements.first?.name,
+                                             theme: themeManager.selectedTheme)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("learning-progress")
+                }
+
+                if classManager.activeClass != nil && !sidebarVisible {
+                    recentChats
                 }
             }
             .frame(maxWidth: 700, alignment: .leading)
             .padding(.horizontal, 20).padding(.vertical, 14)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(uiColor: .systemBackground))
+        .background(themeManager.workspacePaper.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !sidebarVisible, let course = classManager.activeClass {
@@ -191,12 +188,77 @@ struct HomeView: View {
     }
     
     private func getUserName() -> String? {
-        if let displayName = authManager.user?.displayName {
-            return displayName
+        if let name = authManager.user?.displayName?.split(whereSeparator: { $0.isWhitespace }).first {
+            return String(name)
         } else if let email = authManager.user?.email {
             return email.split(separator: "@").first.map(String.init)
         }
         return nil
+    }
+}
+
+private struct GreetingHeart: View {
+    let colour: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
+    @ViewBuilder var body: some View {
+        let heart = Image(systemName: "heart").font(.title3.weight(.medium))
+            .foregroundStyle(colour).accessibilityHidden(true)
+        if reduceMotion || phase != .active {
+            heart
+        } else {
+            heart.keyframeAnimator(initialValue: CGFloat(1), repeating: true) { icon, scale in
+                icon.scaleEffect(scale)
+            } keyframes: { _ in
+                CubicKeyframe(1.14, duration: 0.14)
+                CubicKeyframe(1.0, duration: 0.18)
+                CubicKeyframe(1.08, duration: 0.13)
+                CubicKeyframe(1.0, duration: 0.25)
+                LinearKeyframe(1.0, duration: 1.5)
+            }
+        }
+    }
+}
+
+private struct LearningProgressCard: View {
+    let stats: UserStats
+    let next: String?
+    let theme: StudyTheme?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        let accent = theme?.accent ?? .accentColor
+        VStack(alignment: .leading, spacing: 10) {
+            row {
+                Text("Learning progress").font(.headline)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
+                Label("\(stats.totalPoints) pts", systemImage: "star.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(accent)
+                Image(systemName: "chevron.forward").font(.caption2.bold())
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            row {
+                if let next { Text("Next · " + next) }
+                else if stats.totalAchievements > 0 && stats.achievementsUnlocked == stats.totalAchievements { Text("All earned") }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 2) }
+                Text("\(stats.achievementsUnlocked) of \(stats.totalAchievements) achievements")
+            }
+            .font(.subheadline).foregroundStyle(.secondary)
+            GeometryReader { bounds in
+                let fraction = min(1, max(0, stats.progressToTotalPoints))
+                Capsule().fill(.quaternary).overlay(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: [theme?.id == "classic" ? .indigo : accent, accent],
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .frame(width: bounds.size.width * fraction)
+                }
+            }
+            .frame(height: 6).accessibilityHidden(true)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme?.surface ?? Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 18))
+        .contentShape(.rect(cornerRadius: 18)).accessibilityElement(children: .combine)
     }
 }
 

@@ -150,7 +150,7 @@ export function StudyDesktop(p: Props) {
               <header className="studio-greeting">
                 <p>{day}</p>
                 <h1>
-                  {p.greeting} <Heart aria-hidden="true" />
+                  {p.greeting} <Heart className="studio-greeting-heart" aria-hidden="true" />
                 </h1>
               </header>
               <div className="studio-columns">

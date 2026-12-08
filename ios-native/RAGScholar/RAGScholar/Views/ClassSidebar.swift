@@ -205,7 +205,7 @@ struct ClassSidebar: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
-            .background(selected ? Color(uiColor: .secondarySystemFill) : .clear,
+            .background(selected ? (themes.selectedTheme?.selection ?? Color(uiColor: .secondarySystemFill)) : .clear,
                         in: .rect(cornerRadius: 13))
             .contentShape(Rectangle())
         }

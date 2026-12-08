@@ -1,3 +1,4 @@
+import { StudyChatScenery } from './StudyChatScenery';
 import React, { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
@@ -44,6 +45,7 @@ export function ChatInterface({ libraryUpload, earlier, messages, onSendMessage,
 
   return (
     <main className={'studio-conversation' + (focused && wide ? ' reading-along' : '')} aria-label="Chat">
+      <StudyChatScenery quiet={messages.length > 0} />
       <div className="studio-transcript" ref={transcript}>
         {messages.length === 0 && !isLoading ? (
           <section className="studio-new-chat">

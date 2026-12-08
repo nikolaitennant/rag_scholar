@@ -1,3 +1,4 @@
+import { StudyChatScenery } from './StudyChatScenery';
 import React, { useEffect, useRef } from 'react';
 import { Plus, ArrowUp } from 'lucide-react';
 import { Message, UserClass } from '../types';
@@ -52,6 +53,7 @@ export const MobileChatInterface: React.FC<MobileChatInterfaceProps> = ({
 
   return (
     <div className="study-phone-chat">
+      <StudyChatScenery quiet={messages.length > 0} />
       <div className="study-chat-header flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="ios-title truncate">

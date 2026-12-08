@@ -70,7 +70,7 @@ struct ChatView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
         }
-        .background(Color(uiColor: .systemBackground))
+        .background { StudyChatBackdrop(theme: themes.selectedTheme, quiet: !thread.messages.isEmpty) }
         .task(id: focusRequest) {
             guard let focusRequest, focusRequest == thread.id else { return }
             if course == nil || !readings.isEmpty { writing = true }
@@ -156,6 +156,7 @@ struct ChatView: View {
 
 struct MessageBubble: View {
     let message: Message
+    @EnvironmentObject private var themes: ThemeManager
     @State private var expandedCitation: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -166,7 +167,7 @@ struct MessageBubble: View {
             if isQuestion {
                 messageText
                     .padding(.horizontal, 15).padding(.vertical, 10)
-                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 19))
+                    .background(themes.selectedTheme?.selection ?? Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 19))
                     .padding(.leading, 28)
             } else {
                 messageText

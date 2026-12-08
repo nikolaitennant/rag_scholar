@@ -6,34 +6,10 @@ struct ThemeArtwork: View {
     var ratio: CGFloat = 2.5
 
     var body: some View {
-        Color.clear
-            .aspectRatio(ratio, contentMode: .fit)
-            .overlay {
-                GeometryReader { bounds in
-                    let size = bounds.size
-                    let subject = course?.artwork.map { "Course-" + $0.rawValue }
-                    if let subject, theme.id != "classic" {
-                        let gap: CGFloat = 3
-                        let available = max(0, size.width - gap)
-                        let classWidth = (available * 0.64).rounded()
-                        HStack(spacing: gap) {
-                            panel(subject, width: classWidth, height: size.height)
-                            panel("Theme-" + theme.id, width: available - classWidth, height: size.height)
-                        }
-                        .background(Color(uiColor: .systemBackground))
-                    } else {
-                        panel(subject ?? "Theme-" + theme.id, width: size.width, height: size.height)
-                    }
-                }
-            }
-            .clipped()
-            .accessibilityHidden(true)
-    }
-
-    private func panel(_ name: String, width: CGFloat, height: CGFloat) -> some View {
-        Image(name).resizable().scaledToFill()
-            .frame(width: width, height: height)
-            .clipped()
+        let image = course?.artwork.map { "Course-" + $0.rawValue } ?? "Theme-" + theme.id
+        Color.clear.aspectRatio(ratio, contentMode: .fit)
+            .overlay { Image(image).resizable().scaledToFill() }
+            .clipped().accessibilityHidden(true)
     }
 }
 
@@ -129,11 +105,19 @@ private struct StudyThemePreview: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ThemeArtwork(theme: theme, course: classes.activeClass, ratio: 2.4).clipShape(.rect(cornerRadius: 16))
+                    ZStack(alignment: .bottomLeading) {
+                        StudyChatBackdrop(theme: theme, quiet: false)
+                        Label("Your question…", systemImage: "text.bubble")
+                            .font(.subheadline).foregroundStyle(.primary)
+                            .padding(.horizontal, 13).padding(.vertical, 9)
+                            .background(.regularMaterial, in: .capsule).padding(12)
+                    }
+                    .frame(height: 150).clipShape(.rect(cornerRadius: 16))
+                    .accessibilityHidden(true)
                     Text(theme.name).font(.system(.title, design: .serif).weight(.medium))
                         .accessibilityAddTraits(.isHeader)
                     if let course = classes.activeClass {
-                        Text("Home in " + course.name).font(.subheadline).foregroundStyle(.secondary)
+                        Text("Chat in " + course.name).font(.subheadline).foregroundStyle(.secondary)
                     }
                     if let wallet = manager.wallet {
                         if wallet.active == theme.id {
@@ -158,6 +142,12 @@ private struct StudyThemePreview: View {
                             .tint(Color(uiColor: .label)).disabled(saving)
                             .accessibilityLabel(owned ? "Use \(theme.name)" : "Unlock \(theme.name) for \(theme.price) points")
                         }
+                    }
+                    if let art = StudyArtworkSource.catalogue.first(where: { $0.id == theme.id }) {
+                        Link(destination: art.url) {
+                            Text(art.title + " · " + art.credit)
+                                .font(.caption).multilineTextAlignment(.leading)
+                        }.accessibilityHint("Opens the original artwork record")
                     }
                     if let notice { Text(notice).font(.footnote).accessibilityAddTraits(.updatesFrequently) }
                 }

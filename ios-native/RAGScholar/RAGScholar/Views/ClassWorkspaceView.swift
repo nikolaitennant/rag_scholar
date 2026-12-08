@@ -13,7 +13,7 @@ struct ClassWorkspaceView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: WorkspaceTab = .home
     @State private var drawerOpen = false
-    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerTranslation: CGFloat = 0
+    @State private var drawerTranslation: CGFloat = 0
     @State private var wideVisibility: NavigationSplitViewVisibility = .all
     @State private var chatOpen = false
     @State private var focusComposer: UUID?
@@ -56,7 +56,7 @@ struct ClassWorkspaceView: View {
             if !showingUnfiled { chats.showClass(course?.id) }
             if course == nil && !showingUnfiled { chatOpen = false }
         }
-        .onChange(of: widthClass) { _, _ in drawerOpen = false }
+        .onChange(of: widthClass) { _, _ in drawerOpen = false; drawerTranslation = 0 }
     }
 
     private func compactWorkspace(width: CGFloat) -> some View {
@@ -66,21 +66,9 @@ struct ClassWorkspaceView: View {
         let leading: CGFloat = direction == .leftToRight ? 1 : -1
         return ZStack(alignment: .leading) {
             tabs(wide: false)
-                .gesture(ChatPageSwipe(enabled: !drawerOpen && tab == .home && (chatOpen || course != nil),
-                    towardsHome: chatOpen, layoutDirection: direction, width: width) {
-                    if chatOpen { chatOpen = false } else { enterClassChat() }
-                })
                 .allowsHitTesting(!drawerOpen)
                 .accessibilityElement(children: drawerOpen ? .ignore : .contain)
                 .accessibilityHidden(drawerOpen)
-            if !drawerOpen && !(tab == .home && chatOpen) {
-                // Reserve the edge so a swipe can't also activate the Home control underneath.
-                Color.clear.frame(width: 28)
-                    .contentShape(Rectangle())
-                    .gesture(edgeSwipe(width: width, touchesEdge: true))
-                    .padding(.vertical, 52)
-                    .accessibilityHidden(true)
-            }
             Color.black.opacity((scheme == .dark ? 0.25 : 0.14) * position / travel)
                 .ignoresSafeArea().onTapGesture { closeDrawer() }
                 .allowsHitTesting(drawerOpen).accessibilityHidden(true)
@@ -106,8 +94,21 @@ struct ClassWorkspaceView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .leading))
             }
         }
-        .simultaneousGesture(edgeSwipe(width: width, touchesEdge: false), isEnabled: drawerOpen)
-        .coordinateSpace(name: "class-workspace")
+        .contentShape(Rectangle())
+        .gesture(WorkspaceSwipe(drawerOpen: drawerOpen, inChat: tab == .home && chatOpen,
+            canOpenChat: tab == .home && course != nil, direction: direction, width: width,
+            dragDrawer: { distance in
+                if !reduceMotion { drawerTranslation = distance }
+            }, finish: { intent in
+                switch intent {
+                case .openClasses: openDrawer()
+                case .closeClasses: closeDrawer()
+                case .enterChat: enterClassChat()
+                case .goHome: chatOpen = false
+                case nil:
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { drawerTranslation = 0 }
+                }
+            }))
     }
 
     private func tabs(wide: Bool) -> some View {
@@ -214,9 +215,16 @@ struct ClassWorkspaceView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemBackground))
+        .background(themes.workspacePaper)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(!wide)
         .toolbar {
+            if !wide {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Back", systemImage: "chevron.backward") { chatOpen = false }
+                        .labelStyle(.iconOnly).accessibilityHint("Returns to Home")
+                }
+            }
             ToolbarItem(placement: .principal) {
                 if wide && wideVisibility != .detailOnly {
                     Text(classTitle).font(.headline)
@@ -278,93 +286,15 @@ struct ClassWorkspaceView: View {
 
     private func openDrawer() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.26, extraBounce: 0)) { drawerOpen = true }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.26, extraBounce: 0)) { drawerOpen = true; drawerTranslation = 0 }
     }
 
     private func closeDrawer() {
         guard drawerOpen else { return }
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.23, extraBounce: 0)) { drawerOpen = false }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.23, extraBounce: 0)) { drawerOpen = false; drawerTranslation = 0 }
         classButtonFocused = true
     }
 
-    private func edgeSwipe(width: CGFloat, touchesEdge: Bool) -> some Gesture {
-        DragGesture(minimumDistance: touchesEdge ? 0 : 14, coordinateSpace: .named("class-workspace"))
-            .updating($drawerTranslation) { drag, translation, _ in
-                guard !reduceMotion, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
-                let leading: CGFloat = direction == .leftToRight ? 1 : -1
-                let distance = drag.translation.width * leading
-                let start = leading == 1 ? drag.startLocation.x : width - drag.startLocation.x
-                if drawerOpen {
-                    translation = min(0, distance)
-                } else if touchesEdge && start < 28 && !(tab == .home && chatOpen) {
-                    translation = max(0, distance)
-                }
-            }
-            .onEnded { drag in
-                let sign: CGFloat = direction == .leftToRight ? 1 : -1
-                let distance = drag.translation.width * sign
-                guard abs(distance) > 65, abs(distance) > abs(drag.translation.height) * 1.8 else { return }
-                if drawerOpen {
-                    if distance < 0 { closeDrawer() }
-                } else if touchesEdge && distance > 0 {
-                    openDrawer()
-                }
-            }
-    }
-}
-
-// Claim only a horizontal page turn. A completed swipe cancels the row or button under the finger.
-private struct ChatPageSwipe: UIGestureRecognizerRepresentable {
-    let enabled: Bool
-    let towardsHome: Bool
-    let layoutDirection: LayoutDirection
-    let width: CGFloat
-    let turn: () -> Void
-
-    private var travelSign: CGFloat { (towardsHome ? 1 : -1) * (layoutDirection == .leftToRight ? 1 : -1) }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(self, converter) }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
-        pan.maximumNumberOfTouches = 1
-        pan.cancelsTouchesInView = true
-        pan.delegate = context.coordinator
-        return pan
-    }
-
-    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
-        context.coordinator.swipe = self
-        pan.isEnabled = enabled
-    }
-
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        let distance = pan.translation(in: pan.view).x * travelSign
-        if pan.state == .ended && distance > 80 { turn() }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var swipe: ChatPageSwipe
-        let converter: CoordinateSpaceConverter
-
-        init(_ swipe: ChatPageSwipe, _ converter: CoordinateSpaceConverter) {
-            self.swipe = swipe
-            self.converter = converter
-        }
-
-        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
-            let velocity = pan.velocity(in: pan.view)
-            let origin = converter.localLocation.x - pan.translation(in: pan.view).x
-            let leading = swipe.layoutDirection == .leftToRight ? origin : swipe.width - origin
-            return leading >= 28 && velocity.x * swipe.travelSign > abs(velocity.y) * 1.7
-        }
-
-        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            guard let scroll = other.view as? UIScrollView else { return false }
-            return other === scroll.panGestureRecognizer
-        }
-    }
 }
 
 struct ClassSwitcherButton: View {

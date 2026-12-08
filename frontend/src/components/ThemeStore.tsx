@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { applyStudyTheme, watchThemes } from '../services/studyWorkspace';
 import { rewardPoints, themes, type ThemeWallet } from '../services/themeRewards';
+import artwork from '../../../ios-native/RAGScholar/RAGScholar/ArtworkSources.json';
 import './ThemeStore.css';
 
 export function useStudyThemes(owner: string | undefined, mode: 'light' | 'dark') {
@@ -35,6 +36,7 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
   if (!wallet) return <p role="status">{error || 'Loading your themes…'}</p>;
   const { remaining } = rewardPoints(wallet);
   const preview = themes.find(t => t.id === (previewId ?? wallet.active)) ?? themes[0];
+  const source = artwork.find(item => item.id === preview.id);
   async function choose(id: string) {
     setBusy(id);
     setNotice('');
@@ -50,8 +52,10 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
     <p>Preview a theme before spending points. Your themes sync across devices.</p>
     <figure className="theme-preview" aria-label={preview.name + ' preview'}
       style={{ color: dark ? preview.darkAccent : preview.lightAccent, backgroundColor: dark ? preview.darkPaper : preview.lightPaper }}>
-      <img src={'/study/themes/' + preview.id + '.webp?v=17'} width="960" height="384" alt="" />
-      <figcaption>{preview.name}</figcaption>
+      <img src={'/study/themes/' + preview.id + '.webp?v=18'} width="960" height="384" alt="" />
+      <figcaption>{preview.name}
+        {source && <a href={source.url} target="_blank" rel="noreferrer">{source.title} · {source.credit}</a>}
+      </figcaption>
     </figure>
     <ul>{themes.map(t => {
       const active = wallet.active === t.id;
@@ -61,7 +65,7 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
       return <li key={t.id}>
         <button type="button" className="theme-preview-choice" aria-label={'Preview ' + t.name}
           aria-pressed={preview.id === t.id} onClick={() => setPreviewId(t.id)}>
-          <img className="theme-thumbnail" src={'/study/themes/' + t.id + '.webp?v=17'} width="64" height="44" alt="" />
+          <img className="theme-thumbnail" src={'/study/themes/' + t.id + '.webp?v=18'} width="64" height="44" alt="" />
         <span className="theme-name"><strong>{t.name}</strong><small>{owned ? (t.price ? 'Unlocked' : 'Included') : t.price + ' points'}</small></span>
         </button>
         <button type="button" className="theme-purchase" disabled={!!busy || active || short} aria-label={t.name + ' · ' + action}

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RewardsPopupView: View {
+    @EnvironmentObject private var themes: ThemeManager
     @EnvironmentObject private var rewards: RewardsManager
     @Environment(\.dismiss) private var dismiss
     @State private var selectedTab = 0
@@ -32,7 +33,7 @@ struct RewardsPopupView: View {
                 .frame(maxWidth: 640, alignment: .leading)
                 .padding().frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(themes.workspacePaper)
             .navigationTitle("Study progress")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

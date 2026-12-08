@@ -34,7 +34,46 @@ html[data-study-palette] .study-phone .study-phone-dock [aria-current="page"] { 
 .theme-preview { margin: 0 0 1.25rem; overflow: hidden; border-radius: 14px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
 .theme-preview img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
 .theme-preview figcaption { font-family: Georgia, serif; font-size: 1.35rem; padding: .6rem 1rem; }
+.theme-preview figcaption a { display: block; width: fit-content; font: 400 .78rem/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: inherit; text-underline-offset: .15em; margin-top: .3rem; }
 .theme-preview-choice { min-height: 44px; display: flex; flex: 1; gap: .8rem; align-items: center; text-align: start; }
 .theme-preview-choice[aria-pressed="true"] .theme-thumbnail { outline: 2px solid; outline-offset: 2px; }
 html[data-study-palette] .study-greeting svg, html[data-study-palette] .study-earned { color: var(--palette-accent); }
 html[data-study-palette] .study-progress-card { background: color-mix(in srgb, var(--palette-paper) 93%, var(--palette-accent)); border-color: var(--phone-rule); }
+
+:is(.studio-conversation, .study-phone-chat) { isolation: isolate; position: relative; }
+.study-chat-scenery { display: none; position: absolute; z-index: -1; inset: 0 0 auto auto;
+  inline-size: min(94%, 38rem); block-size: min(62%, 21rem); pointer-events: none; overflow: hidden; }
+html[data-study-palette="blossom"] { --chat-print: url('/study/themes/blossom.webp?v=18'); }
+html[data-study-palette="space"] { --chat-print: url('/study/themes/space.webp?v=18'); }
+html[data-study-palette="cyberpunk"] { --chat-print: url('/study/themes/cyberpunk.webp?v=18'); }
+html:is([data-study-palette="blossom"], [data-study-palette="space"], [data-study-palette="cyberpunk"]) .study-chat-scenery { display: block; }
+.study-chat-scenery::before { content: ""; position: absolute; inset: 0; background: var(--chat-print) center / cover;
+  opacity: .62; mask-image: linear-gradient(to right, transparent, #0007 45%, black 82%), linear-gradient(black 7%, #000c 43%, transparent);
+  mask-composite: intersect; }
+.study-chat-scenery[data-quiet="true"] { block-size: min(45%, 15rem); }
+.study-chat-scenery[data-quiet="true"]::before { opacity: .22; }
+.study-chat-scenery i { display: none; position: absolute; left: var(--start-x); }
+html[data-study-palette="blossom"] .study-chat-scenery i {
+  display: block; top: 3%; width: 7px; height: 10px; border-radius: 82% 24% 67% 34%; background: var(--palette-accent);
+  animation: study-petal var(--duration) var(--delay) linear infinite; }
+html[data-study-palette="blossom"] .study-chat-scenery i:nth-child(even) { background: #e394a8; width: 5px; height: 8px; }
+@keyframes study-petal {
+  0% { transform: translate(0, 0) rotate(var(--turn)); opacity: 0; }
+  16% { opacity: .78; }
+  50% { transform: translate(-1.3rem, 6rem) rotate(calc(var(--turn) + 54deg)); }
+  82% { opacity: .66; }
+  100% { transform: translate(-5rem, 13rem) rotate(calc(var(--turn) - 29deg)); opacity: 0; }
+}
+html[data-study-palette="space"] .study-chat-scenery i { display: block; top: var(--start-y);
+  width: 3px; height: 3px; border-radius: 50%; background: var(--palette-accent);
+  animation: study-starlight 5s var(--delay) ease-in-out infinite alternate; }
+@keyframes study-starlight { from { opacity: .18; } to { opacity: .72; } }
+.study-greeting svg, .studio-greeting-heart { transform-origin: center; animation: study-heartbeat 2.2s ease-in-out infinite; }
+@keyframes study-heartbeat { 0%, 18%, 38%, 100% { transform: scale(1); } 8% { transform: scale(1.14); } 27% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .study-greeting svg, .studio-greeting-heart, html[data-study-palette] .study-chat-scenery i { animation: none; }
+  html[data-study-palette="blossom"] .study-chat-scenery i { top: var(--start-y); opacity: .48; transform: rotate(var(--turn)); }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  html[data-study-palette] .study-chat-scenery { display: none; }
+}

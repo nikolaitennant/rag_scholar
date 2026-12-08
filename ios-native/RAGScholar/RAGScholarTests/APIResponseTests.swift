@@ -3,6 +3,7 @@ import FirebaseAuth
 import FirebaseFirestore
 import PDFKit
 import UIKit
+import SwiftUI
 @testable import RAGScholar
 
 @MainActor
@@ -21,6 +22,22 @@ final class APIResponseTests: XCTestCase {
         for room in CourseArtwork.allCases {
             XCTAssertNotNil(UIImage(named: "Course-" + room.rawValue), room.rawValue)
         }
+    }
+
+    func testClassGestureKeepsScrollingAndChatBackAvailable() {
+        func swipe(_ direction: LayoutDirection = .leftToRight, chat: Bool = false, drawer: Bool = false) -> WorkspaceSwipe {
+            WorkspaceSwipe(drawerOpen: drawer, inChat: chat, canOpenChat: true, direction: direction,
+                          width: 390, dragDrawer: { _ in }, finish: { _ in })
+        }
+        let right = CGPoint(x: 250, y: 10), left = CGPoint(x: -250, y: 10)
+        XCTAssertEqual(swipe().intent(startX: 160, velocity: right), .openClasses)
+        XCTAssertEqual(swipe().intent(startX: 160, velocity: left), .enterChat)
+        XCTAssertNil(swipe().intent(startX: 25, velocity: CGPoint(x: 90, y: 160)))
+        XCTAssertEqual(swipe(chat: true).intent(startX: 95, velocity: right), .openClasses)
+        XCTAssertEqual(swipe(chat: true).intent(startX: 190, velocity: right), .goHome)
+        XCTAssertEqual(swipe(drawer: true).intent(startX: 250, velocity: left), .closeClasses)
+        XCTAssertEqual(swipe(.rightToLeft, chat: true).intent(startX: 350, velocity: left), .openClasses)
+        XCTAssertEqual(swipe(.rightToLeft, chat: true).intent(startX: 120, velocity: left), .goHome)
     }
 
     @MainActor
@@ -119,6 +136,9 @@ final class APIResponseTests: XCTestCase {
         for theme in StudyTheme.catalogue {
             XCTAssertNotNil(UIImage(named: "Theme-" + theme.id), theme.name)
         }
+        let artIDs = CourseArtwork.allCases.map(\.rawValue) + StudyTheme.catalogue.map(\.id)
+        XCTAssertEqual(Set(StudyArtworkSource.catalogue.map(\.id)), Set(artIDs))
+        XCTAssertTrue(StudyArtworkSource.catalogue.allSatisfy { $0.url.scheme == "https" && !$0.credit.isEmpty })
     }
 
     func testThemePurchaseOnBrowserAccount() async throws {

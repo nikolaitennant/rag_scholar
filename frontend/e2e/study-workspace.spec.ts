@@ -153,7 +153,9 @@ test('theme unlocks and the available balance follow one student between phone a
   }
   await openStore(page);
   await choose(page, 'Preview Night Circuit');
-  await expect(page.getByRole('figure', { name: 'Night Circuit preview' })).toBeVisible();
+  const preview = page.getByRole('figure', { name: 'Night Circuit preview' });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole('link')).toHaveAttribute('href', /commons.wikimedia.org/);
   await expect(page.locator('html')).not.toHaveAttribute('data-study-palette', 'cyberpunk');
   await expect(page.getByText('35 pts available', { exact: true }).filter({ visible: true })).toBeVisible();
   const other = await browser.newContext({ viewport: { width: 1366, height: 860 } });
@@ -214,5 +216,14 @@ test('theme unlocks and the available balance follow one student between phone a
     const selected = await desktop.locator('html').getAttribute('data-study-palette');
     await desktop.reload();
     await expect(desktop.locator('html')).toHaveAttribute('data-study-palette', selected!);
+    for (const client of [page, desktop]) {
+      await choose(client, 'Chat');
+      const scene = client.locator('.study-chat-scenery:visible');
+      await expect(scene).toHaveAttribute('aria-hidden', 'true');
+      await expect(scene).toHaveCSS('pointer-events', 'none');
+      expect(await scene.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('/study/themes/' + selected);
+      await client.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(scene.locator('i').first()).toHaveCSS('animation-name', 'none');
+    }
   } finally { await other.close(); }
 });

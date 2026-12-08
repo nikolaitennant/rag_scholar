@@ -4,6 +4,7 @@ import SwiftUI
 struct StudyTheme: Decodable, Identifiable {
     let id, name: String
     let price: Int
+    let lightAccent, darkAccent, lightPaper, darkPaper: String
 
     static let catalogue: [StudyTheme] = {
         guard let url = Bundle.main.url(forResource: "ThemeCatalogue", withExtension: "json"),
@@ -12,14 +13,32 @@ struct StudyTheme: Decodable, Identifiable {
         return themes
     }()
 
-    var accent: Color {
-        switch id {
-        case "space": Color(uiColor: .systemIndigo)
-        case "blossom": Color(uiColor: .systemPink)
-        case "cyberpunk": Color(uiColor: .systemTeal)
-        default: Color(uiColor: .systemBlue)
+    var accent: Color { Self.adaptive(light: lightAccent, dark: darkAccent) }
+    var paper: Color { Self.adaptive(light: lightPaper, dark: darkPaper) }
+    var surface: Color { paper.mix(with: accent, by: 0.085) }
+    var selection: Color { paper.mix(with: accent, by: 0.22) }
+
+    private static func adaptive(light: String, dark: String) -> Color {
+        func colour(_ hex: String) -> UIColor {
+            guard let rgb = UInt32(hex.dropFirst(), radix: 16) else { return .label }
+            return UIColor(red: CGFloat((rgb >> 16) & 255) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
         }
+        let day = colour(light), night = colour(dark)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? night : day })
     }
+}
+
+struct StudyArtworkSource: Decodable, Identifiable {
+    let id, group, label, title, credit, rights: String
+    let url: URL
+
+    static let catalogue: [Self] = {
+        guard let url = Bundle.main.url(forResource: "ArtworkSources", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let sources = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
+        return sources
+    }()
 }
 
 struct StudyThemeWallet: Equatable {

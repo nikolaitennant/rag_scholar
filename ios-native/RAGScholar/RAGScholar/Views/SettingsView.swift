@@ -81,19 +81,13 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { StudyHelpView() } label: { Label("Using RAG Scholar", systemImage: "questionmark.circle") }
                     NavigationLink {
-                        List {
-                            ForEach(["Themes", "Classes"], id: \.self) { group in
-                                Section(group) {
-                                    ForEach(StudyArtworkSource.catalogue.filter { $0.group == group }) { art in
-                                        Link(destination: art.url) {
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(art.label).font(.headline).foregroundStyle(.primary)
-                                                Text(art.title).font(.subheadline)
-                                                Text(art.credit).font(.footnote).foregroundStyle(.secondary)
-                                            }.padding(.vertical, 3)
-                                        }
-                                    }
-                                }
+                        List(StudyArtworkSource.catalogue) { art in
+                            Link(destination: art.url) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(art.label).font(.headline).foregroundStyle(.primary)
+                                    Text(art.title).font(.subheadline)
+                                    Text(art.credit).font(.footnote).foregroundStyle(.secondary)
+                                }.padding(.vertical, 3)
                             }
                         }.navigationTitle("Artwork credits")
                     } label: { Label("Artwork credits", systemImage: "photo") }

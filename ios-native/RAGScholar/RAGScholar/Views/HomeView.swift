@@ -35,10 +35,6 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let theme = themeManager.selectedTheme {
-                        ThemeArtwork(theme: theme, course: classManager.activeClass, ratio: 2.85)
-                            .clipShape(.rect(cornerRadius: 16))
-                    }
                     if !sidebarVisible, typeSize.isAccessibilitySize, let course = classManager.activeClass {
                         // The compact toolbar switches to a symbol at accessibility text sizes.
                         Text(course.name).font(.headline).foregroundStyle(.secondary)

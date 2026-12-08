@@ -30,7 +30,7 @@ struct StudyTheme: Decodable, Identifiable {
 }
 
 struct StudyArtworkSource: Decodable, Identifiable {
-    let id, group, label, title, credit, rights: String
+    let id, label, title, credit, rights: String
     let url: URL
 
     static let catalogue: [Self] = {

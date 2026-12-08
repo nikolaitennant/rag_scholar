@@ -1,7 +1,6 @@
 [
   {
     "id": "classic",
-    "group": "Themes",
     "label": "Reading Room",
     "title": "Main Reading Room, Library of Congress",
     "credit": "Carol M. Highsmith, 2009",
@@ -10,7 +9,6 @@
   },
   {
     "id": "space",
-    "group": "Themes",
     "label": "Observatory",
     "title": "Earthrise, Apollo 8",
     "credit": "William Anders / NASA, 1968",
@@ -19,7 +17,6 @@
   },
   {
     "id": "blossom",
-    "group": "Themes",
     "label": "Cherry Grove",
     "title": "Sumida River, the Wood of the Water God, at Masaki",
     "credit": "Utagawa Hiroshige, c. 1856–58 · Los Angeles County Museum of Art",
@@ -28,101 +25,10 @@
   },
   {
     "id": "cyberpunk",
-    "group": "Themes",
     "label": "Night Circuit",
     "title": "Departure yard at twilight, Chicago",
     "credit": "Jack Delano, 1942 · Library of Congress",
     "url": "https://commons.wikimedia.org/wiki/File:Departure_yard_at_twilight,_Chicago,_Illinois_fsac1a34651u.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "film",
-    "group": "Classes",
-    "label": "Film",
-    "title": "Horse Dan galloping, plate 634 of Animal Locomotion",
-    "credit": "Eadweard Muybridge, 1880s · USC Libraries",
-    "url": "https://commons.wikimedia.org/wiki/File:Horse_Dan_galloping,_saddled_with_rider_(rbm-QP301M8-1887-634).jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "statistics",
-    "group": "Classes",
-    "label": "Statistics",
-    "title": "Diagram of the Causes of Mortality in the Army in the East",
-    "credit": "Florence Nightingale, 1858",
-    "url": "https://commons.wikimedia.org/wiki/File:Nightingale-mortality.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "science",
-    "group": "Classes",
-    "label": "Science",
-    "title": "Stephoidea, plate 71 of Kunstformen der Natur",
-    "credit": "Ernst Haeckel, 1904",
-    "url": "https://commons.wikimedia.org/wiki/File:Haeckel_Stephoidea.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "medicine",
-    "group": "Classes",
-    "label": "Medicine",
-    "title": "Heart and great vessels, plate 505 of Gray’s Anatomy",
-    "credit": "Henry Vandyke Carter",
-    "url": "https://commons.wikimedia.org/wiki/File:Gray505.png",
-    "rights": "Public domain"
-  },
-  {
-    "id": "computing",
-    "group": "Classes",
-    "label": "Computing",
-    "title": "Two programmers preparing ENIAC for Demonstration Day",
-    "credit": "U.S. Army photograph, 1946",
-    "url": "https://commons.wikimedia.org/wiki/File:Two_women_operating_ENIAC_(full_resolution).jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "engineering",
-    "group": "Classes",
-    "label": "Engineering",
-    "title": "Manhattan Bridge under construction",
-    "credit": "Irving Underhill, 1909 · Library of Congress",
-    "url": "https://commons.wikimedia.org/wiki/File:Manhattan_Bridge_Construction_1909.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "history",
-    "group": "Classes",
-    "label": "History",
-    "title": "Typus Orbis Terrarum",
-    "credit": "Abraham Ortelius, 1570",
-    "url": "https://commons.wikimedia.org/wiki/File:1570_Typus_Orbis_Terrarum_Ortelius.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "literature",
-    "group": "Classes",
-    "label": "Literature",
-    "title": "The Tempest, opening page of the First Folio",
-    "credit": "William Shakespeare, 1623",
-    "url": "https://commons.wikimedia.org/wiki/File:FF_The_Tempest_title.jpg",
-    "rights": "Public domain"
-  },
-  {
-    "id": "law",
-    "group": "Classes",
-    "label": "Law",
-    "title": "Magna Carta, Cotton MS Augustus II 106",
-    "credit": "1215 · British Library",
-    "url": "https://commons.wikimedia.org/wiki/File:Magna_Carta_(1215)_-_BL_Cotton_MS_Augustus_II_106.jpg",
-    "rights": "CC0"
-  },
-  {
-    "id": "business",
-    "group": "Classes",
-    "label": "Business",
-    "title": "The floor of the New York Stock Exchange",
-    "credit": "Helen D. Van Eaton, 1908 · New York Public Library",
-    "url": "https://commons.wikimedia.org/wiki/File:Stockexchange.jpg",
     "rights": "Public domain"
   }
 ]

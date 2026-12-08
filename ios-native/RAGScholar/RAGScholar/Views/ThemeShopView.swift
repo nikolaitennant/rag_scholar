@@ -2,13 +2,11 @@ import SwiftUI
 
 struct ThemeArtwork: View {
     let theme: StudyTheme
-    var course: UserClass? = nil
     var ratio: CGFloat = 2.5
 
     var body: some View {
-        let image = course?.artwork.map { "Course-" + $0.rawValue } ?? "Theme-" + theme.id
         Color.clear.aspectRatio(ratio, contentMode: .fit)
-            .overlay { Image(image).resizable().scaledToFill() }
+            .overlay { Image("Theme-" + theme.id).resizable().scaledToFill() }
             .clipped().accessibilityHidden(true)
     }
 }

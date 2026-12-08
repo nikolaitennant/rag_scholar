@@ -8,7 +8,7 @@ import SwiftUI
 
 @MainActor
 final class APIResponseTests: XCTestCase {
-    func testClassArtworkHonoursTheSavedSubjectAndOlderGeneralCourses() {
+    func testClassSymbolsHonourTheSavedSubjectAndOlderGeneralCourses() {
         var course = UserClass(id: "1", name: "Applied Statistics", domainType: .general, createdAt: nil, updatedAt: nil)
         XCTAssertEqual(course.artwork, .statistics)
         course.name = "FILM 201"
@@ -19,9 +19,7 @@ final class APIResponseTests: XCTestCase {
         XCTAssertNil(CourseArtwork.forTitle("Careful filmography research"))
         course.kind = "project"
         XCTAssertEqual(course.symbol, "folder")
-        for room in CourseArtwork.allCases {
-            XCTAssertNotNil(UIImage(named: "Course-" + room.rawValue), room.rawValue)
-        }
+        XCTAssertEqual(CourseArtwork.film.symbol, "film")
     }
 
     func testClassGestureKeepsScrollingAndChatBackAvailable() {
@@ -136,7 +134,7 @@ final class APIResponseTests: XCTestCase {
         for theme in StudyTheme.catalogue {
             XCTAssertNotNil(UIImage(named: "Theme-" + theme.id), theme.name)
         }
-        let artIDs = CourseArtwork.allCases.map(\.rawValue) + StudyTheme.catalogue.map(\.id)
+        let artIDs = StudyTheme.catalogue.map(\.id)
         XCTAssertEqual(Set(StudyArtworkSource.catalogue.map(\.id)), Set(artIDs))
         XCTAssertTrue(StudyArtworkSource.catalogue.allSatisfy { $0.url.scheme == "https" && !$0.credit.isEmpty })
     }

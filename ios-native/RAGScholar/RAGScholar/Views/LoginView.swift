@@ -18,9 +18,6 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if let theme = StudyTheme.catalogue.first {
-                    ThemeArtwork(theme: theme, ratio: 3.1).clipShape(.rect(cornerRadius: 18))
-                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(isForgotPassword ? "Reset password" : isSignUp ? "Create an account" : "Welcome back")
                         .font(.system(.largeTitle, design: .serif).weight(.medium))

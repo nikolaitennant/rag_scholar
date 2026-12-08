@@ -70,8 +70,10 @@ struct ClassWorkspaceView: View {
                 .accessibilityHidden(drawerOpen)
             if !drawerOpen && !(tab == .home && chatOpen) {
                 // Reserve the edge so a swipe can't also activate the Home control underneath.
-                Color.clear.frame(width: 20)
-                    .contentShape(Rectangle()).padding(.vertical, 52)
+                Color.clear.frame(width: 28)
+                    .contentShape(Rectangle())
+                    .gesture(edgeSwipe(width: width, touchesEdge: true))
+                    .padding(.vertical, 52)
                     .accessibilityHidden(true)
             }
             Color.black.opacity((scheme == .dark ? 0.25 : 0.14) * position / travel)
@@ -101,7 +103,8 @@ struct ClassWorkspaceView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .leading))
             }
         }
-        .simultaneousGesture(edgeSwipe(width: width))
+        .simultaneousGesture(edgeSwipe(width: width, touchesEdge: false))
+        .coordinateSpace(name: "class-workspace")
     }
 
     private func tabs(wide: Bool) -> some View {
@@ -267,8 +270,8 @@ struct ClassWorkspaceView: View {
         classButtonFocused = true
     }
 
-    private func edgeSwipe(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
+    private func edgeSwipe(width: CGFloat, touchesEdge: Bool) -> some Gesture {
+        DragGesture(minimumDistance: touchesEdge ? 0 : 14, coordinateSpace: .named("class-workspace"))
             .updating($drawerTranslation) { drag, translation, _ in
                 guard !reduceMotion, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
                 let leading: CGFloat = direction == .leftToRight ? 1 : -1
@@ -276,7 +279,7 @@ struct ClassWorkspaceView: View {
                 let start = leading == 1 ? drag.startLocation.x : width - drag.startLocation.x
                 if drawerOpen {
                     translation = min(0, distance)
-                } else if start < 28 && !(tab == .home && chatOpen) {
+                } else if touchesEdge && start < 28 && !(tab == .home && chatOpen) {
                     translation = max(0, distance)
                 }
             }
@@ -290,7 +293,7 @@ struct ClassWorkspaceView: View {
                 } else if tab == .home && chatOpen {
                     // An edge swipe belongs to the navigation stack's interactive back gesture.
                     if start > 28 && distance > 95 { chatOpen = false }
-                } else if start < 28 && distance > 0 {
+                } else if touchesEdge && distance > 0 {
                     openDrawer()
                 } else if tab == .home && distance < -95 && course != nil {
                     openConversation()

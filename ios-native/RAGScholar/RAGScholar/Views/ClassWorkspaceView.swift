@@ -16,6 +16,7 @@ struct ClassWorkspaceView: View {
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerTranslation: CGFloat = 0
     @State private var wideVisibility: NavigationSplitViewVisibility = .all
     @State private var chatOpen = false
+    @State private var focusComposer: UUID?
     @State private var sheet: WorkspaceSheet?
     @State private var importing = false
     @State private var showingUnfiled = false
@@ -65,6 +66,10 @@ struct ClassWorkspaceView: View {
         let leading: CGFloat = direction == .leftToRight ? 1 : -1
         return ZStack(alignment: .leading) {
             tabs(wide: false)
+                .gesture(ChatPageSwipe(enabled: !drawerOpen && tab == .home && (chatOpen || course != nil),
+                    towardsHome: chatOpen, layoutDirection: direction, width: width) {
+                    if chatOpen { chatOpen = false } else { enterClassChat() }
+                })
                 .allowsHitTesting(!drawerOpen)
                 .accessibilityElement(children: drawerOpen ? .ignore : .contain)
                 .accessibilityHidden(drawerOpen)
@@ -103,7 +108,7 @@ struct ClassWorkspaceView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .leading))
             }
         }
-        .simultaneousGesture(edgeSwipe(width: width, touchesEdge: false))
+        .simultaneousGesture(edgeSwipe(width: width, touchesEdge: false), isEnabled: drawerOpen)
         .coordinateSpace(name: "class-workspace")
     }
 
@@ -112,13 +117,10 @@ struct ClassWorkspaceView: View {
             Tab("Home", systemImage: "house", value: WorkspaceTab.home) {
                 tabContent(wide: wide) {
                     NavigationStack {
-                        HomeView(openClasses: { toggleSidebar(wide: wide) },
-                            createClass: { present(.create) }, addReadings: { importing = true },
-                            openNewChat: {
-                                guard let course else { present(.create); return }
-                                chats.newChat(in: course.id)
-                                openConversation()
-                            }, openChat: open)
+                        HomeView(sidebarVisible: wide && wideVisibility != .detailOnly, supportsChatSwipe: !wide,
+                            openClasses: { toggleSidebar(wide: wide) },
+                            createClass: { present(.create) }, openCurrentChat: enterClassChat,
+                            openNewChat: startNewChat, openChat: open)
                         .navigationDestination(isPresented: $chatOpen) { workspace(wide: wide) }
                     }
                 }
@@ -126,7 +128,7 @@ struct ClassWorkspaceView: View {
             Tab("Library", systemImage: "books.vertical", value: WorkspaceTab.library) {
                 tabContent(wide: wide) {
                     NavigationStack {
-                        DocumentsView(course: classes.activeClass, openClasses: { toggleSidebar(wide: wide) })
+                        DocumentsView(course: classes.activeClass, sidebarVisible: wide && wideVisibility != .detailOnly, openClasses: { toggleSidebar(wide: wide) })
                     }
                 }
             }
@@ -154,6 +156,20 @@ struct ClassWorkspaceView: View {
         }
     }
 
+    private func enterClassChat() {
+        guard let course else { return }
+        if chats.active.classID != course.id { chats.showClass(course.id) }
+        if chats.active.sessionID == nil { focusComposer = chats.active.id }
+        openConversation()
+    }
+
+    private func startNewChat() {
+        guard let course else { present(.create); return }
+        chats.newChat(in: course.id)
+        focusComposer = chats.active.id
+        openConversation()
+    }
+
     private func openConversation() {
         tab = .home
         chatOpen = true
@@ -177,9 +193,8 @@ struct ClassWorkspaceView: View {
         Group {
             if course != nil || showingUnfiled {
                 if chats.active.classID == course?.id {
-                    ChatView(thread: chats.active, course: course, showRecentChats: !wide || wideVisibility == .detailOnly,
-                        addDocuments: { importing = true },
-                        openSession: { chats.open($0) })
+                    ChatView(thread: chats.active, course: course, focusRequest: $focusComposer,
+                        addDocuments: { importing = true }, openLibrary: { tab = .library })
                         .id(chats.active.id)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,12 +220,16 @@ struct ClassWorkspaceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                ClassSwitcherButton(title: classTitle, action: { toggleSidebar(wide: wide) })
-                    .accessibilityFocused($classButtonFocused)
+                if wide && wideVisibility != .detailOnly {
+                    Text(classTitle).font(.headline)
+                } else {
+                    ClassSwitcherButton(title: classTitle, action: { toggleSidebar(wide: wide) })
+                        .accessibilityFocused($classButtonFocused)
+                }
             }
             if course != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NewConversationButton(thread: chats.active) { chats.newChat(in: course?.id) }
+                    NewConversationButton(thread: chats.active, start: startNewChat)
                 }
             }
         }
@@ -286,19 +305,67 @@ struct ClassWorkspaceView: View {
             .onEnded { drag in
                 let sign: CGFloat = direction == .leftToRight ? 1 : -1
                 let distance = drag.translation.width * sign
-                let start = sign == 1 ? drag.startLocation.x : width - drag.startLocation.x
                 guard abs(distance) > 65, abs(distance) > abs(drag.translation.height) * 1.8 else { return }
                 if drawerOpen {
                     if distance < 0 { closeDrawer() }
-                } else if tab == .home && chatOpen {
-                    // An edge swipe belongs to the navigation stack's interactive back gesture.
-                    if start > 28 && distance > 95 { chatOpen = false }
                 } else if touchesEdge && distance > 0 {
                     openDrawer()
-                } else if tab == .home && distance < -95 && course != nil {
-                    openConversation()
                 }
             }
+    }
+}
+
+// Claim only a horizontal page turn. A completed swipe cancels the row or button under the finger.
+private struct ChatPageSwipe: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let towardsHome: Bool
+    let layoutDirection: LayoutDirection
+    let width: CGFloat
+    let turn: () -> Void
+
+    private var travelSign: CGFloat { (towardsHome ? 1 : -1) * (layoutDirection == .leftToRight ? 1 : -1) }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(self, converter) }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = true
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.swipe = self
+        pan.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let distance = pan.translation(in: pan.view).x * travelSign
+        if pan.state == .ended && distance > 80 { turn() }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var swipe: ChatPageSwipe
+        let converter: CoordinateSpaceConverter
+
+        init(_ swipe: ChatPageSwipe, _ converter: CoordinateSpaceConverter) {
+            self.swipe = swipe
+            self.converter = converter
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            let origin = converter.localLocation.x - pan.translation(in: pan.view).x
+            let leading = swipe.layoutDirection == .leftToRight ? origin : swipe.width - origin
+            return leading >= 28 && velocity.x * swipe.travelSign > abs(velocity.y) * 1.7
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            guard let scroll = other.view as? UIScrollView else { return false }
+            return other === scroll.panGestureRecognizer
+        }
     }
 }
 

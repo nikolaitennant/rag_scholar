@@ -7,6 +7,22 @@ import UIKit
 
 @MainActor
 final class APIResponseTests: XCTestCase {
+    func testClassArtworkHonoursTheSavedSubjectAndOlderGeneralCourses() {
+        var course = UserClass(id: "1", name: "Applied Statistics", domainType: .general, createdAt: nil, updatedAt: nil)
+        XCTAssertEqual(course.artwork, .statistics)
+        course.name = "FILM 201"
+        XCTAssertEqual(course.artwork, .film)
+        course.domainType = .history
+        XCTAssertEqual(course.artwork, .history)
+        XCTAssertEqual(CourseArtwork.forTitle("STAT101"), .statistics)
+        XCTAssertNil(CourseArtwork.forTitle("Careful filmography research"))
+        course.kind = "project"
+        XCTAssertEqual(course.symbol, "folder")
+        for room in CourseArtwork.allCases {
+            XCTAssertNotNil(UIImage(named: "Course-" + room.rawValue), room.rawValue)
+        }
+    }
+
     @MainActor
     func testClassDraftsSurviveRelaunchAndStayPrivateToEachReader() throws {
         let suite = "class-navigation-" + UUID().uuidString

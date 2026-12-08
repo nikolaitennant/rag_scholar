@@ -13,9 +13,11 @@ struct HomeView: View {
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var chatManager: ChatManager
     @EnvironmentObject var rewardsManager: RewardsManager
+    let sidebarVisible: Bool
+    let supportsChatSwipe: Bool
     let openClasses: () -> Void
     let createClass: () -> Void
-    let addReadings: () -> Void
+    let openCurrentChat: () -> Void
     let openNewChat: () -> Void
     let openChat: (ChatSession) -> Void
     @EnvironmentObject var authManager: AuthenticationManager
@@ -28,33 +30,31 @@ struct HomeView: View {
     @State private var problem: String?
     @AppStorage("userTimezone") private var timeZone = ""
     @State private var showSettings = false
-    @State private var searchText = ""
     @State private var showRewardsPopup = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
                     if let theme = themeManager.selectedTheme {
-                        ThemeArtwork(theme: theme, ratio: 3.2)
-                            .clipShape(.rect(cornerRadius: 13))
+                        ThemeArtwork(theme: theme, course: classManager.activeClass, ratio: 2.85)
+                            .clipShape(.rect(cornerRadius: 16))
                     }
-                    if typeSize.isAccessibilitySize, let course = classManager.activeClass {
-                        Text(course.name).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    if !sidebarVisible, typeSize.isAccessibilitySize, let course = classManager.activeClass {
+                        // The compact toolbar switches to a symbol at accessibility text sizes.
+                        Text(course.name).font(.headline).foregroundStyle(.secondary)
                     }
                     Text(greetingTextWithUsername)
-                        .font(.system(.title, design: .serif).weight(.medium))
+                        .font(.system(.largeTitle, design: .serif).weight(.medium))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("home-greeting")
-                    if classManager.activeClass != nil {
-                        Button {
-                            addReadings()
-                        } label: {
-                            Label("Upload class documents", systemImage: "doc.badge.plus")
-                                .frame(minHeight: 32)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(themeManager.workspaceAccent(colorScheme))
+                    if let course = classManager.activeClass {
+                        HomeChatEntry(thread: chatManager.active, course: course, supportsSwipe: supportsChatSwipe, open: openCurrentChat)
+                    } else if classManager.isLoading {
+                        ProgressView("Opening classes")
+                    } else if let error = classManager.error {
+                        Text(error).font(.callout).foregroundStyle(.secondary)
+                        Button("Reload classes") { Task { await classManager.fetchClasses(force: true) } }
                     } else {
                         Button {
                             if classManager.classes.isEmpty { createClass() } else { openClasses() }
@@ -62,100 +62,53 @@ struct HomeView: View {
                             Label(classManager.classes.isEmpty ? "Create your first class" : "Choose a class",
                                   systemImage: "folder.badge.plus").frame(minHeight: 32)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(themeManager.workspaceAccent(colorScheme))
+                        .buttonStyle(.glassProminent)
                     }
                 }
-                .padding(.horizontal)
 
-                // Learning Progress Card
+                if classManager.activeClass != nil && !sidebarVisible {
+                    recentChats
+                }
+
                 if let stats = rewardsManager.userStats {
-                    LearningProgressCard(stats: stats, nextAchievement: rewardsManager.lockedAchievements.first?.name)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            showRewardsPopup = true
-                            HapticManager.shared.impact(.light)
+                    Button {
+                        showRewardsPopup = true
+                        HapticManager.shared.impact(.light)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "star.circle").foregroundStyle(.tint)
+                            Text("Study progress")
+                            Spacer(minLength: 4)
+                            Text("\(stats.totalPoints) pts").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.forward").font(.caption2.bold()).foregroundStyle(.secondary)
                         }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { showRewardsPopup = true }
-                        .accessibilityIdentifier("learning-progress")
-                        .padding(.horizontal)
-                }
-
-                // Recent Chats Section
-                VStack(alignment: .leading, spacing: 16) {
-                    let headingLayout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                        : AnyLayout(HStackLayout())
-                    headingLayout {
-                        Text("Recent chats").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        if !typeSize.isAccessibilitySize { Spacer() }
-                        Button {
-                            openNewChat()
-                            HapticManager.shared.impact(.light)
-                        } label: {
-                            Label("New chat", systemImage: "square.and.pencil")
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 3).frame(minHeight: 32)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.capsule)
-                        .accessibilityLabel("Start a new chat")
-                        .accessibilityIdentifier("home-new-chat")
+                        .font(.subheadline).frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .padding(.horizontal)
-
-                    // Chat List
-                    let recentChats = filteredChats
-
-                    if let error = chatManager.historyError, recentChats.isEmpty {
-                        Text(error).foregroundStyle(.secondary).padding(.horizontal)
-                        Button("Reload chats") { Task { await chatManager.refreshHistory() } }.padding(.horizontal)
-                    } else if !searchText.isEmpty && recentChats.isEmpty {
-                        ContentUnavailableView.search(text: searchText)
-                    } else if recentChats.isEmpty {
-                        EmptyChatState()
-                            .padding(.horizontal)
-                    } else {
-                        ForEach(recentChats) { session in
-                            ChatListItem(
-                                session: session,
-                                isEditing: isEditingSession?.id == session.id,
-                                editedName: $editedSessionName,
-                                onTap: {
-                                    openChat(session)
-                                },
-                                onEdit: {
-                                    isEditingSession = session
-                                    editedSessionName = session.name
-                                },
-                                onSaveEdit: {
-                                    let name = editedSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !name.isEmpty else { return }
-                                    Task {
-                                        do { try await chatManager.rename(session, to: name); isEditingSession = nil }
-                                        catch { problem = error.localizedDescription }
-                                    }
-                                },
-                                onDelete: {
-                                    deleting = session
-                                }
-                            )
-                            .padding(.horizontal)
-                        }
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("learning-progress")
                 }
-                .padding(.bottom, 20)
             }
-            .padding(.vertical)
+            .frame(maxWidth: 700, alignment: .leading)
+            .padding(.horizontal, 20).padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
         }
         .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $searchText, placement: .toolbar, prompt: "Search chats")
-        .searchToolbarBehavior(.minimize)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ClassSwitcherButton(title: classManager.activeClass?.name ?? "Choose class", action: openClasses)
+            if !sidebarVisible, let course = classManager.activeClass {
+                ToolbarItem(placement: .topBarLeading) {
+                    ClassSwitcherButton(title: course.name, action: openClasses)
+                }
+            } else if !sidebarVisible && !chatManager.history(for: nil).isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    ClassSwitcherButton(title: "Chats", action: openClasses)
+                }
+            }
+            if sidebarVisible && classManager.activeClass != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("New chat", systemImage: "square.and.pencil", action: openNewChat)
+                        .labelStyle(.iconOnly).accessibilityIdentifier("home-new-chat")
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
@@ -170,7 +123,6 @@ struct HomeView: View {
         }
         .task { await rewardsManager.fetchUserStats() }
         .onChange(of: classManager.activeClass?.id) { _, _ in
-            searchText = ""
             isEditingSession = nil
         }
         .confirmationDialog("Delete this chat?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { session in
@@ -183,15 +135,39 @@ struct HomeView: View {
         } message: { Text(problem ?? "") }
     }
 
-    private var filteredChats: [ChatSession] {
-        let allChats = chatManager.history(for: classManager.activeClass?.id)
-
-        if searchText.isEmpty {
-            return Array(allChats.prefix(5))
-        }
-
-        return allChats.filter { session in
-            session.name.localizedCaseInsensitiveContains(searchText)
+    @ViewBuilder private var recentChats: some View {
+        let recent = chatManager.history(for: classManager.activeClass?.id).prefix(3)
+        if let error = chatManager.historyError, recent.isEmpty {
+            VStack(alignment: .leading) {
+                Text(error).font(.callout).foregroundStyle(.secondary)
+                Button("Reload chats") { Task { await chatManager.refreshHistory() } }
+            }
+        } else if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                let heading = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+                heading {
+                    Text("Recent chats").font(.headline).accessibilityAddTraits(.isHeader)
+                    if !typeSize.isAccessibilitySize { Spacer() }
+                    Button("New chat", systemImage: "square.and.pencil", action: openNewChat)
+                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        .accessibilityLabel("Start a new chat").accessibilityIdentifier("home-new-chat")
+                }
+                ForEach(recent) { session in
+                    Divider()
+                    ChatListItem(session: session, isEditing: isEditingSession?.id == session.id,
+                        editedName: $editedSessionName, onTap: { openChat(session) },
+                        onEdit: { isEditingSession = session; editedSessionName = session.name },
+                        onSaveEdit: {
+                            let name = editedSessionName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !name.isEmpty else { return }
+                            Task {
+                                do { try await chatManager.rename(session, to: name); isEditingSession = nil }
+                                catch { problem = error.localizedDescription }
+                            }
+                        }, onDelete: { deleting = session })
+                }
+                Divider()
+            }
         }
     }
 
@@ -225,45 +201,42 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Learning Progress Card
+private struct HomeChatEntry: View {
+    @ObservedObject var thread: StudyConversation
+    let course: UserClass
+    let supportsSwipe: Bool
+    let open: () -> Void
+    @Environment(\.layoutDirection) private var direction
 
-struct LearningProgressCard: View {
-    let stats: UserStats
-    let nextAchievement: String?
-    @Environment(\.dynamicTypeSize) private var typeSize
+    private var title: String {
+        guard thread.classID == course.id else { return "Ask a question" }
+        if !thread.draft.isEmpty { return "Continue writing" }
+        return thread.sessionID == nil ? "Ask a question" : "Continue chat"
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
-            layout {
-                Text("Learning Progress").font(.headline)
-                if !typeSize.isAccessibilitySize { Spacer() }
-                HStack(spacing: 6) {
-                    Label("\(stats.totalPoints) pts", systemImage: "star.fill")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Button(action: open) {
+            HStack(spacing: 14) {
+                Image(systemName: "bubble.left.and.text.bubble.right")
+                    .font(.title2.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title3.weight(.semibold))
+                    if supportsSwipe {
+                        Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right").font(.subheadline)
+                    }
                 }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.subheadline.bold()).accessibilityHidden(true)
             }
-
-            layout {
-                if let nextAchievement {
-                    Text("Next: \(nextAchievement)")
-                } else if stats.totalAchievements > 0 && stats.achievementsUnlocked == stats.totalAchievements {
-                    Text("All earned")
-                }
-                if !typeSize.isAccessibilitySize { Spacer() }
-                Text("\(stats.achievementsUnlocked)/\(stats.totalAchievements) achievements")
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-
-            ProgressView(value: min(1, max(0, stats.progressToTotalPoints)))
-                .accessibilityHidden(true)
+            .padding(.horizontal, 17).padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: 18))
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.glassProminent).buttonBorderShape(.roundedRectangle(radius: 20))
+        .accessibilityLabel(title)
+        .accessibilityHint("Opens the conversation in " + course.name)
+        .accessibilityIdentifier("home-open-chat")
     }
 }
 
@@ -314,8 +287,7 @@ struct ChatListItem: View {
                 Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
         }
-        .padding(16)
-        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 4).padding(.vertical, 12)
         .contentShape(Rectangle())
         .onTapGesture {
             if !isEditing {
@@ -338,14 +310,5 @@ struct ChatListItem: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-// MARK: - Empty State
-
-struct EmptyChatState: View {
-    var body: some View {
-        ContentUnavailableView("No chats yet", systemImage: "bubble.left.and.bubble.right",
-            description: Text("Start a chat to ask about your class readings."))
     }
 }

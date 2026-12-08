@@ -2,6 +2,7 @@ import SwiftUI
 import FirebaseAuth
 
 struct SettingsView: View {
+    @EnvironmentObject private var classes: ClassManager
     @EnvironmentObject private var auth: AuthenticationManager
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
@@ -48,7 +49,7 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 14) {
                             if let theme = themes.selectedTheme {
-                                Image("Theme-" + theme.id).resizable().scaledToFill()
+                                ThemeArtwork(theme: theme, course: classes.activeClass, ratio: 76.0 / 52.0)
                                     .frame(width: 76, height: 52).clipShape(.rect(cornerRadius: 8))
                                     .accessibilityHidden(true)
                             }

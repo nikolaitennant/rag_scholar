@@ -19,7 +19,21 @@ struct UserClass: Codable, Identifiable, Hashable {
 
     var symbol: String {
         if kind == "project" { return "folder" }
-        return domainType == .general ? "book.closed" : domainType.icon
+        return artwork?.symbol ?? "book.closed"
+    }
+
+    var artwork: CourseArtwork? {
+        switch domainType {
+        case .law: return .law
+        case .science: return .science
+        case .medicine: return .medicine
+        case .business: return .business
+        case .history: return .history
+        case .computerScience: return .computing
+        case .engineering: return .engineering
+        case .literature: return .literature
+        case .general: return CourseArtwork.forTitle(name)
+        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -28,6 +42,45 @@ struct UserClass: Codable, Identifiable, Hashable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
     }
+}
+
+enum CourseArtwork: String, CaseIterable {
+    case film, statistics, science, medicine, computing, engineering, literature, history, law, business
+
+    var symbol: String {
+        switch self {
+        case .film: return "film"
+        case .statistics: return "chart.bar.xaxis"
+        case .science: return "flask"
+        case .medicine: return "stethoscope"
+        case .computing: return "desktopcomputer"
+        case .engineering: return "gearshape.2"
+        case .literature: return "text.book.closed"
+        case .history: return "globe.europe.africa"
+        case .law: return "scalemass"
+        case .business: return "briefcase"
+        }
+    }
+
+    // Older courses often have the General subject. Only recognise whole subject words or course codes.
+    static func forTitle(_ name: String) -> Self? {
+        let words = Set(name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty })
+        return subjects.first { !words.isDisjoint(with: $0.1) }?.0
+    }
+
+    private static let subjects: [(Self, Set<String>)] = [
+        (.film, ["film", "filmmaking", "cinema", "cinematography", "animation"]),
+        (.statistics, ["statistics", "statistical", "stats", "stat", "probability", "math", "mathematics", "calculus", "econometrics"]),
+        (.medicine, ["medicine", "medical", "clinical", "nursing", "anatomy"]),
+        (.computing, ["computing", "computer", "cs", "programming", "algorithms", "informatics"]),
+        (.engineering, ["engineering", "circuits", "mechanics", "robotics"]),
+        (.law, ["law", "legal", "jurisprudence"]),
+        (.literature, ["literature", "poetry", "fiction", "writing"]),
+        (.history, ["history", "historical", "archaeology"]),
+        (.business, ["business", "economics", "finance", "accounting", "econ"]),
+        (.science, ["science", "biology", "chemistry", "physics", "ecology", "psychology", "biochemistry", "neuroscience"])
+    ]
 }
 
 enum DomainType: String, Codable, CaseIterable {

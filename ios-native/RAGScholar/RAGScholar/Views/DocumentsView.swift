@@ -7,6 +7,7 @@ private enum DocumentSort: String, CaseIterable { case uploadDate = "Date added"
 
 struct DocumentsView: View {
     let course: UserClass?
+    let sidebarVisible: Bool
     let openClasses: () -> Void
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
@@ -26,7 +27,8 @@ struct DocumentsView: View {
     @State private var excerpt: Document?
     @State private var previewAfterExcerpt: Document?
 
-    init(course: UserClass?, openClasses: @escaping () -> Void) {
+    init(course: UserClass?, sidebarVisible: Bool, openClasses: @escaping () -> Void) {
+        self.sidebarVisible = sidebarVisible
         self.openClasses = openClasses
         self.course = course
         _filter = State(initialValue: course == nil ? .all : .currentClass)
@@ -114,8 +116,10 @@ struct DocumentsView: View {
         .navigationTitle("Library").navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, prompt: "Search documents")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                ClassSwitcherButton(title: course?.name ?? "Choose class", action: openClasses)
+            if !sidebarVisible {
+                ToolbarItem(placement: .topBarLeading) {
+                    ClassSwitcherButton(title: course?.name ?? "Choose class", action: openClasses)
+                }
             }
             if editing {
                 ToolbarItem(placement: .primaryAction) {
@@ -437,7 +441,7 @@ struct DocumentSummaryView: View {
 
 #if DEBUG
 #Preview {
-    DocumentsView(course: nil, openClasses: {})
+    DocumentsView(course: nil, sidebarVisible: false, openClasses: {})
         .environmentObject(ThemeManager.shared)
         .environmentObject(DocumentManager.preview)
         .environmentObject(ClassManager.preview)

@@ -2,19 +2,40 @@ import SwiftUI
 
 struct ThemeArtwork: View {
     let theme: StudyTheme
+    var course: UserClass? = nil
     var ratio: CGFloat = 2.5
 
     var body: some View {
         Color.clear
             .aspectRatio(ratio, contentMode: .fit)
-            .overlay { Image("Theme-" + theme.id).resizable().scaledToFill() }
+            .overlay {
+                if let scene = course?.artwork {
+                    Image("Course-" + scene.rawValue).resizable().scaledToFill()
+                        .overlay { paletteWash.blendMode(.color) }.compositingGroup()
+                } else {
+                    Image("Theme-" + theme.id).resizable().scaledToFill()
+                }
+            }
             .clipped()
             .accessibilityHidden(true)
     }
+    @ViewBuilder private var paletteWash: some View {
+        switch theme.id {
+        case "space":
+            LinearGradient(colors: [.indigo, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.77)
+        case "blossom":
+            LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.62)
+        case "cyberpunk":
+            LinearGradient(colors: [.mint, .purple], startPoint: .leading, endPoint: .trailing).opacity(0.85)
+        default: Color.clear
+        }
+    }
+
 }
 
 struct ThemeShopView: View {
     @EnvironmentObject private var manager: ThemeManager
+    @EnvironmentObject private var classes: ClassManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var preview: StudyTheme?
@@ -28,7 +49,7 @@ struct ThemeShopView: View {
             } else if let wallet = manager.wallet,
                       let picked = StudyTheme.catalogue.first(where: { $0.id == wallet.active }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ThemeArtwork(theme: picked)
+                    ThemeArtwork(theme: picked, course: classes.activeClass)
                     VStack(alignment: .leading, spacing: 12) {
                         Text(picked.name)
                             .font(.system(.title, design: .serif).weight(.medium))
@@ -55,7 +76,7 @@ struct ThemeShopView: View {
                             preview = theme
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                ThemeArtwork(theme: theme)
+                                ThemeArtwork(theme: theme, course: classes.activeClass)
                                     .clipShape(.rect(cornerRadius: 9))
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 9).strokeBorder(
@@ -107,6 +128,7 @@ struct ThemeShopView: View {
 private struct StudyThemePreview: View {
     let theme: StudyTheme
     @EnvironmentObject private var manager: ThemeManager
+    @EnvironmentObject private var classes: ClassManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
@@ -116,7 +138,7 @@ private struct StudyThemePreview: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    ThemeArtwork(theme: theme, ratio: 2.4).clipShape(.rect(cornerRadius: 16))
+                    ThemeArtwork(theme: theme, course: classes.activeClass, ratio: 2.4).clipShape(.rect(cornerRadius: 16))
                     Text(theme.name).font(.system(.title, design: .serif).weight(.medium))
                         .accessibilityAddTraits(.isHeader)
                     if let wallet = manager.wallet {

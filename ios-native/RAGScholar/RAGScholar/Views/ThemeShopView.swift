@@ -11,42 +11,34 @@ struct ThemeArtwork: View {
             .overlay {
                 GeometryReader { bounds in
                     let size = bounds.size
-                    if let scene = course?.artwork {
-                        Image("Course-" + scene.rawValue)
-                            .resizable().scaledToFill()
-                            .frame(width: size.width, height: size.height)
-                            .clipped()
-                            .overlay(alignment: .trailing) {
-                                if theme.id != "classic" {
-                                    // Keep the course subject in focus, with a glimpse of the
-                                    // selected room at its edge. This also works on a thumbnail.
-                                    Image("Theme-" + theme.id)
-                                        .resizable().scaledToFill()
-                                        .frame(width: size.width * 0.43, height: size.height)
-                                        .clipped()
-                                        .mask {
-                                            LinearGradient(stops: [
-                                                .init(color: .clear, location: 0),
-                                                .init(color: .black, location: 0.67)
-                                            ], startPoint: .leading, endPoint: .trailing)
-                                        }
-                                }
-                            }
+                    let subject = course?.artwork.map { "Course-" + $0.rawValue }
+                    if let subject, theme.id != "classic" {
+                        let gap: CGFloat = 3
+                        let available = max(0, size.width - gap)
+                        let classWidth = (available * 0.64).rounded()
+                        HStack(spacing: gap) {
+                            panel(subject, width: classWidth, height: size.height)
+                            panel("Theme-" + theme.id, width: available - classWidth, height: size.height)
+                        }
+                        .background(Color(uiColor: .systemBackground))
                     } else {
-                        Image("Theme-" + theme.id)
-                            .resizable().scaledToFill()
-                            .frame(width: size.width, height: size.height)
+                        panel(subject ?? "Theme-" + theme.id, width: size.width, height: size.height)
                     }
                 }
             }
             .clipped()
             .accessibilityHidden(true)
     }
+
+    private func panel(_ name: String, width: CGFloat, height: CGFloat) -> some View {
+        Image(name).resizable().scaledToFill()
+            .frame(width: width, height: height)
+            .clipped()
+    }
 }
 
 struct ThemeShopView: View {
     @EnvironmentObject private var manager: ThemeManager
-    @EnvironmentObject private var classes: ClassManager
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var preview: StudyTheme?
 
@@ -58,20 +50,6 @@ struct ThemeShopView: View {
                 } description: { Text(error) } actions: { Button("Try again") { manager.retry() } }
             } else if let wallet = manager.wallet,
                       let picked = StudyTheme.catalogue.first(where: { $0.id == wallet.active }) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ThemeArtwork(theme: picked, course: classes.activeClass)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(picked.name)
-                            .font(.system(.title, design: .serif).weight(.medium))
-                        Label("Current theme", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(picked.accent)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                }
-                .clipShape(.rect(cornerRadius: 16))
-
                 LabeledContent("Study themes") {
                     Label("\(wallet.remaining) points", systemImage: "sparkle").font(.subheadline.weight(.medium))
                 }
@@ -85,14 +63,19 @@ struct ThemeShopView: View {
                             preview = theme
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                ThemeArtwork(theme: theme, course: classes.activeClass)
-                                    .clipShape(.rect(cornerRadius: 9))
+                                ThemeArtwork(theme: theme, ratio: 1.85)
+                                    .clipShape(.rect(cornerRadius: 12))
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 9).strokeBorder(
+                                        RoundedRectangle(cornerRadius: 12).strokeBorder(
                                             picked.id == theme.id ? picked.accent : .clear, lineWidth: 2)
                                     }
-                                Text(theme.name).font(.subheadline.weight(.semibold))
-                                Text(status(theme, wallet)).font(.caption).foregroundStyle(.secondary)
+                                Text(theme.name).font(.headline)
+                                if picked.id == theme.id {
+                                    Label("In use", systemImage: "checkmark.circle.fill")
+                                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                } else {
+                                    Text(status(theme, wallet)).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
@@ -149,6 +132,9 @@ private struct StudyThemePreview: View {
                     ThemeArtwork(theme: theme, course: classes.activeClass, ratio: 2.4).clipShape(.rect(cornerRadius: 16))
                     Text(theme.name).font(.system(.title, design: .serif).weight(.medium))
                         .accessibilityAddTraits(.isHeader)
+                    if let course = classes.activeClass {
+                        Text("Home in " + course.name).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     if let wallet = manager.wallet {
                         if wallet.active == theme.id {
                             Label("Current theme", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
@@ -165,9 +151,11 @@ private struct StudyThemePreview: View {
                                 }
                             } label: {
                                 Text(saving ? "Saving…" : owned ? "Use this theme" : "Unlock for \(theme.price) points")
+                                    .foregroundStyle(Color(uiColor: .systemBackground))
                                     .frame(minHeight: 30)
                             }
-                            .buttonStyle(.glassProminent).controlSize(.large).disabled(saving)
+                            .buttonStyle(.glassProminent).controlSize(.large)
+                            .tint(Color(uiColor: .label)).disabled(saving)
                             .accessibilityLabel(owned ? "Use \(theme.name)" : "Unlock \(theme.name) for \(theme.price) points")
                         }
                     }

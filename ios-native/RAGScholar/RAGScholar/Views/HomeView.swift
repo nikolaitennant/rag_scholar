@@ -208,6 +208,8 @@ private struct HomeChatEntry: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     private var title: String {
         guard thread.classID == course.id else { return "Ask a question" }
         if !thread.draft.isEmpty { return "Continue writing" }
@@ -224,7 +226,9 @@ private struct HomeChatEntry: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color(uiColor: .label))
                     if supportsSwipe {
-                        Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right").font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
+                        Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right")
+                            .font(.subheadline)
+                            .foregroundStyle(Color(uiColor: .label).opacity(contrast == .increased ? 0.85 : 0.68))
                     }
                 }
                 .multilineTextAlignment(.leading)

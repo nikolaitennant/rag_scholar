@@ -60,13 +60,9 @@ struct ClassSidebar: View {
                     classRow(course)
                 }
                 if !chats.history(for: nil).isEmpty && query.isEmpty {
-                    Button { navigate(.unfiled) } label: {
-                        Label("Unfiled chats", systemImage: "tray")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    destinationRow("Unfiled chats", symbol: "tray", selected: unfiled) {
+                        navigate(.unfiled)
                     }
-                    .buttonStyle(.plain).padding(.horizontal, 12)
-                    .accessibilityAddTraits(unfiled ? .isSelected : [])
-                    .listRowInsets(.init(top: 0, leading: 10, bottom: 0, trailing: 10))
                 }
                 if !visibleChats.isEmpty {
                     Section {
@@ -99,15 +95,19 @@ struct ClassSidebar: View {
                     }
                     .listSectionSeparator(.hidden)
                 }
-                if !query.isEmpty && visibleClasses.isEmpty && visibleChats.isEmpty {
-                    Text("No matching classes or chats").font(.subheadline).foregroundStyle(.secondary)
-                } else if classes.classes.isEmpty && !classes.isLoading && query.isEmpty {
-                    Button("Create your first class") { navigate(.create) }
+                Group {
+                    if !query.isEmpty && visibleClasses.isEmpty && visibleChats.isEmpty {
+                        Text("No matching classes or chats").font(.subheadline).foregroundStyle(.secondary)
+                    } else if classes.classes.isEmpty && !classes.isLoading && query.isEmpty {
+                        Button("Create your first class") { navigate(.create) }
+                    }
+                    if let error = chats.historyError {
+                        Text(error).font(.footnote).foregroundStyle(.secondary)
+                        Button("Reload chats") { Task { await chats.refreshHistory() } }
+                    }
                 }
-                if let error = chats.historyError {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
-                    Button("Reload chats") { Task { await chats.refreshHistory() } }
-                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
             .listRowSpacing(0)
@@ -178,15 +178,26 @@ struct ClassSidebar: View {
     }
 
     private func classRow(_ course: UserClass) -> some View {
-        let selected = course.id == selectedID
+        destinationRow(course.name, symbol: course.symbol, selected: course.id == selectedID) {
+            navigate(.course(course))
+        }
+        .contextMenu {
+            Button("Add documents", systemImage: "doc.badge.plus") { navigate(.importReadings(course)) }
+            Button("Edit class", systemImage: "pencil") { navigate(.edit(course)) }
+        }
+        .accessibilityAction(named: "Add documents") { navigate(.importReadings(course)) }
+        .accessibilityAction(named: "Edit class") { navigate(.edit(course)) }
+    }
+
+    private func destinationRow(_ title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
         let accent = themes.workspaceAccent
-        return Button { navigate(.course(course)) } label: {
+        return Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: course.symbol).symbolVariant(selected ? .fill : .none)
+                Image(systemName: symbol).symbolVariant(selected ? .fill : .none)
                     .foregroundStyle(selected ? accent : .secondary)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 24).accessibilityHidden(true)
-                Text(course.name).fontWeight(selected ? .semibold : .regular)
+                Text(title).fontWeight(selected ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if selected {
                     Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(accent)
@@ -199,13 +210,7 @@ struct ClassSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(course.name).accessibilityAddTraits(selected ? .isSelected : [])
-        .contextMenu {
-            Button("Add documents", systemImage: "doc.badge.plus") { navigate(.importReadings(course)) }
-            Button("Edit class", systemImage: "pencil") { navigate(.edit(course)) }
-        }
-        .accessibilityAction(named: "Add documents") { navigate(.importReadings(course)) }
-        .accessibilityAction(named: "Edit class") { navigate(.edit(course)) }
+        .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
         .listRowInsets(.init(top: 1, leading: 10, bottom: 1, trailing: 10))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)

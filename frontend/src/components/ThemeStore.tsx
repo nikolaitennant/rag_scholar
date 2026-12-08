@@ -50,7 +50,7 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
     <p>Preview a theme before spending points. Your themes sync across devices.</p>
     <figure className="theme-preview" aria-label={preview.name + ' preview'}
       style={{ color: dark ? preview.darkAccent : preview.lightAccent, backgroundColor: dark ? preview.darkPaper : preview.lightPaper }}>
-      <img src={'/study/themes/' + preview.id + '.webp'} width="960" height="384" alt="" />
+      <img src={'/study/themes/' + preview.id + '.webp?v=17'} width="960" height="384" alt="" />
       <figcaption>{preview.name}</figcaption>
     </figure>
     <ul>{themes.map(t => {
@@ -61,7 +61,7 @@ export function ThemeStore({ wallet, error, dark }: { wallet?: ThemeWallet; erro
       return <li key={t.id}>
         <button type="button" className="theme-preview-choice" aria-label={'Preview ' + t.name}
           aria-pressed={preview.id === t.id} onClick={() => setPreviewId(t.id)}>
-          <span aria-hidden="true" className="theme-swatch" style={{ backgroundColor: dark ? t.darkPaper : t.lightPaper, color: dark ? t.darkAccent : t.lightAccent }}><i/><i/></span>
+          <img className="theme-thumbnail" src={'/study/themes/' + t.id + '.webp?v=17'} width="64" height="44" alt="" />
         <span className="theme-name"><strong>{t.name}</strong><small>{owned ? (t.price ? 'Unlocked' : 'Included') : t.price + ' points'}</small></span>
         </button>
         <button type="button" className="theme-purchase" disabled={!!busy || active || short} aria-label={t.name + ' · ' + action}

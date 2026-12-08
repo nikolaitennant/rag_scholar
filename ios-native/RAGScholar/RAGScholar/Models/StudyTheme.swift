@@ -4,7 +4,6 @@ import SwiftUI
 struct StudyTheme: Decodable, Identifiable {
     let id, name: String
     let price: Int
-    let lightAccent, darkAccent, lightPaper, darkPaper: String
 
     static let catalogue: [StudyTheme] = {
         guard let url = Bundle.main.url(forResource: "ThemeCatalogue", withExtension: "json"),
@@ -13,14 +12,14 @@ struct StudyTheme: Decodable, Identifiable {
         return themes
     }()
 
-    private func colour(_ hex: String) -> Color {
-        let rgb = UInt32(hex.dropFirst(), radix: 16) ?? 0
-        return Color(.sRGB, red: Double((rgb >> 16) & 255) / 255,
-                     green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    var accent: Color {
+        switch id {
+        case "space": Color(uiColor: .systemIndigo)
+        case "blossom": Color(uiColor: .systemPink)
+        case "cyberpunk": Color(uiColor: .systemTeal)
+        default: Color(uiColor: .systemBlue)
+        }
     }
-
-    func accent(_ scheme: ColorScheme) -> Color { colour(scheme == .dark ? darkAccent : lightAccent) }
-    func paper(_ scheme: ColorScheme) -> Color { colour(scheme == .dark ? darkPaper : lightPaper) }
 }
 
 struct StudyThemeWallet: Equatable {

@@ -9,34 +9,44 @@ struct ThemeArtwork: View {
         Color.clear
             .aspectRatio(ratio, contentMode: .fit)
             .overlay {
-                if let scene = course?.artwork {
-                    Image("Course-" + scene.rawValue).resizable().scaledToFill()
-                        .overlay { paletteWash.blendMode(.color) }.compositingGroup()
-                } else {
-                    Image("Theme-" + theme.id).resizable().scaledToFill()
+                GeometryReader { bounds in
+                    let size = bounds.size
+                    if let scene = course?.artwork {
+                        Image("Course-" + scene.rawValue)
+                            .resizable().scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .overlay(alignment: .trailing) {
+                                if theme.id != "classic" {
+                                    // Keep the course subject in focus, with a glimpse of the
+                                    // selected room at its edge. This also works on a thumbnail.
+                                    Image("Theme-" + theme.id)
+                                        .resizable().scaledToFill()
+                                        .frame(width: size.width * 0.43, height: size.height)
+                                        .clipped()
+                                        .mask {
+                                            LinearGradient(stops: [
+                                                .init(color: .clear, location: 0),
+                                                .init(color: .black, location: 0.67)
+                                            ], startPoint: .leading, endPoint: .trailing)
+                                        }
+                                }
+                            }
+                    } else {
+                        Image("Theme-" + theme.id)
+                            .resizable().scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                    }
                 }
             }
             .clipped()
             .accessibilityHidden(true)
     }
-    @ViewBuilder private var paletteWash: some View {
-        switch theme.id {
-        case "space":
-            LinearGradient(colors: [.indigo, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.77)
-        case "blossom":
-            LinearGradient(colors: [.pink, .orange], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.62)
-        case "cyberpunk":
-            LinearGradient(colors: [.mint, .purple], startPoint: .leading, endPoint: .trailing).opacity(0.85)
-        default: Color.clear
-        }
-    }
-
 }
 
 struct ThemeShopView: View {
     @EnvironmentObject private var manager: ThemeManager
     @EnvironmentObject private var classes: ClassManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var preview: StudyTheme?
 
@@ -54,14 +64,13 @@ struct ThemeShopView: View {
                         Text(picked.name)
                             .font(.system(.title, design: .serif).weight(.medium))
                         Label("Current theme", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(picked.accent(scheme))
+                            .font(.subheadline.weight(.medium)).foregroundStyle(picked.accent)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(picked.paper(scheme))
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
                 }
                 .clipShape(.rect(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(picked.accent(scheme).opacity(0.25)) }
 
                 LabeledContent("Study themes") {
                     Label("\(wallet.remaining) points", systemImage: "sparkle").font(.subheadline.weight(.medium))
@@ -80,7 +89,7 @@ struct ThemeShopView: View {
                                     .clipShape(.rect(cornerRadius: 9))
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 9).strokeBorder(
-                                            picked.id == theme.id ? Color.primary : Color.clear, lineWidth: 2)
+                                            picked.id == theme.id ? picked.accent : .clear, lineWidth: 2)
                                     }
                                 Text(theme.name).font(.subheadline.weight(.semibold))
                                 Text(status(theme, wallet)).font(.caption).foregroundStyle(.secondary)
@@ -103,7 +112,7 @@ struct ThemeShopView: View {
                     .font(.subheadline).padding(.vertical, 10)
                 }
                 .font(.subheadline)
-                .tint(manager.workspaceAccent(scheme))
+                .tint(manager.workspaceAccent)
             } else {
                 ProgressView("Loading your themes…").frame(maxWidth: .infinity).padding(.vertical, 32)
             }
@@ -129,7 +138,6 @@ private struct StudyThemePreview: View {
     let theme: StudyTheme
     @EnvironmentObject private var manager: ThemeManager
     @EnvironmentObject private var classes: ClassManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
     @State private var notice: String?
@@ -167,8 +175,8 @@ private struct StudyThemePreview: View {
                 }
                 .padding().frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
-            .background(theme.paper(scheme))
-            .tint(theme.accent(scheme))
+            .background(Color(uiColor: .systemBackground))
+            .tint(theme.accent)
             .navigationTitle("Theme preview").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

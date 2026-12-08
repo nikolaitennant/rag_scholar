@@ -9,8 +9,6 @@ struct DocumentsView: View {
     let course: UserClass?
     let sidebarVisible: Bool
     let openClasses: () -> Void
-    @EnvironmentObject private var themes: ThemeManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var documents: DocumentManager
     @EnvironmentObject private var classes: ClassManager
@@ -111,8 +109,7 @@ struct DocumentsView: View {
             }
             if documents.isUploading { ProgressView("Adding document…") }
         }
-        .scrollContentBackground(.hidden)
-        .background(themes.workspacePaper(scheme))
+        .listStyle(.insetGrouped)
         .navigationTitle("Library").navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, prompt: "Search documents")
         .toolbar {

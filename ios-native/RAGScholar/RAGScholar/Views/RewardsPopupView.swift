@@ -1,10 +1,8 @@
 import SwiftUI
 
 struct RewardsPopupView: View {
-    @EnvironmentObject private var themes: ThemeManager
     @EnvironmentObject private var rewards: RewardsManager
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
     @State private var selectedTab = 0
 
     var body: some View {
@@ -34,7 +32,7 @@ struct RewardsPopupView: View {
                 .frame(maxWidth: 640, alignment: .leading)
                 .padding().frame(maxWidth: .infinity)
             }
-            .background(themes.workspacePaper(scheme))
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Study progress")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -60,7 +58,7 @@ struct RewardsPopupView: View {
                             Image(systemName: item.icon)
                                 .font(.title3).foregroundStyle(.tint)
                                 .frame(width: 36, height: 36)
-                                .background(.tint.opacity(0.10), in: .circle)
+                                .background(Color(uiColor: .tertiarySystemFill), in: .circle)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.name).font(.headline)
@@ -72,7 +70,7 @@ struct RewardsPopupView: View {
                             }
                             Spacer(minLength: 0)
                             Text("+\(item.points)").font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(.secondary)
                                 .accessibilityLabel("\(item.points) points")
                         }
                         .padding(.vertical, 12)
@@ -80,7 +78,7 @@ struct RewardsPopupView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .background(.background.secondary, in: .rect(cornerRadius: 16))
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
             }
         }
     }

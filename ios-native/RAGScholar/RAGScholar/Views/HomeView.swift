@@ -21,7 +21,6 @@ struct HomeView: View {
     let openNewChat: () -> Void
     let openChat: (ChatSession) -> Void
     @EnvironmentObject var authManager: AuthenticationManager
-    @Environment(\.colorScheme) var colorScheme
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isEditingSession: ChatSession?
@@ -76,7 +75,7 @@ struct HomeView: View {
                         HapticManager.shared.impact(.light)
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "star.circle").foregroundStyle(.tint)
+                            Image(systemName: "star.circle").foregroundStyle(.secondary)
                             Text("Study progress")
                             Spacer(minLength: 4)
                             Text("\(stats.totalPoints) pts").foregroundStyle(.secondary)
@@ -92,7 +91,7 @@ struct HomeView: View {
             .padding(.horizontal, 20).padding(.vertical, 14)
             .frame(maxWidth: .infinity)
         }
-        .background(themeManager.workspacePaper(colorScheme))
+        .background(Color(uiColor: .systemBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !sidebarVisible, let course = classManager.activeClass {
@@ -112,7 +111,7 @@ struct HomeView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }
-                    .labelStyle(.iconOnly)
+                    .labelStyle(.iconOnly).tint(Color(uiColor: .label))
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -208,7 +207,6 @@ private struct HomeChatEntry: View {
     let open: () -> Void
     @Environment(\.layoutDirection) private var direction
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.colorScheme) private var scheme
 
     private var title: String {
         guard thread.classID == course.id else { return "Ask a question" }
@@ -221,26 +219,26 @@ private struct HomeChatEntry: View {
             HStack(spacing: 14) {
                 if !typeSize.isAccessibilitySize {
                     Image(systemName: "bubble.left.and.text.bubble.right")
-                        .font(.title2.weight(.medium)).accessibilityHidden(true)
+                        .font(.title2.weight(.medium)).foregroundStyle(.tint).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.title3.weight(.semibold))
+                    Text(title).font(.title3.weight(.semibold)).foregroundStyle(Color(uiColor: .label))
                     if supportsSwipe {
-                        Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right").font(.subheadline)
+                        Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right").font(.subheadline).foregroundStyle(Color(uiColor: .secondaryLabel))
                     }
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !typeSize.isAccessibilitySize {
-                    Image(systemName: "chevron.forward").font(.subheadline.bold()).accessibilityHidden(true)
+                    Image(systemName: "chevron.forward").font(.subheadline.bold()).foregroundStyle(Color(uiColor: .secondaryLabel)).accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(scheme == .dark ? Color.black : .white)
             .padding(.horizontal, 17).padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .contentShape(.rect(cornerRadius: 20))
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
         }
-        .buttonStyle(.glassProminent).buttonBorderShape(.roundedRectangle(radius: 20))
+        .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityHint("Opens the conversation in " + course.name)
         .accessibilityIdentifier("home-open-chat")
@@ -261,7 +259,7 @@ struct ChatListItem: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
+            Image(systemName: "bubble.left").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
 
             if isEditing {
                 TextField("Chat name", text: $editedName)

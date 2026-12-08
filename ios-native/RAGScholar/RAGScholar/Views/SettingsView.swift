@@ -5,7 +5,6 @@ struct SettingsView: View {
     @EnvironmentObject private var classes: ClassManager
     @EnvironmentObject private var auth: AuthenticationManager
     @EnvironmentObject private var themes: ThemeManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @State private var reader = false
     @AppStorage("userTimezone") private var timeZone = ""
@@ -20,9 +19,9 @@ struct SettingsView: View {
                         HStack(spacing: 13) {
                             let name = auth.user?.displayName ?? auth.user?.email?.components(separatedBy: "@").first ?? "Account"
                             Text(String(name.prefix(1)).uppercased()).font(.system(.title3, design: .serif))
-                                .foregroundStyle(themes.workspaceAccent(scheme))
+                                .foregroundStyle(.primary)
                                 .frame(width: 42, height: 42)
-                                .background(themes.workspaceAccent(scheme).opacity(0.14), in: Circle())
+                                .background(Color(uiColor: .tertiarySystemFill), in: Circle())
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(name).font(.headline)
@@ -43,7 +42,7 @@ struct SettingsView: View {
                         ScrollView {
                             ThemeShopView().padding().frame(maxWidth: .infinity)
                         }
-                        .background(themes.workspacePaper(scheme))
+                        .background(Color(uiColor: .systemGroupedBackground))
                         .navigationTitle("Themes")
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
@@ -87,8 +86,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(themes.workspacePaper(scheme))
+            .listStyle(.insetGrouped)
             .task(id: auth.user?.uid) {
                 guard let uid = auth.user?.uid else { return }
                 let original = timeZone
@@ -103,7 +101,7 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $reader) { NotebookReaderView(canDismiss: true) }
         }
-        .tint(themes.workspaceAccent(scheme))
+        .tint(themes.workspaceAccent)
         .preferredColorScheme(themes.appearance.scheme)
     }
 }

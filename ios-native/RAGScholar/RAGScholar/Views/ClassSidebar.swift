@@ -4,7 +4,6 @@ struct ClassSidebar: View {
     @EnvironmentObject private var classes: ClassManager
     @EnvironmentObject private var chats: ChatManager
     @EnvironmentObject private var themes: ThemeManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var search = ""
     @State private var searching = false
@@ -52,7 +51,7 @@ struct ClassSidebar: View {
                     }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 44)
-                .background(.primary.opacity(0.06), in: .capsule)
+                .background(Color(uiColor: .tertiarySystemFill), in: .capsule)
                 .padding(.horizontal, 14).padding(.top, 6)
             }
 
@@ -180,7 +179,7 @@ struct ClassSidebar: View {
 
     private func classRow(_ course: UserClass) -> some View {
         let selected = course.id == selectedID
-        let accent = themes.workspaceAccent(scheme)
+        let accent = themes.workspaceAccent
         return Button { navigate(.course(course)) } label: {
             HStack(spacing: 12) {
                 Image(systemName: course.symbol).symbolVariant(selected ? .fill : .none)
@@ -195,7 +194,7 @@ struct ClassSidebar: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
-            .background(selected ? accent.opacity(scheme == .dark ? 0.23 : 0.12) : .clear,
+            .background(selected ? Color(uiColor: .secondarySystemFill) : .clear,
                         in: .rect(cornerRadius: 13))
             .contentShape(Rectangle())
         }

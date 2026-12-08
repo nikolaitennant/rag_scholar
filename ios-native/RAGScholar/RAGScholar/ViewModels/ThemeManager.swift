@@ -79,13 +79,7 @@ class ThemeManager: ObservableObject {
         return StudyTheme.catalogue.first { $0.id == id }
     }
 
-    func workspaceAccent(_ scheme: ColorScheme) -> Color {
-        selectedTheme?.accent(scheme) ?? .accentColor
-    }
-
-    func workspacePaper(_ scheme: ColorScheme) -> Color {
-        selectedTheme?.paper(scheme) ?? (scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.11) : .white)
-    }
+    var workspaceAccent: Color { selectedTheme?.accent ?? Color(uiColor: .systemBlue) }
 
     private let defaults: UserDefaults
 

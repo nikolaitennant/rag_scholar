@@ -9,7 +9,6 @@ struct ChatView: View {
     @EnvironmentObject private var chats: ChatManager
     @EnvironmentObject private var documents: DocumentManager
     @EnvironmentObject private var themes: ThemeManager
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var writing: Bool
@@ -71,7 +70,7 @@ struct ChatView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
         }
-        .background(themes.workspacePaper(scheme))
+        .background(Color(uiColor: .systemBackground))
         .task(id: focusRequest) {
             guard let focusRequest, focusRequest == thread.id else { return }
             if course == nil || !readings.isEmpty { writing = true }
@@ -106,7 +105,7 @@ struct ChatView: View {
                         Task { await chats.send(in: thread, course: course) }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill").font(.title)
-                            .foregroundStyle(canSend ? themes.workspaceAccent(scheme) : .secondary)
+                            .foregroundStyle(canSend ? themes.workspaceAccent : Color(uiColor: .tertiaryLabel))
                             .frame(minWidth: 44, minHeight: 44)
                     }
                     .buttonStyle(.plain).disabled(!canSend)
@@ -167,7 +166,7 @@ struct MessageBubble: View {
             if isQuestion {
                 messageText
                     .padding(.horizontal, 15).padding(.vertical, 10)
-                    .background(.tint.opacity(0.13), in: .rect(cornerRadius: 19))
+                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 19))
                     .padding(.leading, 28)
             } else {
                 messageText
@@ -263,9 +262,11 @@ struct CitationCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: onTap) {
                 HStack {
-                    Text("[\(citation.id)]")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tint)
+                    if let number = Int(citation.id), number > 0 {
+                        Text("[\(number)]").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                    } else {
+                        Image(systemName: "doc.text").foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(citation.source)
                             .font(.subheadline.weight(.medium))
@@ -316,7 +317,7 @@ struct CitationCard: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, isExpanded ? 8 : 1)
-        .background(.primary.opacity(0.045), in: .rect(cornerRadius: 12))
+        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 12))
         .sheet(isPresented: $showOriginal) {
             if let originalURL {
                 NavigationStack {

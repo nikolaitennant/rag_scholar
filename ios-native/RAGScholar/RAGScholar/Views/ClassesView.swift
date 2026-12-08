@@ -7,7 +7,6 @@ struct ClassesView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var themes: ThemeManager
     @EnvironmentObject private var classManager: ClassManager
-    @Environment(\.colorScheme) private var scheme
     @State private var showingCreateClass = false
     @State private var editingClass: UserClass?
     @State private var searchText = ""
@@ -31,7 +30,7 @@ struct ClassesView: View {
                             Image(systemName: selectedClasses.contains(course.id) ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(.tint)
                         }
-                        Image(systemName: course.symbol).foregroundStyle(.tint)
+                        Image(systemName: course.symbol).foregroundStyle(.secondary)
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(course.name).font(.headline)
@@ -68,9 +67,8 @@ struct ClassesView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(themes.workspacePaper(scheme))
-        .tint(themes.workspaceAccent(scheme))
+        .listStyle(.insetGrouped)
+        .tint(themes.workspaceAccent)
         .navigationTitle("Manage classes")
         .searchable(text: $searchText, prompt: "Search classes")
         .toolbar {

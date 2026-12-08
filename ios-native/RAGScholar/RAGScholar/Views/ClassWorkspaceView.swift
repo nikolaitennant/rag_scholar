@@ -33,7 +33,7 @@ struct ClassWorkspaceView: View {
                 compactWorkspace(width: geometry.size.width)
             }
         }
-        .tint(themes.workspaceAccent(scheme))
+        .tint(themes.workspaceAccent)
         .sheet(item: $sheet) { destination in
             switch destination {
             case .create:
@@ -91,9 +91,7 @@ struct ClassWorkspaceView: View {
                         if reduceTransparency {
                             RoundedRectangle(cornerRadius: 30).fill(Color(uiColor: .systemBackground))
                         } else {
-                            // Neutral glass keeps the class names readable over every Home illustration.
-                            Color.clear.glassEffect(.regular.tint(Color(uiColor: .systemBackground).opacity(0.48)),
-                                                    in: .rect(cornerRadius: 30))
+                            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 30))
                         }
                     }
                     .padding(.leading, 8).padding(.vertical, 6)
@@ -216,7 +214,7 @@ struct ClassWorkspaceView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(themes.workspacePaper(scheme))
+        .background(Color(uiColor: .systemBackground))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {

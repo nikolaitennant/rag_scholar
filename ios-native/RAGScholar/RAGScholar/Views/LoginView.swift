@@ -3,7 +3,6 @@ import SwiftUI
 struct LoginView: View {
     var openReader: (() -> Void)? = nil
     @EnvironmentObject private var authManager: AuthenticationManager
-    @Environment(\.colorScheme) private var scheme
     @State private var isSignUp = false
     @State private var showPassword = false
     @State private var isForgotPassword = false
@@ -105,8 +104,8 @@ struct LoginView: View {
             .padding(.horizontal, 24).padding(.vertical, 20).frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(StudyTheme.catalogue.first?.paper(scheme) ?? Color(.systemBackground))
-        .tint(StudyTheme.catalogue.first?.accent(scheme) ?? .accentColor)
+        .background(Color(uiColor: .systemBackground))
+        .tint(Color(uiColor: .systemBlue))
     }
 
     private func field(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
@@ -115,8 +114,7 @@ struct LoginView: View {
             content()
                 .padding(.horizontal, 12).padding(.vertical, 3)
                 .frame(minHeight: 48)
-                .background(.background, in: .rect(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.28)).allowsHitTesting(false) }
+                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 12))
         }
     }
 

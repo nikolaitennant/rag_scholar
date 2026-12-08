@@ -66,7 +66,7 @@ struct DocumentsView: View {
                     }
                 }
             } else {
-                Section(filter == .currentClass ? course?.name ?? "" : filter.rawValue) {
+                Section {
                     ForEach(visible) { document in
                         HStack(spacing: 8) {
                             Button {
@@ -103,6 +103,8 @@ struct DocumentsView: View {
                             }
                         }
                     }
+                } header: {
+                    if filter != .currentClass { Text(filter.rawValue) }
                 }
             }
             if documents.isUploading { ProgressView("Adding document…") }

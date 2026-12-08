@@ -75,7 +75,8 @@ struct ClassSidebar: View {
                             Button { navigate(.chat(session)) } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "text.bubble").foregroundStyle(.secondary)
-                                        .frame(width: 22).accessibilityHidden(true)
+                                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                        .frame(width: 24).accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(session.name).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                                         if !query.isEmpty, let name = classes.classes.first(where: { $0.id == session.classId })?.name {
@@ -173,21 +174,25 @@ struct ClassSidebar: View {
                 }.accessibilityLabel("Close class list")
             }
         }
-        .font(.body.weight(.medium)).buttonStyle(.plain)
+        .font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .buttonStyle(.plain)
     }
 
     private func classRow(_ course: UserClass) -> some View {
         let selected = course.id == selectedID
         let accent = themes.workspaceAccent(scheme)
-        let symbol = course.kind == "project" ? "folder" : "book.closed"
         return Button { navigate(.course(course)) } label: {
             HStack(spacing: 12) {
-                Image(systemName: symbol).symbolVariant(selected ? .fill : .none)
+                Image(systemName: course.symbol).symbolVariant(selected ? .fill : .none)
                     .foregroundStyle(selected ? accent : .secondary)
-                    .frame(width: 22).accessibilityHidden(true)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .frame(width: 24).accessibilityHidden(true)
                 Text(course.name).fontWeight(selected ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if selected { Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(accent).accessibilityHidden(true) }
+                if selected {
+                    Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(accent)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
             .background(selected ? accent.opacity(scheme == .dark ? 0.23 : 0.12) : .clear,

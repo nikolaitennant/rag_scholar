@@ -31,7 +31,8 @@ struct ClassesView: View {
                             Image(systemName: selectedClasses.contains(course.id) ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(.tint)
                         }
-                        Image(systemName: course.domainType.icon).foregroundStyle(.tint).accessibilityHidden(true)
+                        Image(systemName: course.symbol).foregroundStyle(.tint)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(course.name).font(.headline)
                             Text(course.kind == "project" ? "Project · " + course.domainType.displayName : course.domainType.displayName)
@@ -69,6 +70,7 @@ struct ClassesView: View {
         }
         .scrollContentBackground(.hidden)
         .background(themes.workspacePaper(scheme))
+        .tint(themes.workspaceAccent(scheme))
         .navigationTitle("Manage classes")
         .searchable(text: $searchText, prompt: "Search classes")
         .toolbar {

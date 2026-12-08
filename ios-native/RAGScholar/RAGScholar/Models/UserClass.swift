@@ -17,6 +17,11 @@ struct UserClass: Codable, Identifiable, Hashable {
     let createdAt: String?
     let updatedAt: String?
 
+    var symbol: String {
+        if kind == "project" { return "folder" }
+        return domainType == .general ? "book.closed" : domainType.icon
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, kind, description, documents
         case domainType = "domain_type"

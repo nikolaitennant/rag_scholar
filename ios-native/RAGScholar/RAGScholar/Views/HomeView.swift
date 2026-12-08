@@ -97,7 +97,7 @@ struct HomeView: View {
         .toolbar {
             if !sidebarVisible, let course = classManager.activeClass {
                 ToolbarItem(placement: .topBarLeading) {
-                    ClassSwitcherButton(title: course.name, action: openClasses)
+                    ClassSwitcherButton(title: course.name, symbolOnly: typeSize.isAccessibilitySize, action: openClasses)
                 }
             } else if !sidebarVisible && !chatManager.history(for: nil).isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
@@ -207,6 +207,8 @@ private struct HomeChatEntry: View {
     let supportsSwipe: Bool
     let open: () -> Void
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
 
     private var title: String {
         guard thread.classID == course.id else { return "Ask a question" }
@@ -217,18 +219,23 @@ private struct HomeChatEntry: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 14) {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .font(.title2.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "bubble.left.and.text.bubble.right")
+                        .font(.title2.weight(.medium)).accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.title3.weight(.semibold))
                     if supportsSwipe {
                         Text(direction == .leftToRight ? "Tap or swipe left" : "Tap or swipe right").font(.subheadline)
                     }
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.forward").font(.subheadline.bold()).accessibilityHidden(true)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward").font(.subheadline.bold()).accessibilityHidden(true)
+                }
             }
+            .foregroundStyle(scheme == .dark ? Color.black : .white)
             .padding(.horizontal, 17).padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

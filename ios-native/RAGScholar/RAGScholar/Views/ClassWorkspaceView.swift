@@ -371,12 +371,13 @@ private struct ChatPageSwipe: UIGestureRecognizerRepresentable {
 
 struct ClassSwitcherButton: View {
     let title: String
+    var symbolOnly = false
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
-            if typeSize.isAccessibilitySize {
+            if symbolOnly || typeSize.isAccessibilitySize {
                 Image(systemName: "sidebar.leading")
             } else {
                 HStack(spacing: 6) {

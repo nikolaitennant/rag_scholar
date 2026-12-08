@@ -7,6 +7,8 @@ struct ClassSidebar: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var search = ""
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
     @State private var renameTarget: ChatSession?
     @State private var deleteTarget: ChatSession?
     @State private var newName = ""
@@ -17,13 +19,6 @@ struct ClassSidebar: View {
     let isDrawer: Bool
     let navigate: (SidebarSelection) -> Void
     @AccessibilityFocusState private var headingFocused: Bool
-
-    init(selectedID: String?, unfiled: Bool, isDrawer: Bool, navigate: @escaping (SidebarSelection) -> Void) {
-        self.selectedID = selectedID
-        self.unfiled = unfiled
-        self.isDrawer = isDrawer
-        self.navigate = navigate
-    }
 
     private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var visibleClasses: [UserClass] {
@@ -36,119 +31,103 @@ struct ClassSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Classes").font(.system(.largeTitle, design: .serif).weight(.medium))
-                    .accessibilityAddTraits(.isHeader).accessibilityFocused($headingFocused)
-                Spacer()
-                if isDrawer {
-                    Button(action: { navigate(.close) }) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                        .accessibilityLabel("Close class list")
-                }
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) { title; headerActions }
+                    .padding(.horizontal, 18).padding(.top, 14)
+            } else {
+                HStack(spacing: 0) { title; Spacer(minLength: 4); headerActions }
+                    .padding(.leading, 22).padding(.trailing, 10).padding(.top, 14)
             }
-            .padding(.horizontal, 19).padding(.top, 8)
 
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                TextField("Find a class or chat", text: $search)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .accessibilityLabel("Find a class or chat")
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("Clear search")
+            if searching {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField("Find a class or chat", text: $search)
+                        .focused($searchFocused)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.search)
+                    if !search.isEmpty {
+                        Button("Clear search", systemImage: "xmark.circle.fill") { search = "" }
+                            .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(.primary.opacity(0.06), in: .capsule)
+                .padding(.horizontal, 14).padding(.top, 6)
             }
-            .font(.subheadline).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).frame(minHeight: 44)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal, 16).padding(.vertical, 8)
 
             List {
-                Section {
-                    Button(action: { navigate(.home) }) { Label("Home", systemImage: "house") }
-                        .accessibilityIdentifier("sidebar-home")
-                    Button(action: { navigate(.create) }) { Label("New class", systemImage: "plus") }
-                        .accessibilityIdentifier("create-class")
-                    ForEach(visibleClasses) { course in
-                        HStack(spacing: 2) {
-                            Button { navigate(.course(course)) } label: {
-                                HStack(spacing: 11) {
-                                    Image(systemName: course.kind == "project" ? "folder" : "book.closed")
-                                        .foregroundStyle(themes.workspaceAccent(scheme))
-                                    Text(course.name).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                                    Spacer(minLength: 0)
-                                    if course.id == selectedID {
-                                        Image(systemName: "checkmark").font(.caption.bold()).accessibilityHidden(true)
-                                    }
-                                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(course.name)
-                            .accessibilityAddTraits(course.id == selectedID ? .isSelected : [])
-                            Menu {
-                                Button("Add documents", systemImage: "doc.badge.plus") { navigate(.importReadings(course)) }
-                                Button("Edit class", systemImage: "pencil") { navigate(.edit(course)) }
-                            } label: {
-                                Image(systemName: "ellipsis").frame(width: 44, height: 44)
-                            }.accessibilityLabel("Options for " + course.name)
-                        }
-                        .listRowBackground(course.id == selectedID ? themes.workspaceAccent(scheme).opacity(0.12) : Color.clear)
-                    }
-                    if !chats.history(for: nil).isEmpty && query.isEmpty {
-                        Button(action: { navigate(.unfiled) }) { Label("Unfiled chats", systemImage: "tray") }
-                            .accessibilityAddTraits(unfiled ? .isSelected : [])
-                    }
+                ForEach(visibleClasses) { course in
+                    classRow(course)
                 }
-                .listRowBackground(Color.clear)
-
+                if !chats.history(for: nil).isEmpty && query.isEmpty {
+                    Button { navigate(.unfiled) } label: {
+                        Label("Unfiled chats", systemImage: "tray")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain).padding(.horizontal, 12)
+                    .accessibilityAddTraits(unfiled ? .isSelected : [])
+                    .listRowInsets(.init(top: 0, leading: 10, bottom: 0, trailing: 10))
+                }
                 if !visibleChats.isEmpty {
-                    Section(query.isEmpty ? "Recent chats" : "Matching chats") {
+                    Section {
                         ForEach(visibleChats) { session in
-                            Button {
-                                navigate(.chat(session))
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(session.name).lineLimit(typeSize.isAccessibilitySize ? nil : 2).foregroundStyle(.primary)
-                                    if !query.isEmpty, let name = classes.classes.first(where: { $0.id == session.classId })?.name {
-                                        Text(name).font(.caption).foregroundStyle(.secondary)
+                            Button { navigate(.chat(session)) } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "text.bubble").foregroundStyle(.secondary)
+                                        .frame(width: 22).accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(session.name).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                        if !query.isEmpty, let name = classes.classes.first(where: { $0.id == session.classId })?.name {
+                                            Text(name).font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
-                                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .contextMenu { chatActions(session) }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) { chatActions(session) }
                             .accessibilityAction(named: "Rename") { beginRename(session) }
                             .accessibilityAction(named: "Delete") { deleteTarget = session }
+                            .listRowInsets(.init(top: 0, leading: 22, bottom: 0, trailing: 18))
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
+                    } header: {
+                        Text(query.isEmpty ? "Recent chats" : "Matching chats")
+                            .font(.subheadline.weight(.semibold)).textCase(nil).foregroundStyle(.secondary)
+                            .padding(.leading, 6).accessibilityAddTraits(.isHeader)
                     }
-                    .listRowBackground(Color.clear)
+                    .listSectionSeparator(.hidden)
                 }
                 if !query.isEmpty && visibleClasses.isEmpty && visibleChats.isEmpty {
                     Text("No matching classes or chats").font(.subheadline).foregroundStyle(.secondary)
+                } else if classes.classes.isEmpty && !classes.isLoading && query.isEmpty {
+                    Button("Create your first class") { navigate(.create) }
                 }
                 if let error = chats.historyError {
-                    Section {
-                        Text(error).font(.footnote).foregroundStyle(.secondary)
-                        Button("Reload chats") { Task { await chats.refreshHistory() } }
-                    }
+                    Text(error).font(.footnote).foregroundStyle(.secondary)
+                    Button("Reload chats") { Task { await chats.refreshHistory() } }
                 }
             }
-            .listStyle(.sidebar).scrollContentBackground(.hidden)
+            .listStyle(.plain).scrollContentBackground(.hidden)
+            .listRowSpacing(0)
             .environment(\.defaultMinListRowHeight, 44)
+            .contentMargins(.top, 9, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await classes.fetchClasses(force: true); await chats.refreshHistory() }
 
-            HStack {
-                Button(action: { navigate(.settings) }) { Label("Settings", systemImage: "gearshape").frame(minHeight: 44) }
-                Spacer()
-                Menu {
-                    Button("Study progress", systemImage: "trophy") { navigate(.progress) }
-                    Button("Manage classes", systemImage: "folder.badge.gearshape") { navigate(.management) }
-                } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
-                .accessibilityLabel("More options")
-            }.padding(.horizontal, 18).padding(.vertical, 3)
+            Divider().padding(.horizontal, 18).accessibilityHidden(true)
+            Button { navigate(.management) } label: {
+                Label("Manage classes", systemImage: "slider.horizontal.3")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(.horizontal, 22).padding(.vertical, 3)
+            .accessibilityIdentifier("manage-classes")
         }
-        .background { if !isDrawer { themes.workspacePaper(scheme).ignoresSafeArea() } }
         .onAppear { if isDrawer { headingFocused = true } }
+        .onChange(of: searching) { _, active in searchFocused = active }
         .alert("Rename chat", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField("Chat name", text: $newName)
             Button("Cancel", role: .cancel) {}
@@ -169,6 +148,65 @@ struct ClassSidebar: View {
         } message: { Text(actionError ?? "") }
     }
 
+    private var title: some View {
+        Text("Classes").font(.title.bold())
+            .accessibilityAddTraits(.isHeader).accessibilityFocused($headingFocused)
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 0) {
+            Button {
+                searching.toggle()
+                if !searching { search = "" }
+            } label: {
+                Image(systemName: searching ? "magnifyingglass.circle.fill" : "magnifyingglass")
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(searching ? "Close search" : "Search classes and chats")
+            Button { navigate(.create) } label: {
+                Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("New class").accessibilityIdentifier("create-class")
+            if isDrawer {
+                Button { navigate(.close) } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("Close class list")
+            }
+        }
+        .font(.body.weight(.medium)).buttonStyle(.plain)
+    }
+
+    private func classRow(_ course: UserClass) -> some View {
+        let selected = course.id == selectedID
+        let accent = themes.workspaceAccent(scheme)
+        let symbol = course.kind == "project" ? "folder" : "book.closed"
+        return Button { navigate(.course(course)) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).symbolVariant(selected ? .fill : .none)
+                    .foregroundStyle(selected ? accent : .secondary)
+                    .frame(width: 22).accessibilityHidden(true)
+                Text(course.name).fontWeight(selected ? .semibold : .regular)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if selected { Image(systemName: "checkmark").font(.subheadline.bold()).foregroundStyle(accent).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 48)
+            .background(selected ? accent.opacity(scheme == .dark ? 0.23 : 0.12) : .clear,
+                        in: .rect(cornerRadius: 13))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(course.name).accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu {
+            Button("Add documents", systemImage: "doc.badge.plus") { navigate(.importReadings(course)) }
+            Button("Edit class", systemImage: "pencil") { navigate(.edit(course)) }
+        }
+        .accessibilityAction(named: "Add documents") { navigate(.importReadings(course)) }
+        .accessibilityAction(named: "Edit class") { navigate(.edit(course)) }
+        .listRowInsets(.init(top: 1, leading: 10, bottom: 1, trailing: 10))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+    }
+
     private func beginRename(_ item: ChatSession) { newName = item.name; renameTarget = item }
     @ViewBuilder private func chatActions(_ item: ChatSession) -> some View {
         Button("Rename", systemImage: "pencil") { beginRename(item) }
@@ -177,5 +215,5 @@ struct ClassSidebar: View {
 }
 
 enum SidebarSelection {
-    case course(UserClass), chat(ChatSession), edit(UserClass), importReadings(UserClass), unfiled, home, create, settings, progress, management, close
+    case course(UserClass), chat(ChatSession), edit(UserClass), importReadings(UserClass), unfiled, create, management, close
 }

@@ -7,13 +7,12 @@ private enum DocumentSort: String, CaseIterable { case uploadDate = "Date added"
 
 struct DocumentsView: View {
     let course: UserClass?
-    let isTab: Bool
+    let openClasses: () -> Void
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var documents: DocumentManager
     @EnvironmentObject private var classes: ClassManager
-    @Environment(\.dismiss) private var dismiss
     @State private var filter: DocumentFilter
     @State private var sort = DocumentSort.uploadDate
     @State private var search = ""
@@ -27,8 +26,8 @@ struct DocumentsView: View {
     @State private var excerpt: Document?
     @State private var previewAfterExcerpt: Document?
 
-    init(course: UserClass? = nil, isTab: Bool = false) {
-        self.isTab = isTab
+    init(course: UserClass?, openClasses: @escaping () -> Void) {
+        self.openClasses = openClasses
         self.course = course
         _filter = State(initialValue: course == nil ? .all : .currentClass)
     }
@@ -110,11 +109,11 @@ struct DocumentsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(themes.workspacePaper(scheme))
-        .navigationTitle("Documents").navigationBarTitleDisplayMode(isTab ? .large : .inline)
+        .navigationTitle("Library").navigationBarTitleDisplayMode(.large)
         .searchable(text: $search, prompt: "Search documents")
         .toolbar {
-            if !isTab {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .topBarLeading) {
+                ClassSwitcherButton(title: course?.name ?? "Choose class", action: openClasses)
             }
             if editing {
                 ToolbarItem(placement: .primaryAction) {
@@ -147,6 +146,12 @@ struct DocumentsView: View {
                     } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Document options")
                 }
             }
+        }
+        .onChange(of: course?.id) { _, id in
+            filter = id == nil ? .all : .currentClass
+            editing = false
+            selection.removeAll()
+            search = ""
         }
         .modifier(ClassReadingImporter(isPresented: $importing, course: course))
         .sheet(item: $preview) { DocumentPreviewView(document: $0) }
@@ -430,7 +435,7 @@ struct DocumentSummaryView: View {
 
 #if DEBUG
 #Preview {
-    DocumentsView()
+    DocumentsView(course: nil, openClasses: {})
         .environmentObject(ThemeManager.shared)
         .environmentObject(DocumentManager.preview)
         .environmentObject(ClassManager.preview)

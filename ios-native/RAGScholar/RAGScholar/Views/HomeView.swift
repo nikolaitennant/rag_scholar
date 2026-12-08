@@ -84,17 +84,22 @@ struct HomeView: View {
 
                 // Recent Chats Section
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text("Recent Chats").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        Spacer()
+                    let headingLayout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                        : AnyLayout(HStackLayout())
+                    headingLayout {
+                        Text("Recent chats").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        if !typeSize.isAccessibilitySize { Spacer() }
                         Button {
                             openNewChat()
                             HapticManager.shared.impact(.light)
                         } label: {
-                            Image(systemName: "square.and.pencil").frame(minWidth: 32, minHeight: 32)
+                            Label("New chat", systemImage: "square.and.pencil")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 3).frame(minHeight: 32)
                         }
                         .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
+                        .buttonBorderShape(.capsule)
                         .accessibilityLabel("Start a new chat")
                         .accessibilityIdentifier("home-new-chat")
                     }
@@ -150,11 +155,7 @@ struct HomeView: View {
         .searchToolbarBehavior(.minimize)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button(action: openClasses) {
-                    ClassSwitcherLabel(title: classManager.activeClass?.name ?? "Select class")
-                }
-                .accessibilityLabel("Switch class, " + (classManager.activeClass?.name ?? "Classes"))
-                .accessibilityIdentifier("class-switcher")
+                ClassSwitcherButton(title: classManager.activeClass?.name ?? "Choose class", action: openClasses)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "gearshape") { showSettings = true }

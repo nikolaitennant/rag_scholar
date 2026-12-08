@@ -13,7 +13,9 @@ struct ClassWorkspaceView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: WorkspaceTab = .home
     @State private var drawerOpen = false
-    @State private var wideSidebarVisible = true
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerTranslation: CGFloat = 0
+    @State private var wideVisibility: NavigationSplitViewVisibility = .all
+    @State private var chatOpen = false
     @State private var sheet: WorkspaceSheet?
     @State private var importing = false
     @State private var showingUnfiled = false
@@ -25,57 +27,14 @@ struct ClassWorkspaceView: View {
     var body: some View {
         GeometryReader { geometry in
             if widthClass == .regular && geometry.size.width >= 720 {
-                HStack(spacing: 0) {
-                    if wideSidebarVisible && tab != .classes {
-                        sidebar.frame(width: min(300, geometry.size.width * 0.32))
-                            .transition(reduceMotion ? .opacity : .move(edge: .leading))
-                        Divider()
-                    }
-                    tabs(wide: true)
-                }
+                tabs(wide: true)
             } else {
-                ZStack(alignment: .leading) {
-                    tabs(wide: false)
-                        .allowsHitTesting(!drawerOpen)
-                        .accessibilityElement(children: drawerOpen ? .ignore : .contain)
-                        .accessibilityHidden(drawerOpen)
-                    if !drawerOpen && tab != .classes {
-                        // Reserve the edge so opening the drawer can't also activate the control under a finger.
-                        Color.clear.frame(width: 20)
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 52)
-                            .accessibilityHidden(true)
-                    }
-                    if drawerOpen {
-                        Color.black.opacity(0.24).ignoresSafeArea()
-                            .onTapGesture { closeDrawer() }
-                            .accessibilityHidden(true)
-                        sidebar
-                            .frame(width: min(350, geometry.size.width * 0.86))
-                            .background {
-                                if reduceTransparency {
-                                    RoundedRectangle(cornerRadius: 28).fill(themes.workspacePaper(scheme))
-                                } else {
-                                    Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 28))
-                                }
-                            }
-                            .padding(.leading, 8)
-                            .padding(.vertical, 4)
-                            .transition(reduceMotion ? .opacity : .move(edge: .leading))
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("class-drawer")
-                            .accessibilityAddTraits(.isModal)
-                            .accessibilityAction(.escape) { closeDrawer() }
-                    }
-                }
-                .simultaneousGesture(edgeSwipe(width: geometry.size.width))
+                compactWorkspace(width: geometry.size.width)
             }
         }
         .tint(themes.workspaceAccent(scheme))
         .sheet(item: $sheet) { destination in
             switch destination {
-            case .documents:
-                NavigationStack { DocumentsView(course: course) }
             case .create:
                 ClassDetailsForm { select($0) }
             case .edit(let item):
@@ -84,10 +43,6 @@ struct ClassWorkspaceView: View {
                 NavigationStack {
                     ClassesView { select($0); sheet = nil }
                 }
-            case .settings:
-                SettingsView()
-            case .progress:
-                RewardsPopupView()
             }
         }
         .modifier(ClassReadingImporter(isPresented: $importing, course: course))
@@ -98,46 +53,107 @@ struct ClassWorkspaceView: View {
         }
         .onChange(of: classes.activeClass?.id) { _, _ in
             if !showingUnfiled { chats.showClass(course?.id) }
-            if course == nil && !showingUnfiled && tab == .chat { tab = .home }
+            if course == nil && !showingUnfiled { chatOpen = false }
         }
         .onChange(of: widthClass) { _, _ in drawerOpen = false }
     }
 
+    private func compactWorkspace(width: CGFloat) -> some View {
+        let panelWidth = min(350, width - 48)
+        let travel = panelWidth + 12
+        let position = min(travel, max(0, (drawerOpen ? travel : 0) + drawerTranslation))
+        let leading: CGFloat = direction == .leftToRight ? 1 : -1
+        return ZStack(alignment: .leading) {
+            tabs(wide: false)
+                .allowsHitTesting(!drawerOpen)
+                .accessibilityElement(children: drawerOpen ? .ignore : .contain)
+                .accessibilityHidden(drawerOpen)
+            if !drawerOpen && !(tab == .home && chatOpen) {
+                // Reserve the edge so a swipe can't also activate the Home control underneath.
+                Color.clear.frame(width: 20)
+                    .contentShape(Rectangle()).padding(.vertical, 52)
+                    .accessibilityHidden(true)
+            }
+            Color.black.opacity((scheme == .dark ? 0.25 : 0.14) * position / travel)
+                .ignoresSafeArea().onTapGesture { closeDrawer() }
+                .allowsHitTesting(drawerOpen).accessibilityHidden(true)
+            if drawerOpen || position > 0 {
+                sidebar(compact: true)
+                    .frame(width: panelWidth)
+                    .background {
+                        if reduceTransparency {
+                            RoundedRectangle(cornerRadius: 30).fill(Color(uiColor: .systemBackground))
+                        } else {
+                            // Neutral glass keeps the class names readable over every Home illustration.
+                            Color.clear.glassEffect(.regular.tint(Color(uiColor: .systemBackground).opacity(0.48)),
+                                                    in: .rect(cornerRadius: 30))
+                        }
+                    }
+                    .padding(.leading, 8).padding(.vertical, 6)
+                    .offset(x: (position - travel) * leading)
+                    .opacity(reduceMotion && !drawerOpen ? 0 : 1)
+                    .allowsHitTesting(drawerOpen)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("class-drawer")
+                    .accessibilityAddTraits(.isModal)
+                    .accessibilityHidden(!drawerOpen)
+                    .accessibilityAction(.escape) { closeDrawer() }
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
+            }
+        }
+        .simultaneousGesture(edgeSwipe(width: width))
+    }
+
     private func tabs(wide: Bool) -> some View {
         TabView(selection: $tab) {
-            NavigationStack {
-                HomeView(openClasses: { toggleSidebar(wide: wide) },
-                    createClass: { present(.create) }, addReadings: { importing = true },
-                    openNewChat: {
-                        guard let course else { present(.create); return }
-                        chats.newChat(in: course.id)
-                        navigate(to: .chat)
-                    }, openChat: open)
+            Tab("Home", systemImage: "house", value: WorkspaceTab.home) {
+                tabContent(wide: wide) {
+                    NavigationStack {
+                        HomeView(openClasses: { toggleSidebar(wide: wide) },
+                            createClass: { present(.create) }, addReadings: { importing = true },
+                            openNewChat: {
+                                guard let course else { present(.create); return }
+                                chats.newChat(in: course.id)
+                                openConversation()
+                            }, openChat: open)
+                        .navigationDestination(isPresented: $chatOpen) { workspace(wide: wide) }
+                    }
+                }
             }
-            .tabItem { Label("Home", systemImage: "house.fill") }.tag(WorkspaceTab.home)
-
-            NavigationStack { DocumentsView(course: course, isTab: true) }
-                .tabItem { Label("Docs", systemImage: "doc.fill") }.tag(WorkspaceTab.documents)
-
-            sidebar
-                .tabItem { Label("Classes", systemImage: "folder.fill") }.tag(WorkspaceTab.classes)
-
-            NavigationStack { workspace(wide: wide).toolbar(.hidden, for: .tabBar) }
-                .toolbar(.hidden, for: .tabBar)
-                .tabItem { Label("Chat", systemImage: "message.fill") }.tag(WorkspaceTab.chat)
+            Tab("Library", systemImage: "books.vertical", value: WorkspaceTab.library) {
+                tabContent(wide: wide) {
+                    NavigationStack {
+                        DocumentsView(course: classes.activeClass, openClasses: { toggleSidebar(wide: wide) })
+                    }
+                }
+            }
         }
         .tabViewStyle(.tabBarOnly)
-        .onChange(of: tab) { _, selected in
-            if selected == .home && showingUnfiled {
+        .onChange(of: chatOpen) { _, open in
+            if !open && showingUnfiled {
                 showingUnfiled = false
                 chats.showClass(classes.activeClass?.id)
             }
         }
     }
 
-    private func navigate(to destination: WorkspaceTab) {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { tab = destination }
+    @ViewBuilder
+    private func tabContent<Detail: View>(wide: Bool, @ViewBuilder detail: () -> Detail) -> some View {
+        if wide {
+            NavigationSplitView(columnVisibility: $wideVisibility) {
+                sidebar(compact: false).navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 340)
+            } detail: {
+                detail()
+            }
+            .navigationSplitViewStyle(.balanced)
+        } else {
+            detail()
+        }
+    }
+
+    private func openConversation() {
+        tab = .home
+        chatOpen = true
     }
 
     private func open(_ session: ChatSession) {
@@ -151,14 +167,14 @@ struct ClassWorkspaceView: View {
         }
         chats.open(session)
         closeDrawer()
-        navigate(to: .chat)
+        openConversation()
     }
 
     private func workspace(wide: Bool) -> some View {
         Group {
             if course != nil || showingUnfiled {
                 if chats.active.classID == course?.id {
-                    ChatView(thread: chats.active, course: course, showRecentChats: !wide || !wideSidebarVisible,
+                    ChatView(thread: chats.active, course: course, showRecentChats: !wide || wideVisibility == .detailOnly,
                         addDocuments: { importing = true },
                         openSession: { chats.open($0) })
                         .id(chats.active.id)
@@ -185,52 +201,34 @@ struct ClassWorkspaceView: View {
         .background(themes.workspacePaper(scheme))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Back to Home", systemImage: "chevron.backward") { navigate(to: .home) }
-                    .labelStyle(.iconOnly)
-                    .accessibilityIdentifier("back-home")
-            }
             ToolbarItem(placement: .principal) {
-                Button(action: { toggleSidebar(wide: wide) }) {
-                    ClassSwitcherLabel(title: classTitle)
-                }
-                .foregroundStyle(.primary)
-                .accessibilityLabel("Switch class, " + classTitle)
-                .accessibilityIdentifier("class-switcher")
-                .accessibilityFocused($classButtonFocused)
+                ClassSwitcherButton(title: classTitle, action: { toggleSidebar(wide: wide) })
+                    .accessibilityFocused($classButtonFocused)
             }
-            if course != nil || showingUnfiled {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Documents", systemImage: "books.vertical") { sheet = .documents }
-                        .labelStyle(.iconOnly)
-                        .accessibilityIdentifier("class-documents")
-                    if course != nil {
-                        NewConversationButton(thread: chats.active) { chats.newChat(in: course?.id) }
-                    }
+            if course != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NewConversationButton(thread: chats.active) { chats.newChat(in: course?.id) }
                 }
             }
         }
     }
 
-    private var sidebar: some View {
-        ClassSidebar(selectedID: course?.id, unfiled: showingUnfiled, isDrawer: drawerOpen) { destination in
+    private func sidebar(compact: Bool) -> some View {
+        ClassSidebar(selectedID: course?.id, unfiled: showingUnfiled, isDrawer: compact) { destination in
             switch destination {
             case .course(let item): select(item)
-            case .home: closeDrawer(); navigate(to: .home)
             case .chat(let session): open(session)
             case .unfiled:
                 showingUnfiled = true
                 chats.showClass(nil)
                 closeDrawer()
-                navigate(to: .chat)
+                openConversation()
             case .create: present(.create)
             case .edit(let item): present(.edit(item))
             case .importReadings(let item):
                 select(item)
                 importing = true
             case .management: present(.management)
-            case .settings: present(.settings)
-            case .progress: present(.progress)
             case .close: closeDrawer()
             }
         }
@@ -239,7 +237,6 @@ struct ClassWorkspaceView: View {
     private func select(_ item: UserClass) {
         showingUnfiled = false
         classes.selectClass(item)
-        if tab == .classes { navigate(to: .home) }
         chats.showClass(item.id)
         closeDrawer()
     }
@@ -251,7 +248,7 @@ struct ClassWorkspaceView: View {
 
     private func toggleSidebar(wide: Bool) {
         if wide {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { wideSidebarVisible.toggle() }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { wideVisibility = wideVisibility == .detailOnly ? .all : .detailOnly }
         } else if drawerOpen {
             closeDrawer()
         } else {
@@ -261,52 +258,71 @@ struct ClassWorkspaceView: View {
 
     private func openDrawer() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { drawerOpen = true }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.26, extraBounce: 0)) { drawerOpen = true }
     }
 
     private func closeDrawer() {
         guard drawerOpen else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { drawerOpen = false }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.23, extraBounce: 0)) { drawerOpen = false }
         classButtonFocused = true
     }
 
     private func edgeSwipe(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 28).onEnded { drag in
-            let sign: CGFloat = direction == .leftToRight ? 1 : -1
-            let distance = drag.translation.width * sign
-            let start = sign == 1 ? drag.startLocation.x : width - drag.startLocation.x
-            guard abs(distance) > 65, abs(distance) > abs(drag.translation.height) * 1.8 else { return }
-            if drawerOpen {
-                if distance < 0 { closeDrawer() }
-            } else if start < 28 && distance > 0 && tab != .classes {
-                openDrawer()
-            } else if tab == .home && distance < -95, course != nil {
-                navigate(to: .chat)
-            } else if tab == .chat && distance > 95 {
-                navigate(to: .home)
+        DragGesture(minimumDistance: 14)
+            .updating($drawerTranslation) { drag, translation, _ in
+                guard !reduceMotion, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
+                let leading: CGFloat = direction == .leftToRight ? 1 : -1
+                let distance = drag.translation.width * leading
+                let start = leading == 1 ? drag.startLocation.x : width - drag.startLocation.x
+                if drawerOpen {
+                    translation = min(0, distance)
+                } else if start < 28 && !(tab == .home && chatOpen) {
+                    translation = max(0, distance)
+                }
             }
-        }
+            .onEnded { drag in
+                let sign: CGFloat = direction == .leftToRight ? 1 : -1
+                let distance = drag.translation.width * sign
+                let start = sign == 1 ? drag.startLocation.x : width - drag.startLocation.x
+                guard abs(distance) > 65, abs(distance) > abs(drag.translation.height) * 1.8 else { return }
+                if drawerOpen {
+                    if distance < 0 { closeDrawer() }
+                } else if tab == .home && chatOpen {
+                    // An edge swipe belongs to the navigation stack's interactive back gesture.
+                    if start > 28 && distance > 95 { chatOpen = false }
+                } else if start < 28 && distance > 0 {
+                    openDrawer()
+                } else if tab == .home && distance < -95 && course != nil {
+                    openConversation()
+                }
+            }
     }
 }
 
-struct ClassSwitcherLabel: View {
+struct ClassSwitcherButton: View {
     let title: String
+    let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            Image(systemName: "sidebar.leading")
-        } else {
-            HStack(spacing: 4) {
-                Text(title).font(.headline).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+        Button(action: action) {
+            if typeSize.isAccessibilitySize {
+                Image(systemName: "sidebar.leading")
+            } else {
+                HStack(spacing: 6) {
+                    Text(title).font(.headline).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
             }
         }
+        .foregroundStyle(.primary)
+        .accessibilityLabel("Switch class, " + title)
+        .accessibilityIdentifier("class-switcher")
     }
 }
 
 private enum WorkspaceTab: Hashable {
-    case home, documents, classes, chat
+    case home, library
 }
 
 private struct NewConversationButton: View {
@@ -323,15 +339,12 @@ private struct NewConversationButton: View {
 }
 
 private enum WorkspaceSheet: Identifiable {
-    case documents, create, edit(UserClass), management, settings, progress
+    case create, edit(UserClass), management
     var id: String {
         switch self {
-        case .documents: return "documents"
         case .edit(let course): return "edit-" + course.id
         case .create: return "create"
         case .management: return "management"
-        case .settings: return "settings"
-        case .progress: return "progress"
         }
     }
 }

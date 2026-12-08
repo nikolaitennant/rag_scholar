@@ -17,9 +17,7 @@ struct ThemeShopView: View {
     @EnvironmentObject private var manager: ThemeManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var previewID: String?
-    @State private var saving = false
-    @State private var notice: String?
+    @State private var preview: StudyTheme?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -28,13 +26,14 @@ struct ThemeShopView: View {
                     Label("Themes unavailable", systemImage: "wifi.exclamationmark")
                 } description: { Text(error) } actions: { Button("Try again") { manager.retry() } }
             } else if let wallet = manager.wallet,
-                      let picked = StudyTheme.catalogue.first(where: { $0.id == (previewID ?? wallet.active) }) {
+                      let picked = StudyTheme.catalogue.first(where: { $0.id == wallet.active }) {
                 VStack(alignment: .leading, spacing: 0) {
                     ThemeArtwork(theme: picked)
                     VStack(alignment: .leading, spacing: 12) {
                         Text(picked.name)
                             .font(.system(.title, design: .serif).weight(.medium))
-                        themeAction(picked, wallet)
+                        Label("Current theme", systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(picked.accent(scheme))
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,7 +42,7 @@ struct ThemeShopView: View {
                 .clipShape(.rect(cornerRadius: 16))
                 .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(picked.accent(scheme).opacity(0.25)) }
 
-                LabeledContent("Your collection") {
+                LabeledContent("Study themes") {
                     Label("\(wallet.remaining) points", systemImage: "sparkle").font(.subheadline.weight(.medium))
                 }
                 .font(.headline)
@@ -53,8 +52,7 @@ struct ThemeShopView: View {
                                           count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 16) {
                     ForEach(StudyTheme.catalogue) { theme in
                         Button {
-                            previewID = theme.id
-                            notice = nil
+                            preview = theme
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 ThemeArtwork(theme: theme)
@@ -74,7 +72,6 @@ struct ThemeShopView: View {
                         .accessibilityAddTraits(picked.id == theme.id ? .isSelected : [])
                     }
                 }
-                if let notice { Text(notice).font(.footnote).accessibilityAddTraits(.updatesFrequently) }
                 Divider()
                 DisclosureGroup("How to earn points") {
                     VStack(spacing: 10) {
@@ -91,6 +88,11 @@ struct ThemeShopView: View {
             }
         }
         .frame(maxWidth: 640, alignment: .leading)
+        .sheet(item: $preview) { theme in
+            StudyThemePreview(theme: theme)
+                .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
     }
 
     private func status(_ theme: StudyTheme, _ wallet: StudyThemeWallet) -> String {
@@ -100,29 +102,57 @@ struct ThemeShopView: View {
         return "\(theme.price) points"
     }
 
-    @ViewBuilder
-    private func themeAction(_ theme: StudyTheme, _ wallet: StudyThemeWallet) -> some View {
-        let owned = theme.price == 0 || wallet.owned.contains(theme.id)
-        if wallet.active == theme.id {
-            Label("Current theme", systemImage: "checkmark.circle.fill")
-                .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent(scheme))
-        } else if !owned && theme.price > wallet.remaining {
-            Label("Earn \(theme.price - wallet.remaining) more points to unlock", systemImage: "lock")
-                .font(.subheadline).foregroundStyle(.secondary)
-        } else {
-            Button {
-                saving = true
-                Task {
-                    defer { saving = false }
-                    do { try await manager.choose(theme.id) }
-                    catch { notice = error.localizedDescription }
+}
+
+private struct StudyThemePreview: View {
+    let theme: StudyTheme
+    @EnvironmentObject private var manager: ThemeManager
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+    @State private var notice: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    ThemeArtwork(theme: theme, ratio: 2.4).clipShape(.rect(cornerRadius: 16))
+                    Text(theme.name).font(.system(.title, design: .serif).weight(.medium))
+                        .accessibilityAddTraits(.isHeader)
+                    if let wallet = manager.wallet {
+                        if wallet.active == theme.id {
+                            Label("Current theme", systemImage: "checkmark.circle.fill").foregroundStyle(.tint)
+                        } else if !wallet.owned.contains(theme.id) && theme.price > wallet.remaining {
+                            Label("Earn \(theme.price - wallet.remaining) more points to unlock", systemImage: "lock")
+                        } else {
+                            let owned = theme.price == 0 || wallet.owned.contains(theme.id)
+                            Button {
+                                saving = true
+                                Task {
+                                    defer { saving = false }
+                                    do { try await manager.choose(theme.id); dismiss() }
+                                    catch { notice = error.localizedDescription }
+                                }
+                            } label: {
+                                Text(saving ? "Saving…" : owned ? "Use this theme" : "Unlock for \(theme.price) points")
+                                    .frame(minHeight: 30)
+                            }
+                            .buttonStyle(.glassProminent).controlSize(.large).disabled(saving)
+                            .accessibilityLabel(owned ? "Use \(theme.name)" : "Unlock \(theme.name) for \(theme.price) points")
+                        }
+                    }
+                    if let notice { Text(notice).font(.footnote).accessibilityAddTraits(.updatesFrequently) }
                 }
-            } label: {
-                Text(saving ? "Saving…" : owned ? "Use this theme" : "Unlock for \(theme.price) points")
-                    .font(.subheadline.weight(.semibold)).frame(minHeight: 32)
+                .padding().frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered).tint(theme.accent(scheme)).disabled(saving)
-            .accessibilityLabel(owned ? "Use \(theme.name)" : "Unlock \(theme.name) for \(theme.price) points")
+            .background(theme.paper(scheme))
+            .tint(theme.accent(scheme))
+            .navigationTitle("Theme preview").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly)
+                }
+            }
         }
     }
 }

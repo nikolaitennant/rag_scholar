@@ -13,6 +13,7 @@ struct ContentView: View {
     @EnvironmentObject var classManager: ClassManager
     @EnvironmentObject var documentManager: DocumentManager
     @EnvironmentObject var rewardsManager: RewardsManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasInitiallyFetched = false
 
     @State private var showReader = false
@@ -31,14 +32,11 @@ struct ContentView: View {
             } else if authManager.isAuthenticated {
                 ClassWorkspaceView().id(authManager.user?.uid)
             } else {
-                VStack(spacing: 0) {
-                    LoginView()
-                    Button("Try the document reader") { showReader = true }.padding(.bottom, 12)
-                }
+                LoginView(openReader: { showReader = true })
             }
         }
-        .animation(.easeInOut, value: authManager.isAuthenticated)
-        .animation(.easeInOut, value: classManager.classes.isEmpty)
+        .animation(reduceMotion ? nil : .easeInOut, value: authManager.isAuthenticated)
+        .animation(reduceMotion ? nil : .easeInOut, value: classManager.classes.isEmpty)
         .task {
             // Only fetch once on initial load
             if authManager.isAuthenticated && !hasInitiallyFetched {

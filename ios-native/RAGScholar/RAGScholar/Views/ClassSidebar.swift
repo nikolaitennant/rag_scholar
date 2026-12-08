@@ -5,6 +5,7 @@ struct ClassSidebar: View {
     @EnvironmentObject private var chats: ChatManager
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var search = ""
     @State private var renameTarget: ChatSession?
     @State private var deleteTarget: ChatSession?
@@ -41,7 +42,7 @@ struct ClassSidebar: View {
                 Spacer()
                 if isDrawer {
                     Button(action: { navigate(.close) }) { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                        .foregroundStyle(.secondary).accessibilityLabel("Close class list")
+                        .accessibilityLabel("Close class list")
                 }
             }
             .padding(.horizontal, 19).padding(.top, 8)
@@ -90,13 +91,14 @@ struct ClassSidebar: View {
                                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
                             }.accessibilityLabel("Options for " + course.name)
                         }
-                        .listRowBackground(course.id == selectedID ? themes.workspaceAccent(scheme).opacity(0.10) : Color.clear)
+                        .listRowBackground(course.id == selectedID ? themes.workspaceAccent(scheme).opacity(0.12) : Color.clear)
                     }
                     if !chats.history(for: nil).isEmpty && query.isEmpty {
                         Button(action: { navigate(.unfiled) }) { Label("Unfiled chats", systemImage: "tray") }
                             .accessibilityAddTraits(unfiled ? .isSelected : [])
                     }
                 }
+                .listRowBackground(Color.clear)
 
                 if !visibleChats.isEmpty {
                     Section(query.isEmpty ? "Recent chats" : "Matching chats") {
@@ -105,7 +107,7 @@ struct ClassSidebar: View {
                                 navigate(.chat(session))
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(session.name).lineLimit(2).foregroundStyle(.primary)
+                                    Text(session.name).lineLimit(typeSize.isAccessibilitySize ? nil : 2).foregroundStyle(.primary)
                                     if !query.isEmpty, let name = classes.classes.first(where: { $0.id == session.classId })?.name {
                                         Text(name).font(.caption).foregroundStyle(.secondary)
                                     }
@@ -118,6 +120,7 @@ struct ClassSidebar: View {
                             .accessibilityAction(named: "Delete") { deleteTarget = session }
                         }
                     }
+                    .listRowBackground(Color.clear)
                 }
                 if !query.isEmpty && visibleClasses.isEmpty && visibleChats.isEmpty {
                     Text("No matching classes or chats").font(.subheadline).foregroundStyle(.secondary)
@@ -129,12 +132,11 @@ struct ClassSidebar: View {
                     }
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden)
+            .listStyle(.sidebar).scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 44)
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await classes.fetchClasses(force: true); await chats.refreshHistory() }
 
-            Divider()
             HStack {
                 Button(action: { navigate(.settings) }) { Label("Settings", systemImage: "gearshape").frame(minHeight: 44) }
                 Spacer()
@@ -145,7 +147,7 @@ struct ClassSidebar: View {
                 .accessibilityLabel("More options")
             }.padding(.horizontal, 18).padding(.vertical, 3)
         }
-        .background(themes.workspacePaper(scheme))
+        .background { if !isDrawer { themes.workspacePaper(scheme).ignoresSafeArea() } }
         .onAppear { if isDrawer { headingFocused = true } }
         .alert("Rename chat", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField("Chat name", text: $newName)

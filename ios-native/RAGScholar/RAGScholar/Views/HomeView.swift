@@ -29,7 +29,6 @@ struct HomeView: View {
     @AppStorage("userTimezone") private var timeZone = ""
     @State private var showSettings = false
     @State private var searchText = ""
-    @State private var isSearchActive = false
     @State private var showRewardsPopup = false
 
     var body: some View {
@@ -72,36 +71,32 @@ struct HomeView: View {
                 // Learning Progress Card
                 if let stats = rewardsManager.userStats {
                     LearningProgressCard(stats: stats, nextAchievement: rewardsManager.lockedAchievements.first?.name)
-                        .padding(.horizontal)
-                        .onTapGesture { showRewardsPopup = true; HapticManager.shared.impact(.light) }
-                        .accessibilityElement(children: .combine)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            showRewardsPopup = true
+                            HapticManager.shared.impact(.light)
+                        }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { showRewardsPopup = true }
+                        .accessibilityIdentifier("learning-progress")
+                        .padding(.horizontal)
                 }
 
                 // Recent Chats Section
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("Recent Chats")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-
+                        Text("Recent Chats").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                         Spacer()
-
-                        GlassEffectContainer {
-                            Button(action: {
-                                openNewChat()
-                                HapticManager.shared.impact(.light)
-                            }) {
-                                Image(systemName: "square.and.pencil")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .padding(10)
-                            }
-                            .glassEffect(in: Circle())
-                            .accessibilityLabel("Start a new chat")
-                            .accessibilityIdentifier("home-new-chat")
+                        Button {
+                            openNewChat()
+                            HapticManager.shared.impact(.light)
+                        } label: {
+                            Image(systemName: "square.and.pencil").frame(minWidth: 32, minHeight: 32)
                         }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Start a new chat")
+                        .accessibilityIdentifier("home-new-chat")
                     }
                     .padding(.horizontal)
 
@@ -151,87 +146,19 @@ struct HomeView: View {
         }
         .background(themeManager.workspacePaper(colorScheme))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search chats")
+        .searchToolbarBehavior(.minimize)
         .toolbar {
-            if isSearchActive {
-                // Search mode - hide default items
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 8) {
-                        GlassEffectContainer {
-                            HStack(spacing: 0) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                    .padding(.leading, 16)
-
-                                TextField("Search chats...", text: $searchText)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 17, weight: .regular))
-                                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .tint(themeManager.workspaceAccent(colorScheme))
-                                    .padding(.horizontal, 12)
-
-                                if !searchText.isEmpty {
-                                    Button {
-                                        searchText = ""
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill")
-                                            .font(.system(size: 16))
-                                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                    }
-                                    .padding(.trailing, 16)
-                                } else {
-                                    Spacer()
-                                        .frame(width: 16)
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .glassEffect(in: Capsule())
-                        }
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                    }
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: openClasses) {
+                    ClassSwitcherLabel(title: classManager.activeClass?.name ?? "Select class")
                 }
-
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        withAnimation {
-                            isSearchActive = false
-                            searchText = ""
-                        }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                    }
-                }
-            } else {
-                // Normal mode - class dropdown, search icon, settings
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: openClasses) {
-                        if typeSize.isAccessibilitySize {
-                            Image(systemName: "folder")
-                        } else {
-                            HStack(spacing: 4) {
-                                Text(classManager.activeClass?.name ?? "Select Class").lineLimit(1)
-                                Image(systemName: "chevron.down")
-                            }
-                            .frame(maxWidth: 180, alignment: .leading)
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                    }
-                    .accessibilityLabel("Switch class, " + (classManager.activeClass?.name ?? "Classes"))
-                    .accessibilityIdentifier("class-switcher")
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Search", systemImage: "magnifyingglass") {
-                        withAnimation { isSearchActive = true }
-                    }.labelStyle(.iconOnly)
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Settings", systemImage: "gearshape") { showSettings = true }
-                        .labelStyle(.iconOnly)
-                }
+                .accessibilityLabel("Switch class, " + (classManager.activeClass?.name ?? "Classes"))
+                .accessibilityIdentifier("class-switcher")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "gearshape") { showSettings = true }
+                    .labelStyle(.iconOnly)
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -300,93 +227,43 @@ struct HomeView: View {
 // MARK: - Learning Progress Card
 
 struct LearningProgressCard: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
     let stats: UserStats
     let nextAchievement: String?
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Header with title and star/points in top right
-            HStack {
-                Text("Learning Progress")
-                    .font(.system(size: 17, weight: .semibold, design: .default))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
-
-                Spacer()
-
+        VStack(alignment: .leading, spacing: 12) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout {
+                Text("Learning Progress").font(.headline)
+                if !typeSize.isAccessibilitySize { Spacer() }
                 HStack(spacing: 6) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.yellow)
-                            .shadow(color: .yellow.opacity(0.6), radius: 4, x: 0, y: 0) // Yellow glow
-
-                        Text("\(stats.totalPoints) pts")
-                            .font(.system(size: 15, weight: .semibold, design: .default))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                    }
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.4))
+                    Label("\(stats.totalPoints) pts", systemImage: "star.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
             }
-            
-            // Next achievement and progress
-            VStack(alignment: .leading, spacing: 8) {
-                // Next achievement line with achievements unlocked on far right
-                HStack {
-                    if let nextAchievement {
-                        Text("Next: \(nextAchievement)").font(.subheadline).foregroundStyle(.secondary)
-                    } else if stats.totalAchievements > 0 && stats.achievementsUnlocked == stats.totalAchievements {
-                        Text("All earned").font(.subheadline).foregroundStyle(.secondary)
-                    }
 
-                    Spacer()
-
-                    Text("\(stats.achievementsUnlocked)/\(stats.totalAchievements) achievements")
-                        .font(.system(size: 14, weight: .regular, design: .default))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.65) : .black.opacity(0.6))
+            layout {
+                if let nextAchievement {
+                    Text("Next: \(nextAchievement)")
+                } else if stats.totalAchievements > 0 && stats.achievementsUnlocked == stats.totalAchievements {
+                    Text("All earned")
                 }
-
-                // Progress Bar - shows total points out of all possible points
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        // Track
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color(red: 0.16, green: 0.16, blue: 0.18)) // #2A2A2D
-                            .frame(height: 6)
-
-                        // Progress Fill - blueish to purple gradient based on total points
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(
-                                LinearGradient(
-                                    colors: themeManager.selectedTheme.map { [$0.accent(colorScheme).opacity(0.75), $0.accent(colorScheme)] }
-                                        ?? [Color(red: 0.3, green: 0.6, blue: 1), Color(red: 0.6, green: 0.4, blue: 1)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: geometry.size.width * stats.progressToTotalPoints, height: 6)
-                            .animation(.easeInOut(duration: 0.3), value: stats.progressToTotalPoints)
-                    }
-                }
-                .frame(height: 6)
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Text("\(stats.achievementsUnlocked)/\(stats.totalAchievements) achievements")
             }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+
+            ProgressView(value: min(1, max(0, stats.progressToTotalPoints)))
+                .accessibilityHidden(true)
         }
-        .padding(20)
-        .background(themeManager.selectedTheme?.paper(colorScheme) ?? (colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : .white))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.white.opacity(0.1), lineWidth: 1) // Light grey faint border
-        )
-        .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4) // Depth effect - outer shadow
-        .shadow(color: .white.opacity(0.02), radius: 1, x: 0, y: -1) // Depth effect - inner highlight
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.background.secondary, in: .rect(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
     }
-    
-
 }
 
 // MARK: - Chat List Item
@@ -399,27 +276,23 @@ struct ChatListItem: View {
     let onEdit: () -> Void
     let onSaveEdit: () -> Void
     let onDelete: () -> Void
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bubble.left.fill")
-                .font(.title3)
-                .foregroundColor(.purple.opacity(0.8))
+            Image(systemName: "bubble.left").font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
 
             if isEditing {
                 TextField("Chat name", text: $editedName)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
+                    .font(.body.weight(.medium)).foregroundStyle(.primary)
                     .onSubmit {
                         onSaveEdit()
                     }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.name)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                        .lineLimit(1)
+                        .font(.body.weight(.medium)).foregroundStyle(.primary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
 
                     HStack(spacing: 12) {
                         if let count = session.messageCount {
@@ -430,24 +303,18 @@ struct ChatListItem: View {
                             Text(formatTimestamp(updatedAt))
                         }
                     }
-                    .font(.system(size: 13))
-                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
+                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
 
             Spacer()
 
             if !isEditing {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14))
-                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.25))
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-        )
+        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16))
         .contentShape(Rectangle())
         .onTapGesture {
             if !isEditing {
@@ -476,24 +343,8 @@ struct ChatListItem: View {
 // MARK: - Empty State
 
 struct EmptyChatState: View {
-    @Environment(\.colorScheme) var colorScheme
-
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 48))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.25))
-
-            Text("No chats yet")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-
-            Text("Start a new chat to begin learning")
-                .font(.system(size: 14))
-                .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.35))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 100)
-        .padding(.bottom, 40)
+        ContentUnavailableView("No chats yet", systemImage: "bubble.left.and.bubble.right",
+            description: Text("Start a chat to ask about your class readings."))
     }
 }

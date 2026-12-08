@@ -25,7 +25,13 @@ struct SettingsView: View {
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(name).font(.headline)
-                                if let email = auth.user?.email { Text(email).font(.subheadline).foregroundStyle(.secondary) }
+                                if let email = auth.user?.email {
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(email).fixedSize(horizontal: true, vertical: false)
+                                        Text("Account details")
+                                    }
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                }
                             }
                         }.padding(.vertical, 4)
                     }
@@ -36,6 +42,7 @@ struct SettingsView: View {
                         ScrollView {
                             ThemeShopView().padding().frame(maxWidth: .infinity)
                         }
+                        .background(themes.workspacePaper(scheme))
                         .navigationTitle("Themes")
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
@@ -79,6 +86,8 @@ struct SettingsView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(themes.workspacePaper(scheme))
             .task(id: auth.user?.uid) {
                 guard let uid = auth.user?.uid else { return }
                 let original = timeZone

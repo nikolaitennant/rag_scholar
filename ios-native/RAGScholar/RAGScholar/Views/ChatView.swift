@@ -10,6 +10,7 @@ struct ChatView: View {
     @EnvironmentObject private var documents: DocumentManager
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var writing: Bool
     @State private var selectedReading: Document?
@@ -22,82 +23,95 @@ struct ChatView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if thread.isLoading && thread.messages.isEmpty {
-                            ProgressView("Opening conversation").frame(maxWidth: .infinity).padding(.top, 32)
-                        } else if thread.messages.isEmpty && thread.sessionID == nil {
-                            classStart
-                        } else {
-                            if thread.olderPage != nil {
-                                Button("Show earlier messages") { Task { await chats.loadMessages(in: thread, earlier: true) } }
-                                    .disabled(thread.isLoading)
-                            }
-                            ForEach(thread.messages) { message in MessageBubble(message: message).id(message.id) }
-                            if thread.isSending {
-                                ProgressView("Checking your readings…").font(.footnote).padding(.vertical, 6)
-                            }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if thread.isLoading && thread.messages.isEmpty {
+                        ProgressView("Opening conversation").frame(maxWidth: .infinity).padding(.top, 32)
+                    } else if thread.messages.isEmpty && thread.sessionID == nil {
+                        classStart
+                    } else {
+                        if thread.olderPage != nil {
+                            Button("Show earlier messages") { Task { await chats.loadMessages(in: thread, earlier: true) } }
+                                .disabled(thread.isLoading)
                         }
-                        if let error = thread.error {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(error).font(.callout).foregroundStyle(.secondary)
-                                if thread.sessionID != nil && !thread.loaded {
-                                    Button("Reload conversation") { Task { await chats.loadMessages(in: thread) } }
-                                }
-                            }.accessibilityElement(children: .contain)
+                        ForEach(thread.messages) { message in MessageBubble(message: message).id(message.id) }
+                        if thread.isSending {
+                            ProgressView("Checking your readings…").font(.footnote).padding(.vertical, 6)
                         }
-                        Color.clear.frame(height: 1).id("latest")
                     }
-                    .frame(maxWidth: 740, alignment: .leading)
-                    .padding(.horizontal, 18).padding(.vertical, 14)
-                    .frame(maxWidth: .infinity)
+                    if let error = thread.error {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(error).font(.callout).foregroundStyle(.secondary)
+                            if thread.sessionID != nil && !thread.loaded {
+                                Button("Reload conversation") { Task { await chats.loadMessages(in: thread) } }
+                            }
+                        }.accessibilityElement(children: .contain)
+                    }
+                    Color.clear.frame(height: 1).id("latest")
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .onAppear { if !thread.messages.isEmpty { proxy.scrollTo("latest", anchor: .bottom) } }
-                .onChange(of: thread.messages.last?.id) { previous, newest in
-                    guard newest != nil else { return }
-                    if previous == nil || reduceMotion { proxy.scrollTo("latest", anchor: .bottom) }
-                    else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("latest", anchor: .bottom) } }
-                }
+                .frame(maxWidth: 740, alignment: .leading)
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
             }
-            if documents.isUploading { ProgressView("Adding your document…").font(.footnote).padding(.vertical, 4) }
-            Divider()
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear { if !thread.messages.isEmpty { proxy.scrollTo("latest", anchor: .bottom) } }
+            .onChange(of: thread.messages.last?.id) { previous, newest in
+                guard newest != nil else { return }
+                if previous == nil || reduceMotion { proxy.scrollTo("latest", anchor: .bottom) }
+                else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("latest", anchor: .bottom) } }
+            }
+        }
+        .safeAreaBar(edge: .bottom) {
+            VStack(spacing: 3) {
+                if documents.isUploading {
+                    ProgressView("Adding your document…").font(.footnote)
+                }
+                composer
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+        .background(themes.workspacePaper(scheme))
+        .sheet(item: $selectedReading) { DocumentPreviewView(document: $0) }
+    }
+
+    private var composer: some View {
+        GlassEffectContainer(spacing: 5) {
             HStack(alignment: .bottom, spacing: 9) {
                 if course != nil {
-                    Button { writing = false; addDocuments() } label: {
-                        Image(systemName: "plus").font(.title3).frame(width: 44, height: 44)
-                            .background(.quaternary, in: Circle())
+                    Button {
+                        writing = false
+                        addDocuments()
+                    } label: {
+                        Image(systemName: "plus").frame(minWidth: 32, minHeight: 32)
                     }
-                    .accessibilityLabel("Add documents").accessibilityIdentifier("composer-add")
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .accessibilityLabel("Add documents")
+                    .accessibilityIdentifier("composer-add")
                 }
-                HStack(alignment: .bottom, spacing: 6) {
-                    TextField("Ask your class…", text: Binding(get: { thread.draft }, set: { chats.setDraft($0, in: thread) }),
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField(typeSize.isAccessibilitySize ? "Ask…" : "Ask your class…", text: Binding(get: { thread.draft }, set: { chats.setDraft($0, in: thread) }),
                               axis: .vertical)
                         .accessibilityLabel("Ask your class")
                         .accessibilityIdentifier("class-question")
                         .focused($writing).lineLimit(1...5).font(.body)
-                        .padding(.leading, 14).padding(.vertical, 11)
-                    Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 16).padding(.vertical, 12)
                     Button {
                         writing = false
                         Task { await chats.send(in: thread, course: course) }
                     } label: {
                         Image(systemName: "arrow.up.circle.fill").font(.title)
                             .foregroundStyle(canSend ? themes.workspaceAccent(scheme) : .secondary)
-                            .frame(width: 44, height: 44)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
-                    .disabled(!canSend).accessibilityLabel("Send question")
+                    .buttonStyle(.plain).disabled(!canSend)
+                    .accessibilityLabel("Send question")
                 }
-                .background(.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 22))
-                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.16)) }
+                .glassEffect(.regular, in: .rect(cornerRadius: 24))
             }
-            .frame(maxWidth: 740)
-            .padding(.horizontal, 12).padding(.vertical, 8)
         }
-        .background(themes.workspacePaper(scheme))
-        .sheet(item: $selectedReading) { DocumentPreviewView(document: $0) }
+        .frame(maxWidth: 740)
     }
 
     @ViewBuilder private var classStart: some View {
@@ -126,7 +140,7 @@ struct ChatView: View {
                         Button { selectedReading = reading } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: "doc.text").foregroundStyle(themes.workspaceAccent(scheme))
-                                Text(reading.filename).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(reading.filename).lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
                                 Spacer()
                                 Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                             }
@@ -145,7 +159,7 @@ struct ChatView: View {
                     Button { openSession(session) } label: {
                         HStack {
                             Image(systemName: "bubble.left").foregroundStyle(.secondary)
-                            Text(session.name).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(session.name).lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
                             Spacer()
                             Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
                         }.frame(minHeight: 44).contentShape(Rectangle())
@@ -160,76 +174,48 @@ struct ChatView: View {
 // MARK: - Message Bubble
 
 struct MessageBubble: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
     let message: Message
     @State private var expandedCitation: String?
-    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var userGradient: LinearGradient {
-        LinearGradient(
-            colors: themeManager.selectedTheme.map { [$0.accent(.light), $0.accent(.light)] }
-                ?? [Color(red: 0.43, green: 0.37, blue: 0.99), Color(red: 0.62, green: 0.47, blue: 1)],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-    }
-
-    private var assistantGradient: LinearGradient {
-        LinearGradient(
-            colors: colorScheme == .dark ?
-                [Color.white.opacity(0.1), Color.white.opacity(0.08)] :
-                [Color(red: 0.95, green: 0.95, blue: 0.97), Color(red: 0.93, green: 0.93, blue: 0.95)],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-    }
+    private var isQuestion: Bool { message.role == .user }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if message.role == .user {
-                Spacer()
-            }
-
-            VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 8) {
-                // Message Content
-                Text(message.attributedContent)
-                    .environment(\.openURL, OpenURLAction { url in
-                        let id = url.lastPathComponent
-                        guard url.scheme == "ragscholar-source",
-                              message.citations?.contains(where: { $0.id == id }) == true else { return .discarded }
-                        withAnimation { expandedCitation = id }
-                        return .handled
-                    })
-                    .textSelection(.enabled)
-                    .font(.system(size: 16))
-                    .foregroundColor(message.role == .user ? .white : (colorScheme == .dark ? .white : .black))
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 20)
-                            .fill(message.role == .user ? userGradient : assistantGradient)
-                    )
-                    .frame(maxWidth: 300, alignment: message.role == .user ? .trailing : .leading)
-
-                // Timestamp
-                if let date = Date.studyTimestamp(message.timestamp) {
-                    Text(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
-                        .font(.system(size: 12))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.5) : .black.opacity(0.5))
-                }
-
-                // Citations (for assistant messages only)
-                if message.role == .assistant, let citations = message.citations, !citations.isEmpty {
+        VStack(alignment: isQuestion ? .trailing : .leading, spacing: 8) {
+            if isQuestion {
+                messageText
+                    .padding(.horizontal, 15).padding(.vertical, 10)
+                    .background(.tint.opacity(0.13), in: .rect(cornerRadius: 19))
+                    .padding(.leading, 28)
+            } else {
+                messageText
+                if let citations = message.citations, !citations.isEmpty {
                     CitationsView(citations: citations, expandedCitation: $expandedCitation)
+                        .padding(.top, 4)
                 }
             }
-
-            if message.role == .assistant {
-                Spacer()
+            if let date = Date.studyTimestamp(message.timestamp) {
+                Text(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: isQuestion ? .trailing : .leading)
     }
 
-
+    private var messageText: some View {
+        Text(message.attributedContent)
+            .environment(\.openURL, OpenURLAction { url in
+                let id = url.lastPathComponent
+                guard url.scheme == "ragscholar-source",
+                      message.citations?.contains(where: { $0.id == id }) == true else { return .discarded }
+                withAnimation(reduceMotion ? nil : .default) { expandedCitation = id }
+                return .handled
+            })
+            .textSelection(.enabled)
+            .font(.body)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 // MARK: - Citations View
@@ -238,11 +224,12 @@ struct CitationsView: View {
     let citations: [Citation]
 
     @Binding var expandedCitation: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Sources")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
 
             ForEach(citations) { citation in
@@ -250,7 +237,7 @@ struct CitationsView: View {
                     citation: citation,
                     isExpanded: expandedCitation == citation.id,
                     onTap: {
-                        withAnimation {
+                        withAnimation(reduceMotion ? nil : .default) {
                             expandedCitation = expandedCitation == citation.id ? nil : citation.id
                         }
                         HapticManager.shared.impact(.light)
@@ -258,7 +245,7 @@ struct CitationsView: View {
                 )
             }
         }
-        .frame(maxWidth: 300) // Simplified from UIScreen.main.bounds.width * 0.75
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -267,6 +254,7 @@ struct CitationCard: View {
     let isExpanded: Bool
     let onTap: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var originalURL: URL?
     @State private var showOriginal = false
     @State private var opening = false
@@ -288,9 +276,9 @@ struct CitationCard: View {
                         .foregroundStyle(.tint)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(citation.source)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
-                            .lineLimit(2)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         if let page = citation.page {
                             Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
                         }
@@ -300,7 +288,7 @@ struct CitationCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .frame(minHeight: 36)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -308,13 +296,13 @@ struct CitationCard: View {
 
             if isExpanded {
                 Text(citation.preview)
-                    .font(.system(size: 12))
+                    .font(.callout)
                     .foregroundStyle(.primary)
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
+                    .padding(.vertical, 6)
                 if let id = citation.documentId {
-                    Button(opening ? "Opening…" : originalLabel) {
+                    Button {
                         Task {
                             opening = true
                             defer { opening = false }
@@ -324,6 +312,10 @@ struct CitationCard: View {
                                 showOriginal = true
                             } catch { openError = "The original file could not be opened." }
                         }
+                    }
+                    label: {
+                        Label(opening ? "Opening…" : originalLabel, systemImage: "doc.text.magnifyingglass")
+                            .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                     }
                     .buttonStyle(.borderless)
                     .disabled(opening)

@@ -1,272 +1,93 @@
-//
-//  RewardsPopupView.swift
-//  RAGScholar
-//
-//  Rewards popup modal displayed when clicking learning progress
-//
-
 import SwiftUI
 
 struct RewardsPopupView: View {
-    @ObservedObject private var themeManager = ThemeManager.shared
-    @EnvironmentObject var rewardsManager: RewardsManager
-    @Environment(\.dismiss) var dismiss
-    @Environment(\.colorScheme) var colorScheme
-
+    @EnvironmentObject private var themes: ThemeManager
+    @EnvironmentObject private var rewards: RewardsManager
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @State private var selectedTab = 0
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Segmented Control
-                Picker("View", selection: $selectedTab) {
-                    Text("Achievements").tag(0)
-                    Text("Themes").tag(1)
-                }
-                .pickerStyle(SegmentedPickerStyle())
-                .padding(.horizontal)
-                .padding(.vertical, 12)
-                .background(themeManager.workspacePaper(colorScheme))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Picker("View", selection: $selectedTab) {
+                        Text("Achievements").tag(0)
+                        Text("Themes").tag(1)
+                    }
+                    .pickerStyle(.segmented)
 
-                // Content
-                ScrollView {
                     if selectedTab == 0 {
-                        AchievementsGrid()
-                            .padding()
-                            .padding(.bottom, 16)
-                        Button("Enable achievement notifications") { rewardsManager.requestNotificationPermissions() }
-                            .padding(.bottom, 40)
+                        if let stats = rewards.userStats {
+                            Text("\(stats.totalPoints) points earned")
+                                .font(.system(.title, design: .serif).weight(.medium))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        achievements("In progress", rewards.lockedAchievements)
+                        achievements("Unlocked", rewards.unlockedAchievements)
+                        Button("Enable achievement notifications") { rewards.requestNotificationPermissions() }
+                            .font(.subheadline).frame(minHeight: 44)
                     } else {
                         ThemeShopView()
-                            .padding()
-                            .padding(.bottom, 80)
                     }
                 }
-                .background(themeManager.workspacePaper(colorScheme))
+                .frame(maxWidth: 640, alignment: .leading)
+                .padding().frame(maxWidth: .infinity)
             }
+            .background(themes.workspacePaper(scheme))
+            .navigationTitle("Study progress")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(themeManager.workspacePaper(colorScheme), for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("Rewards")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                }
-
-                ToolbarItem(placement: .navigationBarLeading) {
-                    if let points = selectedTab == 0 ? rewardsManager.userStats?.totalPoints : nil {
-                        HStack(spacing: 4) {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 14))
-                                .foregroundColor(.yellow)
-
-                            Text("\(points) pts")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(colorScheme == .dark ? .white : .black)
-                                .fixedSize()
-                        }
-                    }
-                }
-
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                    }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly)
                 }
             }
-            .onAppear {
-                Task {
-                    await rewardsManager.fetchAchievements()
-                    await rewardsManager.fetchUserStats()
-                }
+            .task {
+                await rewards.fetchAchievements()
+                await rewards.fetchUserStats()
             }
         }
     }
-}
 
-// MARK: - Achievements Grid
-
-struct AchievementsGrid: View {
-    @EnvironmentObject var rewardsManager: RewardsManager
-    @Environment(\.colorScheme) var colorScheme
-
-    let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            // In Progress Section
-            if !rewardsManager.lockedAchievements.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("In Progress")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                        .padding(.horizontal)
-
-                    GlassEffectContainer(spacing: 16) {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(rewardsManager.lockedAchievements) { achievement in
-                                AchievementCard(achievement: achievement)
+    @ViewBuilder private func achievements(_ title: LocalizedStringKey, _ items: [Achievement]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(items) { item in
+                        if item.id != items.first?.id { Divider() }
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: item.icon)
+                                .font(.title3).foregroundStyle(.tint)
+                                .frame(width: 36, height: 36)
+                                .background(.tint.opacity(0.10), in: .circle)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.name).font(.headline)
+                                Text(item.description).font(.subheadline).foregroundStyle(.secondary)
+                                if !item.isUnlocked {
+                                    Text(item.progressText).font(.caption)
+                                    ProgressView(value: min(1, max(0, item.progressPercentage)))
+                                }
                             }
+                            Spacer(minLength: 0)
+                            Text("+\(item.points)").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.tint)
+                                .accessibilityLabel("\(item.points) points")
                         }
+                        .padding(.vertical, 12)
+                        .accessibilityElement(children: .combine)
                     }
                 }
-            }
-
-            // Unlocked Section
-            if !rewardsManager.unlockedAchievements.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Unlocked")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                        .padding(.horizontal)
-
-                    GlassEffectContainer(spacing: 16) {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(rewardsManager.unlockedAchievements) { achievement in
-                                AchievementCard(achievement: achievement)
-                            }
-                        }
-                    }
-                }
+                .padding(.horizontal, 14)
+                .background(.background.secondary, in: .rect(cornerRadius: 16))
             }
         }
-    }
-}
-
-// MARK: - Achievement Card
-
-struct AchievementCard: View {
-    let achievement: Achievement
-    @Environment(\.colorScheme) var colorScheme
-
-    private var iconBackgroundGradient: LinearGradient {
-        if achievement.isUnlocked {
-            return LinearGradient(
-                colors: [Color.yellow.opacity(0.3), Color.orange.opacity(0.3)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else {
-            let colors = colorScheme == .dark
-                ? [Color.white.opacity(0.1), Color.white.opacity(0.05)]
-                : [Color.black.opacity(0.05), Color.black.opacity(0.03)]
-            return LinearGradient(
-                colors: colors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-    }
-
-    private var cardBackgroundColor: Color {
-        if achievement.isUnlocked {
-            return colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05)
-        } else {
-            return colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02)
-        }
-    }
-
-    private var borderColor: Color {
-        if achievement.isUnlocked {
-            return Color.yellow.opacity(0.03)
-        } else {
-            return .clear
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            // Icon with Background
-            ZStack {
-                Circle()
-                    .fill(iconBackgroundGradient)
-                    .frame(width: 60, height: 60)
-
-                Image(systemName: achievement.icon)
-                    .font(.system(size: 28))
-                    .foregroundColor(achievement.isUnlocked ? .yellow : (colorScheme == .dark ? .white.opacity(0.3) : .black.opacity(0.3)))
-
-                // Lock overlay for locked achievements
-                if !achievement.isUnlocked {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 16))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.4))
-                        .offset(x: 20, y: 20)
-                }
-            }
-
-            VStack(spacing: 4) {
-                Text(achievement.name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-
-                Text(achievement.description)
-                    .font(.system(size: 11))
-                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-
-            // Progress or Points
-            if achievement.isUnlocked {
-                HStack(spacing: 4) {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(.yellow)
-
-                    Text("+\(achievement.points) pts")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color.yellow.opacity(0.15))
-                )
-            } else {
-                VStack(spacing: 6) {
-                    Text(achievement.progressText)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.7) : .black.opacity(0.6))
-
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(colorScheme == .dark ? Color.white.opacity(0.2) : Color.black.opacity(0.1))
-                                .frame(height: 4)
-
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(Color.purple)
-                                .frame(width: geometry.size.width * achievement.progressPercentage, height: 4)
-                        }
-                    }
-                    .frame(height: 4)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(borderColor, lineWidth: achievement.isUnlocked ? 2 : 0)
-        )
-        .glassEffect(in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
 #Preview {
     RewardsPopupView()
         .environmentObject(RewardsManager.shared)
-        .background(Color.black)
+        .environmentObject(ThemeManager.shared)
 }

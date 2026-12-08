@@ -1,15 +1,9 @@
-//
-//  LoginView.swift
-//  RAGScholar
-//
-//  Login and authentication view
-//
-
 import SwiftUI
 
 struct LoginView: View {
-    @EnvironmentObject var authManager: AuthenticationManager
-    @Environment(\.colorScheme) var colorScheme
+    var openReader: (() -> Void)? = nil
+    @EnvironmentObject private var authManager: AuthenticationManager
+    @Environment(\.colorScheme) private var scheme
     @State private var isSignUp = false
     @State private var showPassword = false
     @State private var isForgotPassword = false
@@ -18,276 +12,117 @@ struct LoginView: View {
     @State private var password = ""
     @State private var errorMessage: String?
     @State private var successMessage: String?
-
     @FocusState private var focusedField: Field?
 
-    private var isLoading: Bool {
-        authManager.isLoading
-    }
-
-    enum Field {
-        case name, email, password
-    }
+    private enum Field { case name, email, password }
 
     var body: some View {
-        ZStack {
-            // Background
-            (colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.95, green: 0.95, blue: 0.97))
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                Spacer()
-
-                // Login Form
-                GlassEffectContainer(spacing: 12) {
-                    VStack(spacing: 24) {
-                    // Header
-                    VStack(spacing: 8) {
-                        Text(isForgotPassword ? "Reset Password" : isSignUp ? "Create Account" : "Welcome Back")
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-
-                        Text(isForgotPassword ? "Enter your email to receive a password reset link" : isSignUp ? "Upload your class documents and get answers with sources." : "Sign in to your classes, documents and chats.")
-                            .font(.system(size: 14))
-                            .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5))
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.bottom, 8)
-
-                    // Name Field (Sign Up only)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                if let theme = StudyTheme.catalogue.first {
+                    ThemeArtwork(theme: theme, ratio: 3.1).clipShape(.rect(cornerRadius: 18))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(isForgotPassword ? "Reset password" : isSignUp ? "Create an account" : "Welcome back")
+                        .font(.system(.largeTitle, design: .serif).weight(.medium))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(isForgotPassword ? "We’ll email you a reset link." : isSignUp
+                        ? "Bring your class readings and ask your first question." : "Sign in to your classes, documents and chats.")
+                        .foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 14) {
                     if isSignUp && !isForgotPassword {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Full Name")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.8) : Color.black.opacity(0.7))
-
-                            HStack(spacing: 12) {
-                                Image(systemName: "person.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(colorScheme == .dark ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
-
-                                TextField("Enter your full name", text: $name)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 16))
-                                    .foregroundColor(colorScheme == .dark ? .white : .black)
-                                    .focused($focusedField, equals: .name)
-                                    .textContentType(.name)
-                                    .autocapitalization(.words)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .background(
-                                Capsule()
-                                    .fill(focusedField == .name ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1) : (colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.05)))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(focusedField == .name ? Color(red: 0.61, green: 0.42, blue: 1.0) : Color.clear, lineWidth: 2)
-                            )
-                            .glassEffect(in: Capsule())
+                        field("Full name") {
+                            TextField("Enter your full name", text: $name)
+                                .textContentType(.name).focused($focusedField, equals: .name)
+                                .submitLabel(.next).onSubmit { focusedField = .email }
                         }
                     }
-
-                    // Email Field
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Email Address")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.8) : .black.opacity(0.7))
-
-                        HStack(spacing: 12) {
-                            Image(systemName: "envelope.fill")
-                                .font(.system(size: 16))
-                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.3))
-
-                            TextField("Enter your email", text: $email)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 16))
-                                .foregroundColor(colorScheme == .dark ? .white : .black)
-                                .focused($focusedField, equals: .email)
-                                .textContentType(.emailAddress)
-                                .keyboardType(.emailAddress)
-                                .autocapitalization(.none)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
-                        .background(
-                            Capsule()
-                                .fill(focusedField == .email ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1) : (colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.05)))
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(focusedField == .email ? Color(red: 0.61, green: 0.42, blue: 1.0) : Color.clear, lineWidth: 2)
-                        )
-                        .glassEffect(in: Capsule())
+                    field("Email") {
+                        TextField("Enter your email", text: $email)
+                            .keyboardType(.emailAddress).textContentType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .focused($focusedField, equals: .email)
+                            .submitLabel(isForgotPassword ? .go : .next)
+                            .onSubmit { if isForgotPassword { handleSubmit() } else { focusedField = .password } }
                     }
-
-                    // Password Field
                     if !isForgotPassword {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Password")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(colorScheme == .dark ? .white.opacity(0.8) : .black.opacity(0.7))
-
-                            HStack(spacing: 12) {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.3))
-
-                                if showPassword {
-                                    TextField("Enter your password", text: $password)
-                                        .textFieldStyle(.plain)
-                                        .font(.system(size: 16))
-                                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                                        .focused($focusedField, equals: .password)
-                                        .textContentType(isSignUp ? .newPassword : .password)
-                                        .autocapitalization(.none)
-                                } else {
-                                    SecureField("Enter your password", text: $password)
-                                        .textFieldStyle(.plain)
-                                        .font(.system(size: 16))
-                                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                                        .focused($focusedField, equals: .password)
-                                        .textContentType(isSignUp ? .newPassword : .password)
-                                        .autocapitalization(.none)
+                        field("Password") {
+                            HStack(spacing: 8) {
+                                Group {
+                                    if showPassword { TextField("Enter your password", text: $password) }
+                                    else { SecureField("Enter your password", text: $password) }
                                 }
-
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .textContentType(isSignUp ? .newPassword : .password)
+                                .focused($focusedField, equals: .password)
+                                .submitLabel(.go).onSubmit { handleSubmit() }
                                 Button {
                                     showPassword.toggle()
                                 } label: {
-                                    Image(systemName: showPassword ? "eye.slash.fill" : "eye.fill")
-                                        .font(.system(size: 16))
-                                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.4) : .black.opacity(0.3))
+                                    Image(systemName: showPassword ? "eye.slash" : "eye").frame(minWidth: 44, minHeight: 44)
                                 }
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            .background(
-                                Capsule()
-                                    .fill(focusedField == .password ? Color(red: 0.61, green: 0.42, blue: 1.0).opacity(0.1) : (colorScheme == .dark ? Color.white.opacity(0.1) : Color.black.opacity(0.05)))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(focusedField == .password ? Color(red: 0.61, green: 0.42, blue: 1.0) : Color.clear, lineWidth: 2)
-                            )
-                            .glassEffect(in: Capsule())
-
-                            if !isSignUp {
-                                HStack {
-                                    Spacer()
-                                    Button {
-                                        isForgotPassword = true
-                                    } label: {
-                                        Text("Forgot your password?")
-                                            .font(.system(size: 13))
-                                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                                    }
-                                }
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(showPassword ? "Hide password" : "Show password")
                             }
                         }
                     }
-
-                    // Error/Success Messages
-                    if let error = errorMessage {
-                        Text(error)
-                            .font(.system(size: 13))
-                            .foregroundColor(.red.opacity(0.9))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .background(
-                                Capsule()
-                                    .fill(Color.red.opacity(0.2))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(Color.red.opacity(0.3), lineWidth: 1)
-                            )
-                            .glassEffect(in: Capsule())
-                    }
-
-                    if let success = successMessage {
-                        Text(success)
-                            .font(.system(size: 13))
-                            .foregroundColor(.green.opacity(0.9))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .background(
-                                Capsule()
-                                    .fill(Color.green.opacity(0.2))
-                            )
-                            .overlay(
-                                Capsule()
-                                    .stroke(Color.green.opacity(0.3), lineWidth: 1)
-                            )
-                            .glassEffect(in: Capsule())
-                    }
-
-                    // Submit Button
-                    Button {
-                        handleSubmit()
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isLoading {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .scaleEffect(0.8)
-                            }
-                            Text(isLoading ? (isForgotPassword ? "Sending Reset Email..." : isSignUp ? "Creating Account..." : "Signing In...") : (isForgotPassword ? "Send Reset Email" : isSignUp ? "Create Account" : "Sign In"))
-                                .font(.system(size: 16, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 32)
-                        .padding(.vertical, 16)
-                        .background(
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color(red: 0.3, green: 0.6, blue: 1.0),
-                                            Color(red: 0.6, green: 0.4, blue: 1.0)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .shadow(color: Color(red: 0.5, green: 0.5, blue: 1.0).opacity(0.4), radius: 12, x: 0, y: 4)
-                        )
-                        .glassEffect(in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isLoading)
-
-                    // Toggle Sign Up/Sign In
-                    Button {
-                        withAnimation {
-                            if isForgotPassword {
-                                isForgotPassword = false
-                                successMessage = nil
-                                errorMessage = nil
-                            } else {
-                                isSignUp.toggle()
-                                errorMessage = nil
-                                successMessage = nil
-                                name = ""
-                                email = ""
-                                password = ""
-                            }
-                        }
-                    } label: {
-                        Text(isForgotPassword ? "Back to sign in" : isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up")
-                            .font(.system(size: 13))
-                            .foregroundColor(colorScheme == .dark ? .white.opacity(0.6) : .black.opacity(0.5))
-                    }
-                    }
-                    .padding(.horizontal, 32)
-                    .padding(.vertical, 32)
                 }
-
-                Spacer()
+                if let errorMessage { Text(errorMessage).foregroundStyle(.red).font(.callout) }
+                if let successMessage { Text(successMessage).foregroundStyle(.primary).font(.callout) }
+                Button(action: handleSubmit) {
+                    HStack {
+                        if authManager.isLoading { ProgressView() }
+                        Text(isForgotPassword ? "Send reset email" : isSignUp ? "Create Account" : "Sign In")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                }
+                .buttonStyle(.glassProminent).controlSize(.large)
+                .disabled(authManager.isLoading)
+                VStack(spacing: 0) {
+                    if !isSignUp && !isForgotPassword {
+                        Button("Forgot your password?") {
+                            isForgotPassword = true
+                            errorMessage = nil
+                            successMessage = nil
+                            focusedField = .email
+                        }.frame(minHeight: 44)
+                    }
+                    Button(isForgotPassword ? "Back to sign in" : isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up") {
+                        focusedField = nil
+                        if isForgotPassword { isForgotPassword = false }
+                        else { isSignUp.toggle(); password = "" }
+                        errorMessage = nil
+                        successMessage = nil
+                    }.frame(minHeight: 44)
+                    if let openReader {
+                        Button("Try the document reader", action: openReader).frame(minHeight: 44)
+                    }
+                }
+                .font(.subheadline).frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: 440, alignment: .leading)
+            .padding(.horizontal, 24).padding(.vertical, 20).frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(StudyTheme.catalogue.first?.paper(scheme) ?? Color(.systemBackground))
+        .tint(StudyTheme.catalogue.first?.accent(scheme) ?? .accentColor)
+    }
+
+    private func field(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
+            content()
+                .padding(.horizontal, 12).padding(.vertical, 3)
+                .frame(minHeight: 48)
+                .background(.background, in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.28)).allowsHitTesting(false) }
         }
     }
 
     private func handleSubmit() {
+        guard !authManager.isLoading else { return }
+        focusedField = nil
         errorMessage = nil
         successMessage = nil
 

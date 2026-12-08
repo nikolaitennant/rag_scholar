@@ -8,7 +8,7 @@ struct ClassWorkspaceView: View {
     @EnvironmentObject private var themes: ThemeManager
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.layoutDirection) private var direction
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var tab: WorkspaceTab = .home
@@ -36,15 +36,34 @@ struct ClassWorkspaceView: View {
             } else {
                 ZStack(alignment: .leading) {
                     tabs(wide: false)
+                        .allowsHitTesting(!drawerOpen)
+                        .accessibilityElement(children: drawerOpen ? .ignore : .contain)
                         .accessibilityHidden(drawerOpen)
+                    if !drawerOpen && tab != .classes {
+                        // Reserve the edge so opening the drawer can't also activate the control under a finger.
+                        Color.clear.frame(width: 20)
+                            .contentShape(Rectangle())
+                            .padding(.vertical, 52)
+                            .accessibilityHidden(true)
+                    }
                     if drawerOpen {
-                        Color.black.opacity(0.36).ignoresSafeArea()
+                        Color.black.opacity(0.24).ignoresSafeArea()
                             .onTapGesture { closeDrawer() }
                             .accessibilityHidden(true)
                         sidebar
                             .frame(width: min(350, geometry.size.width * 0.86))
-                            .background(themes.workspacePaper(scheme).ignoresSafeArea())
+                            .background {
+                                if reduceTransparency {
+                                    RoundedRectangle(cornerRadius: 28).fill(themes.workspacePaper(scheme))
+                                } else {
+                                    Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 28))
+                                }
+                            }
+                            .padding(.leading, 8)
+                            .padding(.vertical, 4)
                             .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("class-drawer")
                             .accessibilityAddTraits(.isModal)
                             .accessibilityAction(.escape) { closeDrawer() }
                     }
@@ -97,13 +116,13 @@ struct ClassWorkspaceView: View {
             }
             .tabItem { Label("Home", systemImage: "house.fill") }.tag(WorkspaceTab.home)
 
-            NavigationStack { DocumentsView(course: course, onDone: { navigate(to: .home) }) }
+            NavigationStack { DocumentsView(course: course, isTab: true) }
                 .tabItem { Label("Docs", systemImage: "doc.fill") }.tag(WorkspaceTab.documents)
 
             sidebar
                 .tabItem { Label("Classes", systemImage: "folder.fill") }.tag(WorkspaceTab.classes)
 
-            workspace(wide: wide)
+            NavigationStack { workspace(wide: wide).toolbar(.hidden, for: .tabBar) }
                 .toolbar(.hidden, for: .tabBar)
                 .tabItem { Label("Chat", systemImage: "message.fill") }.tag(WorkspaceTab.chat)
         }
@@ -136,46 +155,7 @@ struct ClassWorkspaceView: View {
     }
 
     private func workspace(wide: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Button { navigate(to: .home) } label: {
-                    Image(systemName: "chevron.backward").frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Back to Home")
-                .accessibilityIdentifier("back-home")
-                .foregroundStyle(.primary)
-                Button(action: { toggleSidebar(wide: wide) }) {
-                    HStack(spacing: 9) {
-                        Image(systemName: "sidebar.leading")
-                        Text(classTitle).font(.headline).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                        Image(systemName: "chevron.down").font(.caption2.bold()).foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 44)
-                }
-                .foregroundStyle(.primary)
-                .accessibilityLabel("Switch class, " + classTitle)
-                .accessibilityIdentifier("class-switcher")
-                .accessibilityFocused($classButtonFocused)
-                Spacer(minLength: 0)
-                if course != nil || showingUnfiled {
-                    Button { sheet = .documents } label: {
-                        ViewThatFits {
-                            if !typeSize.isAccessibilitySize {
-                                Label("Documents", systemImage: "books.vertical").labelStyle(.titleAndIcon)
-                            }
-                            Image(systemName: "books.vertical")
-                        }.font(.subheadline.weight(.medium)).fixedSize().frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel("Documents")
-                    .accessibilityIdentifier("class-documents")
-                    if course != nil {
-                        NewConversationButton(thread: chats.active) { chats.newChat(in: course?.id) }
-                    }
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            Divider()
+        Group {
             if course != nil || showingUnfiled {
                 if chats.active.classID == course?.id {
                     ChatView(thread: chats.active, course: course, showRecentChats: !wide || !wideSidebarVisible,
@@ -203,6 +183,33 @@ struct ClassWorkspaceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(themes.workspacePaper(scheme))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Back to Home", systemImage: "chevron.backward") { navigate(to: .home) }
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("back-home")
+            }
+            ToolbarItem(placement: .principal) {
+                Button(action: { toggleSidebar(wide: wide) }) {
+                    ClassSwitcherLabel(title: classTitle)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityLabel("Switch class, " + classTitle)
+                .accessibilityIdentifier("class-switcher")
+                .accessibilityFocused($classButtonFocused)
+            }
+            if course != nil || showingUnfiled {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Documents", systemImage: "books.vertical") { sheet = .documents }
+                        .labelStyle(.iconOnly)
+                        .accessibilityIdentifier("class-documents")
+                    if course != nil {
+                        NewConversationButton(thread: chats.active) { chats.newChat(in: course?.id) }
+                    }
+                }
+            }
+        }
     }
 
     private var sidebar: some View {
@@ -282,6 +289,22 @@ struct ClassWorkspaceView: View {
     }
 }
 
+struct ClassSwitcherLabel: View {
+    let title: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            Image(systemName: "sidebar.leading")
+        } else {
+            HStack(spacing: 4) {
+                Text(title).font(.headline).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 private enum WorkspaceTab: Hashable {
     case home, documents, classes, chat
 }
@@ -292,10 +315,8 @@ private struct NewConversationButton: View {
 
     var body: some View {
         if thread.sessionID != nil {
-            Button(action: start) {
-                Image(systemName: "square.and.pencil").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("New chat")
+            Button("New chat", systemImage: "square.and.pencil", action: start)
+                .labelStyle(.iconOnly)
             .accessibilityIdentifier("new-chat")
         }
     }
